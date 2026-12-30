@@ -106,12 +106,13 @@
 	<div class="flex h-12 shrink-0 items-center justify-between px-2">
 		<Logo class={['mx-2 size-6 shrink-0', !open && 'lg:hidden']} />
 		<button
-			class={['btn btn-quiet btn-icon max-lg:hidden', !open && 'w-10!']}
+			class={['btn btn-quiet btn-icon max-lg:hidden', !open && 'collapsed relative w-10!']}
 			onclick={toggle}
 			aria-expanded={open}
 			aria-label="Sidebar"
 			title={open ? 'Collapse' : 'Expand'}
 		>
+			{#if !open}<Logo class="size-6! text-foreground" />{/if}
 			<Icon name="panel-left" />
 		</button>
 	</div>
@@ -120,7 +121,7 @@
 
 <!-- Lies on the empty left end of the bar of the page. -->
 <button
-	class="btn btn-quiet btn-icon fixed top-0.5 left-1 z-20 md:hidden"
+	class="btn btn-quiet btn-icon fixed top-1.5 left-1 z-20 md:hidden"
 	aria-label="Open the menu"
 	aria-expanded={menuOpen}
 	aria-controls="main-menu"
@@ -141,7 +142,7 @@
 	onclick={(e) => e.target === menu && menu.close()}
 >
 	<div class="flex h-full flex-col">
-		<div class="flex h-12 shrink-0 items-center justify-between px-2">
+		<div class="flex h-14 shrink-0 items-center justify-between px-2">
 			<Logo class="mx-2 size-6" />
 			<button
 				class="btn btn-quiet btn-icon"

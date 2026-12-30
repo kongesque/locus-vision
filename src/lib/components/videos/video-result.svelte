@@ -26,7 +26,7 @@
 </script>
 
 {#if failed}
-	<p class="notice notice-danger m-4" role="alert">The video could not be played.</p>
+	<p class="notice notice-danger m-4 md:mx-5" role="alert">The video could not be played.</p>
 {/if}
 <video
 	bind:this={video}

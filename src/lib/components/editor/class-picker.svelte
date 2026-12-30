@@ -21,14 +21,16 @@
 	}
 </script>
 
-<details class="rounded-lg border border-input">
-	<summary class="rounded-lg px-3 py-1.5 wrap-anywhere">
+<details class="rounded-md border border-input hover:border-muted-foreground">
+	<summary
+		class="input flex h-auto! min-h-11 items-center border-0 py-1 wrap-anywhere md:min-h-[1.875rem]"
+	>
 		{selected.length > 0 ? selected.join(', ') : 'All objects'}
 	</summary>
 	<div class="grid gap-2 border-t p-2">
 		<div class="flex gap-1">
 			<input
-				class="input h-8"
+				class="input"
 				type="search"
 				placeholder="Search"
 				aria-label="Search objects"
@@ -38,7 +40,7 @@
 				All objects
 			</button>
 		</div>
-		<div class="grid max-h-48 grid-cols-2 gap-x-2 overflow-y-auto">
+		<div class="grid max-h-48 grid-cols-2 gap-x-2 overflow-y-auto px-1">
 			{#each shown as name (name)}
 				<label class="check py-1">
 					<input type="checkbox" checked={selected.includes(name)} onchange={() => toggle(name)} />

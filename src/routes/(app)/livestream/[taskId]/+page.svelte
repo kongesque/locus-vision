@@ -23,6 +23,7 @@
 
 	const id = page.params.taskId!;
 	const path = `/api/cameras/${id}`;
+	const back = { href: '/livestream', label: 'Cameras' };
 
 	let width = $state(0);
 	let height = $state(0);
@@ -66,7 +67,7 @@
 	}
 </script>
 
-<Page title={name} back={{ href: '/livestream', label: 'Cameras' }} full {side}>
+<Page title={name} {back} full {side} error={camera.error} loading={!camera.data}>
 	{#snippet status()}
 		{#if camera.data}<LiveStatus {live} />{/if}
 	{/snippet}
@@ -105,8 +106,6 @@
 		{/if}
 	{/snippet}
 
-	{#if camera.error}<p class="notice notice-danger m-4" role="alert">{camera.error}</p>{/if}
-
 	{#if camera.data}
 		<div bind:this={screen} class="relative aspect-video min-h-0 bg-black text-neutral-400">
 			<LivePicture {live} alt="Live picture of {name}" {zones} bind:width bind:height />
@@ -117,15 +116,13 @@
 		<div class="@container flex min-h-32 flex-1 overflow-y-auto px-4 py-5 md:px-5">
 			<ZoneCounts total={live.total} {zones} counts={live.counts} now={live.now} />
 		</div>
-	{:else if !camera.error}
-		<p class="m-auto text-muted-foreground">Loading</p>
 	{/if}
 </Page>
 
 {#snippet side()}
 	<ActivityFeed events={live.events} />
 	{#if hasAlerts && canNotify()}
-		<label class="check shrink-0 border-t px-4 py-3 text-muted-foreground">
+		<label class="check shrink-0 border-t px-4 py-3 text-muted-foreground md:px-5">
 			<input type="checkbox" checked={notifications} onchange={toggleNotifications} />
 			Alerts while this tab is in the background
 		</label>

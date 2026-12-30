@@ -48,22 +48,22 @@
 		{#if note}<p class="mt-1 text-muted-foreground">{note}</p>{/if}
 	</div>
 
-	<form class="grid gap-4" onsubmit={submit}>
+	<form class="grid gap-4 md:[&_:is(.input,.btn)]:h-10" onsubmit={submit}>
 		{#if action.error}<p class="notice notice-danger" role="alert">{action.error}</p>{/if}
 		{#if isNew}
 			<label class="field">
 				Name
-				<input class="input h-10!" bind:value={name} autocomplete="name" required />
+				<input class="input" bind:value={name} autocomplete="name" required />
 			</label>
 		{/if}
 		<label class="field">
 			Email
-			<input class="input h-10!" type="email" bind:value={email} autocomplete="username" required />
+			<input class="input" type="email" bind:value={email} autocomplete="username" required />
 		</label>
 		<label class="field">
 			Password
 			<input
-				class="input h-10!"
+				class="input"
 				type={showPassword ? 'text' : 'password'}
 				bind:value={password}
 				autocomplete={isNew ? 'new-password' : 'current-password'}
@@ -77,7 +77,7 @@
 			<input type="checkbox" bind:checked={showPassword} />
 			Show password
 		</label>
-		<button class="btn btn-primary h-10!" disabled={action.busy}>
+		<button class="btn btn-primary" disabled={action.busy}>
 			{action.busy ? (isNew && !created ? 'Creating account…' : 'Signing in…') : button}
 		</button>
 	</form>

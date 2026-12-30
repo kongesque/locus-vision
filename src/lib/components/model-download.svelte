@@ -20,7 +20,7 @@
 	<span class="flex flex-wrap items-center justify-end gap-2">
 		{#if error}<span class="text-xs text-danger" role="alert">{error}</span>{/if}
 		<button
-			class="btn h-8"
+			class="btn"
 			disabled={start.busy}
 			aria-label="Download {label}"
 			onclick={() => start.run(() => models.download(name))}

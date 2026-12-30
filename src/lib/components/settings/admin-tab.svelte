@@ -49,7 +49,7 @@
 	<p class="notice notice-danger" role="alert">{error || action.error}</p>
 {/if}
 {#if settings}
-	<div>
+	<div class="settings">
 		<label class="setting">
 			<span class="min-w-0 flex-1">
 				Open sign-up
@@ -95,27 +95,29 @@
 					{/if}
 				</span>
 			</label>
-			<input
-				id="webhook"
-				class="input"
-				type="url"
-				placeholder="https://"
-				value={settings.webhook_url}
-				disabled={action.busy}
-				onchange={(e) => {
-					test.reset();
-					send('/api/admin/app-settings', { webhook_url: e.currentTarget.value });
-				}}
-			/>
-			{#if settings.webhook_url}
-				<button
-					class="btn"
-					disabled={test.busy || action.busy}
-					onclick={() => test.run(() => api('/api/admin/webhook/test', { method: 'POST' }))}
-				>
-					Send test
-				</button>
-			{/if}
+			<div class="flex w-64 items-center gap-2 max-sm:w-full">
+				<input
+					id="webhook"
+					class="input flex-1"
+					type="url"
+					placeholder="https://"
+					value={settings.webhook_url}
+					disabled={action.busy}
+					onchange={(e) => {
+						test.reset();
+						send('/api/admin/app-settings', { webhook_url: e.currentTarget.value });
+					}}
+				/>
+				{#if settings.webhook_url}
+					<button
+						class="btn"
+						disabled={test.busy || action.busy}
+						onclick={() => test.run(() => api('/api/admin/webhook/test', { method: 'POST' }))}
+					>
+						Send test
+					</button>
+				{/if}
+			</div>
 		</div>
 		{#each users as user (user.id)}
 			{const isSelf = $derived(user.id === userId)}
@@ -125,7 +127,7 @@
 					<span class="note">{user.email}</span>
 				</div>
 				<select
-					class="input w-28!"
+					class={['input w-28!', isSelf && 'mr-13 md:mr-10']}
 					aria-label="Access of {user.name}"
 					title="Viewers can see everything, but only admins can change it."
 					value={user.is_active ? user.role : 'blocked'}
@@ -157,7 +159,7 @@
 				{/if}
 			</div>
 		{/each}
-		<div class="setting border-b-0">
+		<div class="setting">
 			<div class="min-w-0 flex-1">
 				Delete all cameras and videos
 				<span class="note">Users and models stay.</span>

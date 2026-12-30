@@ -18,6 +18,7 @@
 	let { data } = $props();
 
 	const path = `/api/videos/${page.params.taskId}`;
+	const back = { href: '/video-analytics', label: 'Videos' };
 	const polled = new Polled(
 		() => api<VideoTask>(path),
 		2000,
@@ -65,27 +66,21 @@
 	{#if task?.status === 'completed'}
 		<div class="flex items-center border-t py-1 pr-2 pl-4 md:pr-3 md:pl-5">
 			<span class="note flex-1">Download</span>
-			<a
-				class="btn btn-quiet"
-				href="{path}/result"
-				download="{name}.mp4"
-				aria-label="Download the video"
-			>
-				Video
-			</a>
-			<a
-				class="btn btn-quiet"
-				href="{path}/data"
-				download="{name}.json"
-				aria-label="Download the data"
-			>
-				Data
-			</a>
+			{#each [['result', 'mp4', 'Video'], ['data', 'json', 'Data']] as [kind, ext, label] (kind)}
+				<a
+					class="btn btn-quiet"
+					href="{path}/{kind}"
+					download="{name}.{ext}"
+					aria-label="Download the {label.toLowerCase()}"
+				>
+					{label}
+				</a>
+			{/each}
 		</div>
 	{/if}
 {/snippet}
 
-<Page title={name} back={{ href: '/video-analytics', label: 'Videos' }} full side={task && side}>
+<Page title={name} {back} full side={task && side} error={polled.error} loading={!task}>
 	{#snippet status()}
 		{#if task}<VideoStatus {task} />{/if}
 	{/snippet}
@@ -97,8 +92,6 @@
 			</MoreMenu>
 		{/if}
 	{/snippet}
-
-	{#if polled.error}<p class="notice notice-danger m-4" role="alert">{polled.error}</p>{/if}
 
 	{#if task}
 		{#if task.status === 'completed'}
@@ -116,12 +109,12 @@
 				<p class="text-center text-muted-foreground">
 					{task.status === 'uploading'
 						? 'Processing starts after the upload finishes.'
-						: 'You can leave this page while the video is in the queue.'}
+						: task.status === 'processing'
+							? 'You can leave this page while the video is processed.'
+							: 'You can leave this page while the video is in the queue.'}
 				</p>
 			</div>
 		{/if}
-	{:else if !polled.error}
-		<p class="m-auto text-muted-foreground">Loading</p>
 	{/if}
 </Page>
 

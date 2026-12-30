@@ -42,7 +42,7 @@
 	onpointerdown={closeOnBackdrop}
 >
 	{#if open}
-		{#if !large}<h2 class="mb-4 text-base font-medium">{title}</h2>{/if}
+		{#if !large}<h2 class="mb-4 text-base font-semibold">{title}</h2>{/if}
 		{@render children()}
 	{/if}
 </dialog>
