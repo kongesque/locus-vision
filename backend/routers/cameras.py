@@ -18,6 +18,8 @@ router = APIRouter(prefix="/api/cameras", tags=["cameras"])
 admin_only = [Depends(require_admin)]
 
 PREVIEW_INTERVAL = 0.1
+# Other values change how much is counted.
+COUNTING = ("url", "device_id", "model_name", "confidence_threshold", "small_objects", "classes")
 
 
 def _get_row(camera_id: str) -> dict:
@@ -26,6 +28,11 @@ def _get_row(camera_id: str) -> dict:
     if not camera:
         raise HTTPException(status_code=404, detail="Camera not found")
     return camera
+
+
+def _counting(camera: dict) -> list:
+    zones = [[zone[key] for key in ("id", "type", "points", "classes")] for zone in camera["zones"]]
+    return [zones, *(camera[key] for key in COUNTING)]
 
 
 def _visible(camera: dict, user: dict) -> dict:
@@ -95,6 +102,7 @@ def get_camera(camera_id: str, user: dict = Depends(get_current_user)):
 def create_camera(camera: CameraCreate):
     values = camera.model_dump()
     values["id"] = uuid.uuid4().hex
+    values["counting_since"] = time.time()
     values["model_name"] = camera.model_name or get_app_setting("default_model")
     with connect() as conn:
         insert(conn, "cameras", values)
@@ -105,6 +113,9 @@ def create_camera(camera: CameraCreate):
 def update_camera(camera_id: str, data: CameraUpdate):
     values = data.model_dump(exclude_none=True)
     if values:
+        old = _get_row(camera_id)
+        if _counting({**old, **values}) != _counting(old):
+            values["counting_since"] = time.time()
         with connect() as conn:
             update(conn, "cameras", camera_id, values)
     return _apply(camera_id, restart=bool(values.keys() - {"name", "status"}))

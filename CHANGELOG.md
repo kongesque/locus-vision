@@ -22,6 +22,8 @@ This version is smaller, faster and more stable, above all on a Raspberry Pi. Th
 - Live pictures are faster and more reliable. All cameras play at the same time, where a browser stopped after a few before. A slow network gets fewer pictures instead of late ones, and the page connects again by itself after a power cut.
 - See how many objects are in each zone at the moment. It is the large number of a zone, with the total below.
 - The app knows when a camera was not watching. The chart in Analytics shows this time with stripes, so that no visits always means that nobody came.
+- Analytics compares today and yesterday with the same weekday in past weeks, and says when a day is unusual. It needs three such weeks. It leaves out days when the camera was off, and starts again when you change what it counts.
+- With Docker, the hours in Analytics use the time zone of your computer. Before, they were UTC.
 - A camera that is off says since when, and what to check. The page keeps its last picture, and a short interruption does not cover it.
 - The System page shows the version and how long the app has been running.
 - Zones can have a limit. When more objects are inside for 5 seconds, there is an alert in the events, and a message to a webhook if you set one. See `docs/WEBHOOK.md`.
