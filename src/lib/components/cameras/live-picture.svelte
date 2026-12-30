@@ -16,6 +16,7 @@
 	let { path, alt, retry = true, width = $bindable(0), height = $bindable(0) }: Props = $props();
 
 	const RETRY_MS = 5000;
+	const FIRST_FRAME_MS = 22_000;
 
 	let image = $state<HTMLImageElement>();
 	let phase = $state<'connecting' | 'playing' | 'failed'>('connecting');
@@ -29,20 +30,27 @@
 		phase = 'connecting';
 		element.src = `${path}${separator}attempt=${attempt}`;
 
-		// There is no load event for a picture that never ends.
-		const sizeTimer = setInterval(() => {
-			if (!element.naturalWidth) return;
-			width = element.naturalWidth;
-			height = element.naturalHeight;
-			phase = 'playing';
-			clearInterval(sizeTimer);
-		}, 200);
 		let retryTimer: ReturnType<typeof setTimeout> | undefined;
-		element.onerror = () => {
+		const deadline = performance.now() + FIRST_FRAME_MS;
+
+		function fail() {
 			clearInterval(sizeTimer);
+			element.onerror = null;
+			element.src = '';
 			phase = 'failed';
 			if (retry) retryTimer = setTimeout(reconnect, RETRY_MS);
-		};
+		}
+
+		// An empty multipart response can end without firing an image error.
+		const sizeTimer = setInterval(() => {
+			if (element.naturalWidth) {
+				width = element.naturalWidth;
+				height = element.naturalHeight;
+				phase = 'playing';
+				clearInterval(sizeTimer);
+			} else if (element.complete || performance.now() >= deadline) fail();
+		}, 200);
+		element.onerror = fail;
 
 		return () => {
 			clearInterval(sizeTimer);

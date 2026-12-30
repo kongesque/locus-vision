@@ -51,6 +51,7 @@ export class ZoneEditor {
 
 	setTool = (tool: Zone['type']) => {
 		this.tool = tool;
+		this.selectedId = null;
 		this.draft = [];
 	};
 

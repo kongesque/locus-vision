@@ -21,7 +21,7 @@
 	let now = $state(Date.now());
 
 	const list = $derived(paused ?? events);
-	const types = $derived([...new Set(list.map((e) => e.type))].sort());
+	const types = $derived([...new Set([filter, ...list.map((e) => e.type)])].filter(Boolean).sort());
 	const shown = $derived(list.filter((e) => !filter || e.type === filter));
 
 	$effect(() => {
@@ -35,42 +35,66 @@
 	}
 </script>
 
-<section class="flex min-h-0 flex-1 flex-col rounded-xl border">
-	<div class="row border-b py-2 pr-2 pl-4">
-		<h2 class="section-title">Events</h2>
-		<button class="btn btn-quiet" onclick={() => (paused = paused ? null : events)}>
-			{paused ? 'Resume' : 'Pause'}
-		</button>
-		<select class="input mr-2 mb-1 w-full" bind:value={filter} aria-label="Show events">
-			<option value="">All events</option>
-			{#each types as type (type)}
-				<option value={type}>{typeLabel(type)}</option>
-			{/each}
-		</select>
+<section class="overflow-hidden rounded-xl border bg-surface" aria-labelledby="events-heading">
+	<div class="flex items-center justify-between gap-2 px-4 py-2">
+		<h2 id="events-heading" class="section-title">Events</h2>
+		{#if list.length > 0 || paused}
+			<button class="btn btn-quiet -mr-2" onclick={() => (paused = paused ? null : events)}>
+				{paused ? 'Resume' : 'Pause'}
+			</button>
+		{/if}
 	</div>
+	{#if types.length > 0}
+		<div class="px-4 pb-3">
+			<select class="input" bind:value={filter} aria-label="Filter events">
+				<option value="">All events</option>
+				{#each types as type (type)}
+					<option value={type}>{typeLabel(type)}</option>
+				{/each}
+			</select>
+		</div>
+	{/if}
 
 	{#if shown.length > 0}
-		<ul class="max-h-96 flex-1 divide-y overflow-y-auto lg:max-h-none">
-			{#each shown as event (eventKey(event))}
-				<li class="flex gap-3 px-4 py-2">
-					<span class={['flex-1 wrap-anywhere', isAlert(event) && 'text-danger']}>
-						{event.message}
-					</span>
-					<time
-						class="note shrink-0 leading-5"
-						title={formatDate(new Date(event.timestamp * 1000))}
-					>
-						{relativeTime(event.timestamp, now)}
-					</time>
-				</li>
-			{/each}
-		</ul>
-		<div class="flex items-center gap-1 border-t p-1 text-muted-foreground">
-			<span class="flex-1 pl-3">Download</span>
-			<button class="btn btn-quiet" onclick={() => save('csv')}>CSV</button>
-			<button class="btn btn-quiet" onclick={() => save('json')}>JSON</button>
+		<!-- svelte-ignore a11y_no_noninteractive_tabindex (Keyboard users need to focus this scroll region.) -->
+		<div
+			class="max-h-80 overflow-y-auto border-t focus-visible:-outline-offset-2"
+			role="region"
+			aria-label="Recent events"
+			tabindex="0"
+		>
+			<ul class="divide-y">
+				{#each shown as event (eventKey(event))}
+					<li class="flex gap-3 px-4 py-2">
+						<span class={['min-w-0 flex-1 wrap-anywhere', isAlert(event) && 'text-danger']}>
+							{event.message}
+						</span>
+						<time
+							class="note shrink-0 leading-5"
+							title={formatDate(new Date(event.timestamp * 1000))}
+						>
+							{relativeTime(event.timestamp, now)}
+						</time>
+					</li>
+				{/each}
+			</ul>
+		</div>
+		<div class="flex items-center gap-1 border-t px-2 py-1 text-muted-foreground">
+			<span class="flex-1 pl-2">Download</span>
+			<button class="btn btn-quiet" aria-label="Download events as CSV" onclick={() => save('csv')}>
+				CSV
+			</button>
+			<button
+				class="btn btn-quiet"
+				aria-label="Download events as JSON"
+				onclick={() => save('json')}
+			>
+				JSON
+			</button>
 		</div>
 	{:else}
-		<p class="p-4 text-muted-foreground">Events appear here when objects come into view.</p>
+		<p class="px-4 pb-4 text-muted-foreground">
+			{filter ? 'No events match this filter.' : 'No events yet.'}
+		</p>
 	{/if}
 </section>

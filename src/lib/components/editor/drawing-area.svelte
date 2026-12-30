@@ -20,16 +20,18 @@
 	] as const;
 
 	const hint = $derived.by(() => {
-		if (editor.canFinish) return 'Click the first point to close the zone.';
-		if (editor.draft.length > 0) return 'Click to set the next point.';
-		if (editor.selectedId) return 'Drag the points to change the shape. Click outside when done.';
-		if (editor.tool === 'line') return 'Click two points. Objects that cross the line are counted.';
-		return 'Click the corners of the area to watch.';
+		if (!width) return 'Draw when the picture appears.';
+		if (editor.canFinish) return 'Select the first point or choose Close zone.';
+		if (editor.draft.length > 0) return 'Place the next point.';
+		if (editor.selectedId)
+			return 'Drag the points to adjust the shape. Select an empty area to deselect it.';
+		if (editor.tool === 'line') return 'Place two points to count objects crossing a line.';
+		return 'Place points around the area you want to count in.';
 	});
 
 	function onkeydown(e: KeyboardEvent) {
-		const target = e.target as HTMLElement;
-		if (target.closest('input, select, textarea, dialog')) return;
+		const target = e.target as Element;
+		if (target.closest('input, select, textarea, dialog, [contenteditable]')) return;
 		if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z') editor.undo();
 		else if (e.key === 'Escape') {
 			editor.draft = [];
@@ -61,11 +63,12 @@
 			{/each}
 		</div>
 		<div class="flex">
-			{#if editor.canFinish}
-				<button class="btn btn-quiet" onclick={editor.finish}>Close zone</button>
-			{/if}
 			<button class="btn btn-quiet" disabled={!editor.canUndo} onclick={editor.undo}>Undo</button>
-			<button class="btn btn-quiet" onclick={editor.addDefaultShape}>
+			<button
+				class="btn btn-quiet"
+				disabled={!width || editor.draft.length > 0}
+				onclick={editor.addDefaultShape}
+			>
 				{editor.tool === 'line' ? 'Add a line' : 'Add a rectangle'}
 			</button>
 		</div>
@@ -74,7 +77,7 @@
 	<div
 		class="screen relative mx-auto aspect-video w-full overflow-visible!"
 		style:aspect-ratio={width ? `${width} / ${height}` : undefined}
-		style:max-width={width ? `calc((100dvh - 12rem) * ${width / height})` : undefined}
+		style:max-width={width ? `calc((max(15rem, 100dvh - 14rem)) * ${width / height})` : undefined}
 	>
 		{@render children()}
 		{#if width}
@@ -89,5 +92,10 @@
 			/>
 		{/if}
 	</div>
-	<p class="note" role="status">{hint}</p>
+	<div class="row min-h-9">
+		<p class="note" role="status">{hint}</p>
+		{#if editor.canFinish}
+			<button class="btn" onclick={editor.finish}>Close zone</button>
+		{/if}
+	</div>
 </div>

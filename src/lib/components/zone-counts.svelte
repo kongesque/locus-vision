@@ -2,7 +2,7 @@
 	import type { Zone } from '#lib/types.ts';
 
 	interface Props {
-		total: number;
+		total: number | undefined;
 		zones: Zone[];
 		/** By zone ID */
 		counts: Record<string, number>;
@@ -11,25 +11,27 @@
 	let { total, zones, counts }: Props = $props();
 </script>
 
-<section class="table-frame">
-	<table class="table">
-		<thead>
-			<tr>
-				<th>Counted objects</th>
-				<th class="number text-base! font-medium! text-foreground!">{total.toLocaleString()}</th>
-			</tr>
-		</thead>
-		<tbody>
+<section class="overflow-hidden rounded-xl border bg-surface" aria-labelledby="count-label">
+	<div class="flex items-baseline justify-between gap-3 px-4 py-3">
+		<h2 id="count-label" class="section-title">Counted objects</h2>
+		<span class="text-2xl leading-none font-semibold tracking-tight">
+			{total === undefined ? '—' : total.toLocaleString()}
+		</span>
+	</div>
+	{#if zones.length > 0}
+		<dl class="divide-y border-t">
 			{#each zones as zone (zone.id)}
-				<tr>
-					<td class="wrap-anywhere">
-						<span class="mr-2 inline-block size-2 rounded-full" style:background-color={zone.color}
+				<div class="flex items-baseline justify-between gap-3 px-4 py-2.5">
+					<dt class="min-w-0 wrap-anywhere">
+						<span
+							class="mr-1.5 inline-block size-2 rounded-full"
+							style:background-color={zone.color}
 						></span>
 						{zone.name}
-					</td>
-					<td class="number">{(counts[zone.id] ?? 0).toLocaleString()}</td>
-				</tr>
+					</dt>
+					<dd>{total === undefined ? '—' : (counts[zone.id] ?? 0).toLocaleString()}</dd>
+				</div>
 			{/each}
-		</tbody>
-	</table>
+		</dl>
+	{/if}
 </section>

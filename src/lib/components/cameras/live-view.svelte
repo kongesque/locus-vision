@@ -34,11 +34,7 @@
 </script>
 
 <div class="grid gap-2">
-	<div
-		bind:this={screen}
-		class="screen relative aspect-video"
-		style:aspect-ratio={width ? `${width} / ${height}` : undefined}
-	>
+	<div bind:this={screen} class="screen relative aspect-video">
 		<LivePicture
 			bind:this={picture}
 			path="/api/livestream/{cameraId}/video"
@@ -51,7 +47,7 @@
 		{/if}
 	</div>
 	<div class="row">
-		<p class="note">{details}</p>
+		<p class="note wrap-anywhere">{details}</p>
 		<div class="flex">
 			<button
 				class={['btn btn-quiet', showHeatmap && 'bg-muted text-foreground']}

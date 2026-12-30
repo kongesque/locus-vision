@@ -38,7 +38,7 @@
 
 	let events = $state.raw<CameraEvent[]>([]);
 	let counts = $state.raw<Record<string, number>>({});
-	let total = $state(0);
+	let total = $state<number>();
 	let points = $state.raw<Point[]>([]);
 	let width = $state(0);
 	let height = $state(0);
@@ -62,7 +62,9 @@
 		[
 			camera.data?.model_name,
 			width && `${width} × ${height}`,
-			live.data?.is_active && `running for ${formatDuration(live.data.uptime_seconds)}`
+			live.data?.is_active &&
+				live.data.uptime_seconds > 0 &&
+				`Uptime ${formatDuration(live.data.uptime_seconds)}`
 		]
 			.filter(Boolean)
 			.join(' · ')
@@ -122,12 +124,19 @@
 		{#if error}
 			<Status kind="danger">Not connected</Status>
 		{:else if live.data?.fps}
-			<Status kind="success">Live, {live.data.fps.toFixed(1)} fps</Status>
+			<Status kind="success">Live · {live.data.fps.toFixed(1)} fps</Status>
+		{:else if live.data?.is_active === false}
+			<Status kind="neutral">Offline</Status>
+		{:else if total !== undefined && (live.data?.uptime_seconds ?? 0) < 5}
+			<Status kind="success">Live</Status>
 		{:else if camera.data}
 			<Status kind="warning">Connecting</Status>
 		{/if}
 	{/snippet}
 	{#snippet actions()}
+		{#if camera.data}
+			<a class="btn btn-quiet" href="/analytics?camera={id}">Analytics</a>
+		{/if}
 		{#if canEdit(data.user) && camera.data}
 			<button class="btn btn-quiet" onclick={() => (renaming = true)}>Rename</button>
 			<button class="btn btn-quiet" onclick={() => (deleting = true)}>Delete</button>
@@ -138,22 +147,19 @@
 	{#if error}<p class="notice notice-danger" role="alert">{error}</p>{/if}
 
 	{#if camera.data}
-		<div class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
+		<div class="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_19rem] xl:gap-6">
 			<div class="grid content-start gap-2">
 				<LiveView bind:this={view} cameraId={id} {name} {details} {points} bind:width bind:height />
 				{#if hasOneWayLine && canNotify()}
-					<label class="check">
+					<label class="check text-muted-foreground">
 						<input type="checkbox" checked={notifications} onchange={toggleNotifications} />
-						Notify me about objects that go the wrong way while this page is in the background
+						Send wrong-way alerts while this tab is in the background
 					</label>
 				{/if}
 			</div>
-			<!-- Beside the picture, the list is as high as the picture and scrolls. -->
-			<div class="relative min-h-96">
-				<div class="flex flex-col gap-4 lg:absolute lg:inset-0">
-					<ZoneCounts {total} {zones} {counts} />
-					<ActivityFeed {events} />
-				</div>
+			<div class="grid min-w-0 content-start gap-4">
+				<ZoneCounts {total} {zones} {counts} />
+				<ActivityFeed {events} />
 			</div>
 		</div>
 	{:else if !error}

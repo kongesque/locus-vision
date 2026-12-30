@@ -42,10 +42,22 @@
 	let sending = $state<{ name: string; percent: number }>();
 
 	const isInstalled = $derived(models.list.some((m) => m.name === model && m.installed));
-	const title = $derived(camera ? `Set up ${camera.name}` : 'Process videos');
-	const back = isVideo
-		? { href: '/video-analytics', label: 'Videos' }
-		: { href: '/livestream', label: 'Cameras' };
+	const isActive = $derived(camera?.status === 'active');
+	const title = $derived(
+		isVideo
+			? 'Process videos'
+			: camera
+				? `${isActive ? 'Edit zones ·' : 'Set up'} ${camera.name}`
+				: 'Camera setup'
+	);
+	const back = $derived(
+		isVideo
+			? { href: '/video-analytics', label: 'Videos' }
+			: isActive
+				? { href: `/livestream/${id}`, label: 'Live camera' }
+				: { href: '/livestream', label: 'Cameras' }
+	);
+	const ready = $derived(isVideo ? chosen.files.length > 0 : Boolean(camera));
 
 	onMount(async () => {
 		if (isVideo) return;
@@ -130,6 +142,34 @@
 </script>
 
 <Page {title} {back}>
+	{#snippet actions()}
+		{#if ready}
+			<button
+				class="btn btn-primary"
+				disabled={save.busy || !isInstalled || editor.draft.length > 0}
+				onclick={() => save.run(isVideo ? sendVideos : saveCamera)}
+			>
+				{sending
+					? `Uploading ${sending.percent}%`
+					: save.busy
+						? 'Saving…'
+						: isVideo
+							? `Process ${plural(chosen.files.length, 'video')}`
+							: isActive
+								? 'Save changes'
+								: 'Start counting'}
+			</button>
+		{/if}
+	{/snippet}
+
+	{#if save.error}<p class="notice notice-danger" role="alert">{save.error}</p>{/if}
+	{#if sending}
+		<div class="notice" role="status">
+			<p class="wrap-anywhere">Uploading {sending.name}</p>
+			<Progress class="mt-2" label="Upload" value={sending.percent} />
+			{#if chosen.files.length > 1}<p class="note mt-1">{chosen.files.length - 1} more</p>{/if}
+		</div>
+	{/if}
 	{#if loadError}
 		<p class="notice notice-danger" role="alert">{loadError}</p>
 	{:else if isVideo && chosen.files.length === 0}
@@ -139,7 +179,7 @@
 	{:else if !camera && !isVideo}
 		<p class="text-muted-foreground">Loading</p>
 	{:else}
-		<div class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
+		<div class="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_19rem] xl:gap-8">
 			<DrawingArea {editor} {width} {height}>
 				{#if isVideo}
 					<VideoPreview file={chosen.files[0]} bind:width bind:height />
@@ -153,7 +193,7 @@
 				{/if}
 			</DrawingArea>
 
-			<div class="grid content-start gap-6">
+			<div class="grid min-w-0 content-start gap-5">
 				{#if chosen.files.length > 1}
 					<section>
 						<h2 class="section-title mb-2">
@@ -178,9 +218,7 @@
 							ondelete={editor.remove}
 						/>
 					{:else}
-						<p class="text-muted-foreground">
-							Without zones, objects are counted in the whole picture.
-						</p>
+						<p class="text-muted-foreground">Counting across the whole picture.</p>
 						<div class="field">
 							Objects to count
 							<ClassPicker
@@ -192,7 +230,7 @@
 					{/if}
 				</section>
 
-				<section class="grid gap-3">
+				<section class="grid gap-3 border-t pt-4">
 					<h2 class="section-title">Detection</h2>
 					{#if models.loaded && model}
 						<DetectionSettings models={models.list} bind:model bind:fps bind:confidence />
@@ -202,24 +240,6 @@
 						<p class="text-muted-foreground">Loading</p>
 					{/if}
 				</section>
-
-				{#if save.error}<p class="notice notice-danger" role="alert">{save.error}</p>{/if}
-				{#if sending}
-					<div role="status">
-						<p class="truncate">Uploading {sending.name}</p>
-						<Progress class="mt-2" label="Upload" value={sending.percent} />
-						<p class="note mt-1">
-							{sending.percent}%{chosen.files.length > 1 ? `, ${chosen.files.length - 1} more` : ''}
-						</p>
-					</div>
-				{/if}
-				<button
-					class="btn btn-primary"
-					disabled={save.busy || !isInstalled || editor.draft.length > 0}
-					onclick={() => save.run(isVideo ? sendVideos : saveCamera)}
-				>
-					{isVideo ? `Process ${plural(chosen.files.length, 'video')}` : 'Save and start'}
-				</button>
 			</div>
 		</div>
 	{/if}

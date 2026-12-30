@@ -23,7 +23,7 @@
 
 <label class="field">
 	Model
-	<select class="input" bind:value={model} aria-describedby="model-note">
+	<select class="input" bind:value={model} aria-describedby="fps-note">
 		{#if !isKnown}<option value={model}>{model}</option>{/if}
 		{#each choices as choice (choice.name)}
 			<option value={choice.name}>{choice.label}</option>
@@ -40,15 +40,13 @@
 	<span class="flex justify-between">
 		Frames per second <span class="tabular-nums">{fps}</span>
 	</span>
-	<input type="range" min="1" max="60" bind:value={fps} />
+	<input type="range" min="1" max="60" bind:value={fps} aria-describedby="fps-note" />
 </label>
-<p id="model-note" class="note">
-	Smaller models and fewer frames need less computing power. All cameras and videos share it.
-</p>
+<p id="fps-note" class="note">Smaller models and lower frame rates use less processing power.</p>
 <label class="field">
 	<span class="flex justify-between">
 		Minimum confidence <span class="tabular-nums">{Math.round(confidence * 100)}%</span>
 	</span>
 	<input type="range" min="0.05" max="0.95" step="0.05" bind:value={confidence} />
-	<span class="note">Higher finds fewer wrong objects, but misses more.</span>
+	<span class="note">Higher values skip more uncertain detections.</span>
 </label>

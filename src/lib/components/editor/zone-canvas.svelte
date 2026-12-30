@@ -38,6 +38,7 @@
 	let cursor = $state<Point | null>(null);
 	/** Index of the point of the selected zone that is being dragged */
 	let dragged = $state<number | null>(null);
+	let pointer: number | null = null;
 
 	const selected = $derived(zones.find((zone) => zone.id === selectedId));
 
@@ -77,7 +78,12 @@
 	}
 
 	function draw(e: PointerEvent) {
-		if (e.button !== 0) return;
+		if (dragged !== null) {
+			dragged = null;
+			return;
+		}
+		if (pointer !== e.pointerId) return;
+		pointer = null;
 		const point = toPoint(e);
 		if (selectedId) {
 			selectedId = null;
@@ -92,13 +98,15 @@
 	}
 
 	function select(e: PointerEvent, zone: Zone) {
-		if (draft.length > 0) return;
+		if (draft.length > 0 || pointer !== e.pointerId) return;
+		pointer = null;
 		e.stopPropagation();
 		selectedId = zone.id;
 	}
 
 	function startDrag(e: PointerEvent, index: number) {
 		e.stopPropagation();
+		pointer = null;
 		onedit();
 		dragged = index;
 		svg!.setPointerCapture(e.pointerId);
@@ -155,19 +163,24 @@
 	bind:this={svg}
 	bind:clientWidth={width}
 	bind:clientHeight={height}
-	class={['absolute inset-0 size-full touch-none', !selectedId && 'cursor-crosshair']}
+	class={['absolute inset-0 size-full select-none', !selectedId && 'cursor-crosshair']}
 	fill="none"
 	role="group"
 	aria-label="Zones on the picture"
-	onpointerdown={draw}
+	onpointerdown={(e) => {
+		if (e.button === 0 && e.isPrimary) pointer = e.pointerId;
+	}}
 	onpointermove={move}
-	onpointerup={() => (dragged = null)}
-	onpointercancel={() => (dragged = null)}
+	onpointerup={draw}
+	onpointercancel={() => {
+		pointer = null;
+		dragged = null;
+	}}
 	onpointerleave={() => (cursor = null)}
 >
 	{#each zones as zone (zone.id)}
 		<!-- Zones are also selected with the buttons in the list. -->
-		<g role="presentation" onpointerdown={(e) => select(e, zone)}>
+		<g role="presentation" onpointerup={(e) => select(e, zone)}>
 			{@render shape(zone.points, zone.type, zone.color, zone.id === selectedId)}
 		</g>
 	{/each}
@@ -177,33 +190,49 @@
 			{#each selected.points as point, i (i)}
 				{const next = $derived(selected.points[(i + 1) % selected.points.length])}
 				{const middle = $derived({ x: (point.x + next.x) / 2, y: (point.y + next.y) / 2 })}
-				<circle
-					cx={middle.x * width}
-					cy={middle.y * height}
-					r="5"
-					class="cursor-copy"
-					fill={selected.color}
-					stroke="white"
-					role="presentation"
+				<g
+					class="cursor-copy touch-none"
+					role="button"
+					tabindex="0"
+					aria-label="Insert a point after point {i + 1}"
 					onpointerdown={(e) => insertPoint(e, i + 1, middle)}
-				/>
+					onkeydown={(e) => {
+						if (e.key !== 'Enter' && e.key !== ' ') return;
+						e.preventDefault();
+						onedit();
+						setPoints(selected.points.toSpliced(i + 1, 0, middle));
+					}}
+				>
+					<circle cx={middle.x * width} cy={middle.y * height} r="12" fill="transparent" />
+					<circle
+						cx={middle.x * width}
+						cy={middle.y * height}
+						r="4"
+						fill={selected.color}
+						stroke="white"
+					/>
+				</g>
 			{/each}
 		{/if}
 		{#each selected.points as point, i (i)}
-			<circle
-				cx={point.x * width}
-				cy={point.y * height}
-				r="8"
-				class="cursor-move"
-				fill="white"
-				stroke={selected.color}
-				stroke-width="3"
+			<g
+				class="cursor-move touch-none"
 				role="button"
 				tabindex="0"
 				aria-label="Point {i + 1} of {selected.name}. Move it with the arrow keys."
 				onpointerdown={(e) => startDrag(e, i)}
 				onkeydown={(e) => moveByKey(e, i)}
-			/>
+			>
+				<circle cx={point.x * width} cy={point.y * height} r="13" fill="transparent" />
+				<circle
+					cx={point.x * width}
+					cy={point.y * height}
+					r="7"
+					fill="white"
+					stroke={selected.color}
+					stroke-width="2"
+				/>
+			</g>
 		{/each}
 	{/if}
 
