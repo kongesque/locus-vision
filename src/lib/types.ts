@@ -99,13 +99,8 @@ export interface SystemStats {
 		memory_percent: number;
 		memory_used_mb: number;
 		memory_total_mb: number;
-		processes: { pid: number; name: string; cpu_percent: number; memory_mb: number }[];
 	};
-	storage: {
-		total: { used_gb: number; free_gb: number; total_gb: number; percent: number };
-		videos: { size_gb: number; file_count: number };
-		database: { size_mb: number };
-	};
+	disk: { used_gb: number; free_gb: number; total_gb: number; percent: number };
 	detector: {
 		model_name: string | null;
 		inference_ms: { p50: number; p90: number; p99: number };
@@ -113,5 +108,5 @@ export interface SystemStats {
 		avg_detections: number;
 	};
 	/** Only the cameras that are running. */
-	cameras: { id: string; name: string; fps: number; total_frames: number }[];
+	cameras: { id: string; name: string; fps: number }[];
 }

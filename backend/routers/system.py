@@ -12,7 +12,7 @@ router = APIRouter(tags=["system"])
 def get_system_stats():
     return {
         "system": metrics_collector.system(),
-        "storage": metrics_collector.storage(),
+        "disk": metrics_collector.disk(),
         "detector": metrics_collector.detector(),
         "cameras": metrics_collector.cameras(),
     }
@@ -26,7 +26,7 @@ def _escape(label: str) -> str:
 def prometheus_metrics():
     """Metrics in the Prometheus text format."""
     system, detector = metrics_collector.system(), metrics_collector.detector()
-    disk, cameras = metrics_collector.storage()["total"], metrics_collector.cameras()
+    disk, cameras = metrics_collector.disk(), metrics_collector.cameras()
     lines: list[str] = []
 
     def add(name: str, kind: str, text: str, *samples: tuple[str, float]) -> None:

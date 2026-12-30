@@ -14,12 +14,11 @@
 	let { events }: { events: CameraEvent[] } = $props();
 
 	let filter = $state('');
-	/** The list as it was when the user paused it */
-	let paused = $state.raw<CameraEvent[] | null>(null);
 
-	const list = $derived(paused ?? events);
-	const types = $derived([...new Set([filter, ...list.map((e) => e.type)])].filter(Boolean).sort());
-	const shown = $derived(list.filter((e) => !filter || e.type === filter));
+	const types = $derived(
+		[...new Set([filter, ...events.map((e) => e.type)])].filter(Boolean).sort()
+	);
+	const shown = $derived(events.filter((e) => !filter || e.type === filter));
 
 	function save(format: 'csv' | 'json') {
 		const text = format === 'csv' ? eventsToCsv(shown) : eventsToJson(shown);
@@ -36,11 +35,6 @@
 				<option value={type}>{typeLabel(type)}</option>
 			{/each}
 		</select>
-	{/if}
-	{#if list.length > 0 || paused}
-		<button class="btn btn-quiet" onclick={() => (paused = paused ? null : events)}>
-			{paused ? 'Resume' : 'Pause'}
-		</button>
 	{/if}
 </div>
 

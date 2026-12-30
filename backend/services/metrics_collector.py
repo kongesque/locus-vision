@@ -3,7 +3,6 @@
 import threading
 import time
 from collections import deque
-from pathlib import Path
 
 import psutil
 
@@ -30,25 +29,6 @@ class CameraStats:
         return len(recent) / max(now - recent[0], 1.0) if recent else 0.0
 
 
-def _folder_size(folder: Path) -> tuple[int, int]:
-    """Bytes and number of files."""
-    sizes = []
-    for path in folder.rglob("*"):
-        try:
-            if path.is_file():
-                sizes.append(path.stat().st_size)
-        except OSError:
-            pass  # deleted while we look
-    return sum(sizes), len(sizes)
-
-
-def _file_size(path: Path) -> int:
-    try:
-        return path.stat().st_size
-    except OSError:
-        return 0
-
-
 def _percentile(values: list[float], percent: int) -> float:
     return values[min(len(values) - 1, round((len(values) - 1) * percent / 100))] if values else 0.0
 
@@ -58,7 +38,6 @@ class MetricsCollector:
         self._lock = threading.Lock()
         self._cameras: dict[str, CameraStats] = {}
         self._inferences: deque[tuple[float, float, int, str]] = deque(maxlen=1000)
-        self._processes: dict[int, psutil.Process] = {}
         psutil.cpu_percent()  # the first call only starts the measurement
 
     # ── Recording ────────────────────────────────────────────────
@@ -110,42 +89,15 @@ class MetricsCollector:
             "memory_percent": memory.percent,
             "memory_used_mb": round(memory.used / 1024**2),
             "memory_total_mb": round(memory.total / 1024**2),
-            "processes": self._own_processes(),
         }
 
-    def _own_processes(self) -> list[dict]:
-        """The server and the ffmpeg processes it started."""
-        me = psutil.Process()
-        current = {p.pid: p for p in [me, *me.children(recursive=True)]}
-        # Keep the old objects, they remember the last CPU reading.
-        self._processes = {pid: self._processes.get(pid, p) for pid, p in current.items()}
-        rows = []
-        for process in self._processes.values():
-            try:
-                rows.append(
-                    {
-                        "pid": process.pid,
-                        "name": process.name().split("-")[0],
-                        "cpu_percent": process.cpu_percent(),
-                        "memory_mb": round(process.memory_info().rss / 1024**2, 1),
-                    }
-                )
-            except psutil.Error:
-                pass  # ended while we look
-        return rows
-
-    def storage(self) -> dict:
+    def disk(self) -> dict:
         disk = psutil.disk_usage(str(settings.data_dir))
-        videos, video_files = _folder_size(settings.videos_dir)
         return {
-            "total": {
-                "used_gb": round(disk.used / 1024**3, 1),
-                "free_gb": round(disk.free / 1024**3, 1),
-                "total_gb": round(disk.total / 1024**3, 1),
-                "percent": disk.percent,
-            },
-            "videos": {"size_gb": round(videos / 1024**3, 2), "file_count": video_files},
-            "database": {"size_mb": round(_file_size(settings.database_path) / 1024**2, 2)},
+            "used_gb": round(disk.used / 1024**3, 1),
+            "free_gb": round(disk.free / 1024**3, 1),
+            "total_gb": round(disk.total / 1024**3, 1),
+            "percent": disk.percent,
         }
 
 

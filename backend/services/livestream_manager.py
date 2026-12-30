@@ -32,7 +32,6 @@ class LiveStream:
             "classes": camera["classes"],
             "confidence": camera["confidence_threshold"],
         }
-        self._started = time.monotonic()
         self._viewers: tuple[Viewer, ...] = ()  # replaced, never changed
         self._viewers_lock = threading.Lock()
         self.status = status_message("connecting")
@@ -86,7 +85,6 @@ class LiveStream:
         return {
             "type": "update",
             "fps": round(self.stats.fps, 1),
-            "uptime_seconds": round(time.monotonic() - self._started),
             **self._counts,
         }
 

@@ -46,6 +46,7 @@ This version is smaller, faster and more stable, above all on a Raspberry Pi. Af
 - Hailo, CoreML (Mac), CUDA, FP16, TFLite and `.pt` support. Hailo never worked. Models now run with ONNX Runtime on the CPU.
 - ONVIF discovery, which found cameras but gave no video. USB cameras are still found.
 - Zone capacity alerts and "still in zone" events.
+- Small things in the web app: the menu for camera columns, the pause button of the event feed, and the lists of processes and folder sizes on the System page.
 - The settings `LOCUS_JWT_SECRET`, `LOCUS_CORS_*` and `ORIGIN`, which are no longer needed.
 - The API has changed: sign-in uses a cookie only, live cameras use a WebSocket, videos moved to `/api/videos`, and zones and classes are normal JSON. See `/api/docs`.
 - Some Prometheus metrics have new names, see `/api/metrics`.

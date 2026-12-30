@@ -14,43 +14,22 @@
 	let { data } = $props();
 
 	const DISK_WARNING_PERCENT = 90;
-	const COLUMNS_KEY = 'camera-columns';
 
-	/** 0: chosen by the number of cameras, so that the pictures are large. Two are best one above the other. */
-	let columns = $state(Number(localStorage.getItem(COLUMNS_KEY)) || 0);
 	let grid = $state<HTMLElement>();
 	let adding = $state(page.url.searchParams.has('add'));
 
 	const editable = $derived(canEdit(data.user));
 	const polled = new Polled(loadCameras, 5000);
 	const system = new Polled(() => api<SystemStats>('/api/system/stats'), 60_000);
-	const disk = $derived(system.data?.storage.total);
+	const disk = $derived(system.data?.disk);
 	const cameras = $derived(polled.data?.filter((c) => c.status !== 'draft') ?? []);
 	const drafts = $derived(polled.data?.filter((c) => c.status === 'draft') ?? []);
-	const shownColumns = $derived(
-		Math.min(
-			columns || (cameras.length > 2 ? Math.ceil(Math.sqrt(cameras.length)) : 1),
-			cameras.length
-		)
-	);
+	/** So that the pictures are large. Two are best one above the other. */
+	const columns = $derived(cameras.length > 2 ? Math.ceil(Math.sqrt(cameras.length)) : 1);
 </script>
 
 <Page title="Cameras" full>
 	{#snippet actions()}
-		{#if cameras.length > 1}
-			<select
-				class="input input-quiet max-lg:hidden"
-				aria-label="Columns"
-				title="Columns"
-				bind:value={columns}
-				onchange={() => localStorage.setItem(COLUMNS_KEY, String(columns))}
-			>
-				<option value={0}>Auto columns</option>
-				{#each [1, 2, 3, 4, 5, 6] as count (count)}
-					<option value={count}>{count} {count === 1 ? 'column' : 'columns'}</option>
-				{/each}
-			</select>
-		{/if}
 		{#if cameras.length > 0 && document.fullscreenEnabled}
 			<button
 				class="btn btn-quiet btn-icon"
@@ -83,8 +62,8 @@
 		<div
 			bind:this={grid}
 			class="grid grid-cols-1 content-start gap-px bg-border md:grid-cols-2 lg:flex-1 lg:auto-rows-[minmax(13rem,1fr)] lg:grid-cols-[repeat(var(--columns),minmax(0,1fr))] lg:content-stretch"
-			style:--columns={shownColumns}
-			style:--last={shownColumns - ((cameras.length - 1) % shownColumns)}
+			style:--columns={columns}
+			style:--last={columns - ((cameras.length - 1) % columns)}
 		>
 			{#each cameras as camera (camera.id)}<CameraCard
 					{camera}
