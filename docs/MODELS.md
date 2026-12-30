@@ -4,30 +4,30 @@ The app comes without a model. Add one in **Settings > Models**.
 
 ## Ready to use
 
-Small models are fast, large models find more. INT8 models are smaller and faster than the normal (FP32) ones and find almost as much. On a Raspberry Pi 5, use Nano or Small INT8.
+All of them are INT8 models, made for processors without a graphics card. The size is in the name: a smaller picture is faster, a larger one shows small objects better.
 
-| Model        |   Size | Found objects |
-| ------------ | -----: | ------------: |
-| yolo11n-int8 |   3 MB |          53 % |
-| yolo11s-int8 |  10 MB |          59 % |
-| yolo11m-int8 |  21 MB |          60 % |
-| yolo11n      |  11 MB |          52 % |
-| yolo11s      |  38 MB |          62 % |
-| yolo11m      |  81 MB |          63 % |
-| yolo11l      | 102 MB |             - |
-| yolo11x      | 228 MB |             - |
-| yolov8n      |  13 MB |             - |
-| yolov8s      |  45 MB |             - |
+| Model                | Best for                                      | Accuracy | FPS on a Raspberry Pi 5 |
+| -------------------- | --------------------------------------------- | -------: | ----------------------: |
+| yolo26s-480x288-int8 | Most cameras. The default                     |     40.3 |                      17 |
+| yolo26s-640x384-int8 | People and vehicles far away, and slow scenes |     43.3 |                      10 |
+| yolo26s-int8         | Square or upright pictures                    |     45.2 |                       6 |
+| yolo26m-int8         | The most detail, for example uploaded videos  |     49.7 |                       3 |
 
-If you downloaded a file ending in `_int8` before, delete it in **Settings > Models**. Those files find nothing.
+The accuracy is mAP 50-95 on COCO val2017, for the first two on photos cut to 16:9. YOLO11 Nano, the old default, gets 33.6 on those and 35.4 on the full photos, at 10 FPS. The FPS are for the detection alone.
+
+Fast is often better than sharp. A model that sees more pictures per second loses fewer objects. On a video of a motorway, at the speed of a Raspberry Pi 5, the default model got 85% of the line crossings right with one camera and 73% with two. The next one got 87% and 60%, and YOLO11 Nano 75% and 49%.
+
+If you downloaded a file ending in `_int8` before, delete it in **Settings > Models**. Those files find nothing. Other models that you already have keep working.
 
 ## Your own models
 
-Upload an `.onnx` file with a YOLOv8 or YOLO11 detection model. Export it like this:
+Upload an `.onnx` file with a YOLOv8, YOLO11 or YOLO26 detection model. Export it like this:
 
 ```sh
 yolo export model=best.pt format=onnx
 ```
+
+For YOLO26, add `end2end=False`.
 
 The app reads the class names from the file. It rejects files it cannot use, such as models with built-in NMS, YOLOv5, segmentation and FP16 models.
 
