@@ -28,7 +28,7 @@
 						<span
 							class={[
 								'block w-full rounded-t-xs',
-								hour === peak.peak_hour ? 'bg-accent' : 'bg-accent/60'
+								hour === peak.peak_hour ? 'bg-accent' : 'bg-accent/70'
 							]}
 							style:height={`${(count / max) * 100}%`}
 						></span>

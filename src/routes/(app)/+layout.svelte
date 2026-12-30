@@ -6,8 +6,8 @@
 
 	let { data, children } = $props();
 
-	// The Cameras page loads them itself.
-	if (page.url.pathname !== '/livestream') refreshCameras();
+	// These pages load them themselves.
+	if (!['/livestream', '/analytics'].includes(page.url.pathname)) refreshCameras();
 </script>
 
 <a

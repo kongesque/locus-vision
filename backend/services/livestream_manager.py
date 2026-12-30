@@ -37,7 +37,7 @@ class LiveStream:
         self._viewers: tuple[Viewer, ...] = ()  # replaced, never changed
         self._viewers_lock = threading.Lock()
         self.status = status_message("connecting")
-        self._counts = {"zone_counts": {}, "zone_now": {}, "total_count": 0}
+        self._counts = {"zone_counts": {}, "zone_now": {}, "total_count": None}
         self.feed = ActivityFeed(self.id, has_zones=bool(camera["zones"]))
         self._history = CameraHistory(self.id)
         self._limits = zone_limits.ZoneLimits(camera["zones"])
@@ -78,6 +78,8 @@ class LiveStream:
     def _set_status(self, state: str, message: str = "") -> None:
         status = status_message(state, message)
         if status != self.status:
+            if state == "offline":  # nobody knows who is there now
+                self._counts = {**self._counts, "zone_now": {}}
             self.status = status
             self._send(status)
             if state == "offline":  # once, a camera can be off for days

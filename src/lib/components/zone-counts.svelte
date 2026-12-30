@@ -6,42 +6,54 @@
 		zones: Zone[];
 		/** By zone ID */
 		counts: Record<string, number>;
-		/** Objects that are in a zone at the moment, for live cameras */
+		/** For live cameras: how many are in each zone at the moment, empty if unknown */
 		now?: Record<string, number>;
 	}
 
-	let { total, zones, counts, now = {} }: Props = $props();
+	let { total, zones, counts, now }: Props = $props();
+	/** The largest number has to fit in its column. */
+	const size = $derived(
+		total !== undefined && total >= 1000
+			? `min(3rem, ${150 / total.toLocaleString().length}cqi)`
+			: undefined
+	);
 </script>
 
-{#snippet count(label: string, value: number, color?: string, inside?: number)}
-	<div class="flex min-w-0 flex-col-reverse justify-end gap-2">
-		<dt class="flex flex-wrap items-center gap-x-1.5 text-muted-foreground" title={label}>
-			<span class="flex min-w-0 items-center gap-1.5">
-				{#if color}
-					<span class="size-2 shrink-0 rounded-xs" style:background-color={color}></span>
-				{/if}
-				<span class="truncate">{label}</span>
-			</span>
-			{#if inside !== undefined}
-				<span class={['shrink-0', inside > 0 && 'text-foreground']}>{inside} now</span>
+{#snippet count(label: string, value?: number, color?: string, counted?: number)}
+	<div class="@container flex min-w-0 flex-col">
+		<dt class="flex items-center gap-1.5 text-muted-foreground" title={label}>
+			{#if color}
+				<span class="size-2 shrink-0 rounded-xs" style:background-color={color}></span>
 			{/if}
+			<span class="truncate">{label}</span>
 		</dt>
 		<dd
 			class={[
-				'-ml-0.5 text-4xl leading-none font-medium tracking-tight proportional-nums @lg:text-5xl @lg:leading-none',
-				total === undefined && 'text-muted-foreground'
+				'order-first mb-2 -ml-0.5 text-4xl leading-none font-medium tracking-tight @min-[14rem]:text-5xl @min-[14rem]:leading-none',
+				value === undefined && 'text-muted-foreground'
 			]}
+			style:font-size={size}
 		>
-			{total === undefined ? '–' : value.toLocaleString()}
+			{value?.toLocaleString() ?? '–'}{#if counted !== undefined && value !== undefined}
+				<span class="ml-1.5 text-sm tracking-normal">now</span>
+			{/if}
 		</dd>
+		{#if counted !== undefined}
+			<dd class="text-muted-foreground">{counted.toLocaleString()} counted</dd>
+		{/if}
 	</div>
 {/snippet}
 
 <dl
 	class="grid w-full grid-cols-[repeat(auto-fit,minmax(6rem,1fr))] content-start gap-x-6 gap-y-4 @lg:gap-y-8"
 >
-	{@render count('Counted', total ?? 0)}
+	{@render count('Counted', total)}
 	{#each zones as zone (zone.id)}
-		{@render count(zone.name, counts[zone.id] ?? 0, zone.color, now[zone.id])}
+		{const counted = $derived(total === undefined ? undefined : (counts[zone.id] ?? 0))}
+		{#if now && zone.type === 'polygon'}
+			{@render count(zone.name, now[zone.id], zone.color, counted)}
+		{:else}
+			{@render count(zone.name, counted, zone.color)}
+		{/if}
 	{/each}
 </dl>

@@ -58,7 +58,7 @@
 		{#if !small}
 			{#each boxes as box (box.id)}
 				<span
-					class="absolute -mt-5 -ml-0.5 rounded-xs bg-black/66 px-1 text-[11px] leading-4 font-medium whitespace-nowrap text-white"
+					class="absolute -mt-5 -ml-0.5 rounded-xs bg-black/66 px-1 text-[11px] leading-4 font-medium whitespace-nowrap text-white @max-[40rem]:hidden"
 					style:left={percent(box.x)}
 					style:top={percent(Math.max(box.y, 0.04))}
 				>

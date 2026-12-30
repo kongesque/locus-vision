@@ -31,6 +31,7 @@
 
 	let camera = $state.raw<Camera>();
 	let loadError = $state('');
+	let previewFailed = $state(false);
 	let width = $state(0);
 	let height = $state(0);
 	let model = $state('');
@@ -177,9 +178,9 @@
 			<p><a class="link" href="/video-analytics">Choose the videos</a> again to process them.</p>
 		</Empty>
 	{:else if ready}
-		<DrawingArea {editor} {width} {height}>
+		<DrawingArea {editor} {width} {height} {previewFailed}>
 			{#if isVideo}
-				<VideoPreview file={chosen.files[0]} bind:width bind:height />
+				<VideoPreview file={chosen.files[0]} bind:failed={previewFailed} bind:width bind:height />
 			{:else if camera}
 				<CameraPreview
 					path="/api/cameras/{id}/preview"
@@ -219,7 +220,10 @@
 					withLimits={!isVideo}
 				/>
 			{:else}
-				<p class="text-muted-foreground">Counting across the whole picture.</p>
+				<p class="text-muted-foreground">
+					Counting across the whole picture.
+					{#if !isVideo}Draw a zone to see how many are inside now and how long they stay.{/if}
+				</p>
 				<div class="field">
 					Objects to count
 					<ClassPicker

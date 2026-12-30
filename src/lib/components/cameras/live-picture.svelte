@@ -58,7 +58,12 @@
 			class="relative mx-3 rounded-md bg-black/75 px-3 py-1.5 text-center wrap-anywhere text-neutral-200"
 			role="status"
 		>
-			{live.state === 'offline' ? live.message : 'Connecting'}
+			{#if live.state === 'offline'}
+				{live.message}
+				{#if live.retrying}<span class="block text-xs">Retrying automatically.</span>{/if}
+			{:else}
+				Connecting
+			{/if}
 		</p>
 	{/if}
 </div>

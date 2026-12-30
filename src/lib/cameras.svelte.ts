@@ -1,7 +1,7 @@
 import { api } from './api.ts';
 import type { Camera } from './types.ts';
 
-/** The cameras, for the sidebar and the Cameras page. */
+/** The cameras, for the sidebar, the Cameras page and Analytics. */
 export const cameras = $state<{ list?: Camera[] }>({});
 
 export async function loadCameras(): Promise<Camera[]> {

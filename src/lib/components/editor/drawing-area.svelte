@@ -5,6 +5,7 @@
 
 	interface Props {
 		editor: ZoneEditor;
+		previewFailed: boolean;
 		/** Size of the picture, 0 until it is known */
 		width: number;
 		height: number;
@@ -12,7 +13,7 @@
 		children: Snippet;
 	}
 
-	let { editor, width, height, children }: Props = $props();
+	let { editor, width, height, previewFailed, children }: Props = $props();
 
 	const TOOLS = [
 		{ value: 'polygon', label: 'Zone' },
@@ -48,7 +49,7 @@
 <svelte:window {onkeydown} />
 
 <div class="grid content-start gap-2 px-4 py-2 md:px-5">
-	<div class="row">
+	<div class="row" hidden={previewFailed}>
 		<div class="segments" role="radiogroup" aria-label="Shape to draw">
 			{#each TOOLS as { value, label } (value)}
 				<label>
@@ -92,7 +93,7 @@
 			/>
 		{/if}
 	</div>
-	<div class="row min-h-9">
+	<div class="row min-h-9" hidden={previewFailed}>
 		<p class="note" role="status">{hint}</p>
 		{#if editor.canFinish}
 			<button class="btn" onclick={editor.finish}>Close zone</button>
