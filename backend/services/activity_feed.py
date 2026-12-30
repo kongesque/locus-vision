@@ -47,6 +47,8 @@ class ActivityFeed:
             message = f"{e['label']} crossed {e['zone']} ({way})"
             new.append(self._event(kind, message, e["zone"], now))
 
+        for i, event in enumerate(new):
+            event["timestamp"] += i / 1e6  # the page takes two equal events for one
         self.events.extend(new)
         self._unsaved.extend(new)
         return new

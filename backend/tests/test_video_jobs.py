@@ -1,9 +1,10 @@
 import cv2
+import numpy as np
 import pytest
 from conftest import make_video, query
 
 from config import settings
-from services.job_queue import VideoJobQueue, task_file
+from services.job_queue import Mp4Writer, VideoJobQueue, task_file
 
 
 def upload(api, video, **values) -> str:
@@ -23,8 +24,8 @@ def run_next(api, task_id: str) -> dict:
 
 
 def test_process_a_video(api, fake_model, tmp_path):
-    # An odd size, and 30 fps in but 12 fps out
-    video = make_video(tmp_path / "v.mp4", frames=60, fps=30, size=(161, 121))
+    # 30 fps in, but 12 fps out
+    video = make_video(tmp_path / "v.mp4", frames=60, fps=30)
     square = [{"x": x, "y": y} for x, y in ((0.2, 0), (0.8, 0), (0.8, 1), (0.2, 1))]
     zones = [{"id": "z", "name": "All", "points": square}]
     task_id = upload(api, video, fps=12, zones=zones)
@@ -51,6 +52,14 @@ def test_process_a_video(api, fake_model, tmp_path):
     assert api.delete(f"/api/videos/{task_id}").status_code == 200
     assert list(settings.videos_dir.iterdir()) == []
     assert api.get("/api/videos").json() == []
+
+
+def test_result_of_a_video_with_an_odd_size(tmp_path):
+    writer = Mp4Writer(tmp_path / "v.mp4", 161, 121, 10)
+    for _ in range(3):
+        writer.write(np.zeros((121, 161, 3), dtype=np.uint8))
+    writer.finish()
+    assert cv2.VideoCapture(str(tmp_path / "v.mp4")).read()[1].shape == (122, 162, 3)
 
 
 def test_unreadable_video(api, fake_model, tmp_path):

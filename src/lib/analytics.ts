@@ -11,7 +11,7 @@ export interface HourRow {
 }
 
 export interface PeakHours {
-	hours: { hour: number; count: number; avg_dwell: number }[];
+	hours: { hour: number; count: number }[];
 	peak_hour: number;
 	total_events: number;
 }

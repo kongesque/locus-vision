@@ -28,6 +28,6 @@ def test_files_and_pages(web):
 
 
 def test_missing_files_and_routes_are_not_pages(web):
-    for path in ("/_app/immutable/old.js", "/api/none", "/../../etc/passwd"):
-        res = web.get(path)
-        assert res.text == "the app" if "etc" in path else res.status_code == 404
+    for path in ("/_app/immutable/old.js", "/api/none"):
+        assert web.get(path).status_code == 404
+    assert web.get("/..%2f..%2f..%2f..%2fetc/passwd").text == "the app"
