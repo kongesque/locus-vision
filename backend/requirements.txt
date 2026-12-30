@@ -1,7 +1,7 @@
 fastapi>=0.129.0
 uvicorn[standard]>=0.41.0
 python-multipart>=0.0.22
-supervision>=0.27.0
+supervision>=0.27.0,<0.31
 opencv-python-headless>=4.10.0
 numpy>=2.0.0
 onnxruntime>=1.19.0
