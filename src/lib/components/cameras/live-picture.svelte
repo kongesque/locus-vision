@@ -16,8 +16,9 @@
 	let image = $state<HTMLImageElement>();
 
 	function onload() {
-		width = image!.naturalWidth;
-		height = image!.naturalHeight;
+		if (!image) return; // the page was left
+		width = image.naturalWidth;
+		height = image.naturalHeight;
 		live.shown();
 	}
 </script>

@@ -52,7 +52,6 @@ export class Live {
 	/** Newest first */
 	events = $state.raw<CameraEvent[]>([]);
 
-	#path: () => string;
 	#options: Options;
 	#socket?: WebSocket;
 	#timer?: ReturnType<typeof setTimeout>;
@@ -63,11 +62,12 @@ export class Live {
 
 	/** `path` is reactive. */
 	constructor(path: () => string, options: Options = {}) {
-		this.#path = path;
 		this.#options = options;
+		// Derived, so that new data with the same path does not open a new connection.
+		const url = $derived(location.origin.replace('http', 'ws') + path());
 		$effect(() => {
-			path();
-			untrack(() => this.#open());
+			const current = url;
+			untrack(() => this.#open(current));
 			return () => {
 				this.#close();
 				this.#show();
@@ -90,8 +90,8 @@ export class Live {
 		this.#socket.send(this.#options.small ? 'small' : 'large');
 	}
 
-	#open() {
-		const socket = new WebSocket(location.origin.replace('http', 'ws') + this.#path());
+	#open(url: string) {
+		const socket = new WebSocket(url);
 		socket.binaryType = 'blob';
 		let opened = false;
 		socket.onopen = () => {
@@ -115,7 +115,7 @@ export class Live {
 			// Goes to the sign-in page if the session has ended.
 			if (!opened) api('/api/auth/me').catch(() => {});
 			const delay = RETRY_MS[Math.min(this.#failures++, RETRY_MS.length - 1)];
-			this.#timer = setTimeout(() => this.#open(), delay);
+			this.#timer = setTimeout(() => this.#open(url), delay);
 		};
 		this.#socket = socket;
 		this.#watch();

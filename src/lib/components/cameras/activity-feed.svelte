@@ -44,7 +44,7 @@
 			</button>
 		{/if}
 	</div>
-	{#if types.length > 0}
+	{#if types.length > 1}
 		<div class="px-4 pb-3">
 			<select class="input" bind:value={filter} aria-label="Filter events">
 				<option value="">All events</option>
