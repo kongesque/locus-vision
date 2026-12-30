@@ -31,7 +31,7 @@
 	let cameras = $state.raw<Camera[]>();
 	let cameraId = $state('');
 	let hours = $state(PERIODS[1].hours);
-	let report = $state.raw<Report>();
+	let report = $state.raw<Report & { range: string }>();
 	let error = $state('');
 	const save = new Action();
 
@@ -60,27 +60,30 @@
 	$effect(() => {
 		if (!cameraId) return;
 		const range = query();
-		let isCurrent = true;
+		const request = new AbortController();
 		report = undefined;
 		error = '';
 		Promise.all([
-			api<{ data: HourRow[] }>(`/api/analytics/export?${range}`),
-			api<PeakHours>(`/api/analytics/peak-hours?${range}`),
-			api<HeatmapGrid>(`/api/analytics/heatmap?${range}`)
+			api<{ data: HourRow[] }>(`/api/analytics/export?${range}`, { signal: request.signal }),
+			api<PeakHours>(`/api/analytics/peak-hours?${range}`, { signal: request.signal }),
+			api<HeatmapGrid>(`/api/analytics/heatmap?${range}`, { signal: request.signal })
 		])
 			.then(([{ data: rows }, peak, heatmap]) => {
-				if (isCurrent) report = { rows, peak, heatmap };
+				if (!request.signal.aborted) report = { rows, peak, heatmap, range };
 			})
 			.catch((e) => {
-				if (isCurrent) error = errorMessage(e);
+				if (!request.signal.aborted) error = errorMessage(e);
 			});
-		return () => (isCurrent = false);
+		return () => request.abort();
 	});
 
 	function download(format: 'csv' | 'json') {
+		if (!report) return;
+		const { range } = report;
+		const filename = `visits-${camera?.name}.${format}`;
 		save.run(async () => {
-			const response = await apiResponse(`/api/analytics/export?${query()}&format=${format}`);
-			downloadText(await response.text(), `visits-${camera?.name}.${format}`);
+			const response = await apiResponse(`/api/analytics/export?${range}&format=${format}`);
+			downloadText(await response.text(), filename);
 		});
 	}
 </script>
@@ -88,16 +91,22 @@
 <Page title="Analytics">
 	{#snippet actions()}
 		{#if cameras?.length}
-			<select class="input w-auto max-w-48" bind:value={cameraId} aria-label="Camera">
-				{#each cameras as { id, name } (id)}
-					<option value={id}>{name}</option>
-				{/each}
-			</select>
-			<select class="input w-auto" bind:value={hours} aria-label="Period">
-				{#each PERIODS as period (period.hours)}
-					<option value={period.hours}>{period.label}</option>
-				{/each}
-			</select>
+			<label class="field min-w-0 flex-1 text-xs text-muted-foreground">
+				Camera
+				<select class="input max-w-64 text-foreground" bind:value={cameraId} title={camera?.name}>
+					{#each cameras as { id, name } (id)}
+						<option value={id}>{name}</option>
+					{/each}
+				</select>
+			</label>
+			<label class="field text-xs text-muted-foreground">
+				Period
+				<select class="input w-auto text-foreground" bind:value={hours}>
+					{#each PERIODS as period (period.hours)}
+						<option value={period.hours}>{period.label}</option>
+					{/each}
+				</select>
+			</label>
 		{/if}
 	{/snippet}
 
@@ -107,18 +116,21 @@
 
 	{#if cameras?.length === 0}
 		<Empty text="No cameras yet">
-			<p>Visits to the zones of your <a class="link" href="/livestream">cameras</a> appear here.</p>
+			<p>Set up a <a class="link" href="/livestream">camera</a> to see its activity.</p>
 		</Empty>
 	{:else if report}
 		{const { rows, peak, heatmap } = $derived(report)}
-		<div class="grid gap-4 sm:grid-cols-3">
-			<Stat label="Visits to zones" value={peak.total_events.toLocaleString()} />
+		<dl class="grid grid-cols-3 gap-px overflow-hidden rounded-xl border bg-border">
+			<Stat label="Busiest hour" value={peak.total_events ? formatHour(peak.peak_hour) : '—'} />
+			<Stat label="Visits and crossings" value={peak.total_events.toLocaleString()} />
 			<Stat
-				label="Average time in a zone"
-				value={rows.length ? formatDuration(averageDwell(rows)) : 'None'}
+				label="Time in zone"
+				value={rows.some((row) => row.avg_dwell_time !== null)
+					? formatDuration(averageDwell(rows))
+					: '—'}
+				note="Average"
 			/>
-			<Stat label="Busiest hour" value={peak.total_events ? formatHour(peak.peak_hour) : 'None'} />
-		</div>
+		</dl>
 		<div class="grid gap-4 *:min-w-0 lg:grid-cols-2">
 			<div class="grid grid-cols-1 content-start gap-4">
 				<HoursChart {peak} />
@@ -131,11 +143,17 @@
 									Download CSV
 								</button>
 								<button class="btn btn-quiet" disabled={save.busy} onclick={() => download('json')}>
-									JSON
+									Download JSON
 								</button>
 							</div>
 						</div>
-						<div class="table-frame max-h-96 overflow-y-auto">
+						<!-- svelte-ignore a11y_no_noninteractive_tabindex (Keyboard users need to focus this scroll region.) -->
+						<div
+							class="table-frame max-h-96 overflow-y-auto focus-visible:-outline-offset-2"
+							role="region"
+							aria-label="Zones and lines by hour"
+							tabindex="0"
+						>
 							<table class="table">
 								<thead class="sticky top-0 bg-background">
 									<tr>
@@ -154,7 +172,7 @@
 											</td>
 											<td class="number">{row.visits.toLocaleString()}</td>
 											<td class="number whitespace-nowrap">
-												{row.avg_dwell_time === null ? '' : formatDuration(row.avg_dwell_time)}
+												{row.avg_dwell_time === null ? '—' : formatDuration(row.avg_dwell_time)}
 											</td>
 										</tr>
 									{/each}
@@ -172,6 +190,6 @@
 			<Heatmap grid={heatmap} zones={camera?.zones ?? []} />
 		</div>
 	{:else if !error}
-		<p class="text-muted-foreground">Loading</p>
+		<p class="text-muted-foreground" role="status">Loading</p>
 	{/if}
 </Page>

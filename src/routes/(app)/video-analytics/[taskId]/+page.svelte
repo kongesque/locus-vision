@@ -46,6 +46,17 @@
 	}
 </script>
 
+{#snippet factsList()}
+	<dl class="grid gap-2 border-t pt-3">
+		{#each facts as [label, value] (label)}
+			<div class="flex justify-between gap-4">
+				<dt class="text-muted-foreground">{label}</dt>
+				<dd class="min-w-0 text-right wrap-anywhere">{value}</dd>
+			</div>
+		{/each}
+	</dl>
+{/snippet}
+
 <Page title={name} back={{ href: '/video-analytics', label: 'Videos' }}>
 	{#snippet status()}
 		{#if task}<VideoStatus {task} />{/if}
@@ -60,56 +71,39 @@
 	{#if polled.error}<p class="notice notice-danger" role="alert">{polled.error}</p>{/if}
 
 	{#if task}
-		<div class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
-			<div class="grid content-start gap-4">
-				{#if task.status === 'completed'}
-					<VideoResult {task} />
-				{:else if task.status === 'failed'}
-					<div class="notice notice-danger" role="alert">
+		{#if task.status === 'completed'}
+			<VideoResult {task}>
+				{#snippet summary()}
+					<ZoneCounts total={task.total_count ?? 0} zones={task.zones} counts={task.zone_counts} />
+					<div class="flex flex-wrap gap-2">
+						<a class="btn" href="{path}/result" download="{name}.mp4">Download video</a>
+						<a class="btn" href="{path}/data" download="{name}.json">Download data</a>
+					</div>
+					{@render factsList()}
+				{/snippet}
+			</VideoResult>
+		{:else}
+			<div class="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_19rem] xl:gap-6">
+				{#if task.status === 'failed'}
+					<div class="notice notice-danger self-start" role="alert">
 						<p class="font-medium">The video could not be processed.</p>
 						{#if task.error_message}<p class="wrap-anywhere">{task.error_message}</p>{/if}
 					</div>
 				{:else}
-					<div class="card">
+					<div class="notice self-start bg-surface">
 						{#if task.status === 'processing'}
-							<p>Processing, {task.progress}%</p>
-							<Progress class="mt-2" label="Processing" value={task.progress} />
-						{:else}
-							<p>
-								{task.status === 'uploading'
-									? 'Uploading'
-									: 'Waiting for the videos before this one'}
-							</p>
+							<Progress label="Processing" value={task.progress} />
 						{/if}
-						<p class="note mt-2">
-							You can leave this page. The result appears here when it is ready.
+						<p class="text-muted-foreground">
+							{task.status === 'uploading'
+								? 'Processing starts after the upload finishes.'
+								: 'You can leave this page while the video is in the queue.'}
 						</p>
 					</div>
 				{/if}
+				{@render factsList()}
 			</div>
-			<div class="grid content-start gap-4">
-				{#if task.status === 'completed'}
-					<ZoneCounts total={task.total_count ?? 0} zones={task.zones} counts={task.zone_counts} />
-				{/if}
-				<dl class="card grid gap-2">
-					{#each facts as [label, value] (label)}
-						<div class="flex justify-between gap-4">
-							<dt class="text-muted-foreground">{label}</dt>
-							<dd class="text-right">{value}</dd>
-						</div>
-					{/each}
-				</dl>
-				{#if task.status === 'completed'}
-					<div
-						class="flex items-center gap-1 rounded-xl border py-1 pr-2 pl-4 text-muted-foreground"
-					>
-						<span class="flex-1">Download</span>
-						<a class="btn btn-quiet" href="{path}/result" download="{name}.mp4">Video</a>
-						<a class="btn btn-quiet" href="{path}/data" download="{name}.json">Data</a>
-					</div>
-				{/if}
-			</div>
-		</div>
+		{/if}
 	{:else if !polled.error}
 		<p class="text-muted-foreground">Loading</p>
 	{/if}

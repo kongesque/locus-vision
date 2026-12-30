@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { formatDate, parseUtc } from '#lib/format.ts';
+	import { formatDate, parseUtc, plural } from '#lib/format.ts';
 	import type { VideoTask } from '#lib/types.ts';
 	import VideoStatus from './video-status.svelte';
 
@@ -44,10 +44,19 @@
 								{/if}
 							</div>
 							<div class="min-w-0">
-								<a class="block truncate hover:underline" href="/video-analytics/{task.id}">
+								<a
+									class="block truncate py-1 font-medium hover:underline"
+									href="/video-analytics/{task.id}"
+									title={name}
+								>
 									{name}
 								</a>
-								<div class="sm:hidden"><VideoStatus {task} /></div>
+								<div class="flex flex-wrap items-center gap-x-2 pb-1.5 sm:hidden">
+									<VideoStatus {task} />
+									{#if task.total_count != null}<span class="note">
+											{plural(task.total_count, 'object')}
+										</span>{/if}
+								</div>
 							</div>
 						</div>
 					</td>

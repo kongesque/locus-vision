@@ -22,30 +22,40 @@
 	let largeMb = $state(0);
 	let label = $state('');
 	let hovered = $state<number>();
+	let request: AbortController | undefined;
 
 	const labels = $derived(data ? labelsIn(data) : []);
 	const counts = $derived(data ? objectsOverTime(data, PARTS, label) : []);
 	const length = $derived(duration || data?.frames.at(-1)?.timestamp || 0);
 	const max = $derived(Math.max(...counts, 1));
+	const bars = $derived(
+		counts.map((count, i) => (count ? `M${i} ${max}v${-count}h1v${count}Z` : '')).join('')
+	);
 
 	$effect(() => {
-		load(MAX_MB);
+		load(taskId, MAX_MB);
+		return () => request?.abort();
 	});
 
-	async function load(maxMb: number) {
+	async function load(id: string, maxMb: number) {
+		request?.abort();
+		const next = new AbortController();
+		request = next;
 		error = '';
 		largeMb = 0;
 		try {
-			const response = await apiResponse(`/api/videos/${taskId}/data`);
+			const response = await apiResponse(`/api/videos/${id}/data`, next.signal);
 			const mb = Number(response.headers.get('Content-Length')) / 1024 ** 2;
+			if (next.signal.aborted) return;
 			if (mb > maxMb) {
 				largeMb = mb;
 				await response.body?.cancel();
 				return;
 			}
-			data = await response.json();
+			const result = await response.json();
+			if (!next.signal.aborted) data = result;
 		} catch (e) {
-			error = errorMessage(e);
+			if (!next.signal.aborted) error = errorMessage(e);
 		}
 	}
 
@@ -56,7 +66,7 @@
 	}
 </script>
 
-<section class="card grid gap-3">
+<section class="card grid min-w-0 gap-3 bg-surface">
 	<div class="row">
 		<h2 class="section-title">Objects in view</h2>
 		{#if labels.length > 1}
@@ -73,12 +83,12 @@
 		<p class="notice notice-danger" role="alert">{error}</p>
 	{:else if largeMb}
 		<div class="row">
-			<p>The data of this video is large ({formatMb(largeMb)}).</p>
-			<button class="btn" onclick={() => load(Infinity)}>Load it</button>
+			<p>Timeline data is {formatMb(largeMb)}.</p>
+			<button class="btn" onclick={() => load(taskId, Infinity)}>Load timeline</button>
 		</div>
 	{:else if data}
 		<div>
-			<!-- For the mouse only: the player has its own time slider. -->
+			<!-- Keyboard seeking uses the player’s native time slider. -->
 			<svg
 				viewBox="0 0 {PARTS} {max}"
 				preserveAspectRatio="none"
@@ -86,23 +96,23 @@
 				shape-rendering="crispEdges"
 				role="img"
 				aria-label="Objects in view over time, at most {Math.max(...counts)} at once"
-				onpointermove={(e) => (hovered = partAt(e))}
+				onpointermove={(e) => {
+					if (e.pointerType !== 'touch') hovered = partAt(e);
+				}}
 				onpointerleave={() => (hovered = undefined)}
-				onpointerdown={(e) => onseek((partAt(e) / PARTS) * length)}
+				onpointerup={(e) => onseek((partAt(e) / PARTS) * length)}
 			>
 				<rect width={PARTS} height={max} fill="transparent" />
-				{#each counts as count, i (i)}
-					{#if count > 0}
-						<rect
-							x={i}
-							y={max - count}
-							width="1"
-							height={count}
-							class="fill-accent"
-							opacity={i === hovered ? 1 : 0.6}
-						/>
-					{/if}
-				{/each}
+				<path d={bars} class="fill-accent/70" />
+				{#if hovered !== undefined}
+					<rect
+						x={hovered}
+						y={max - counts[hovered]}
+						width="1"
+						height={counts[hovered]}
+						class="fill-accent"
+					/>
+				{/if}
 				{#if length}
 					<line
 						x1={(time / length) * PARTS}
@@ -114,15 +124,14 @@
 					/>
 				{/if}
 			</svg>
-			<p class="note mt-1 flex justify-between tabular-nums">
-				{#if hovered === undefined}
-					<span>0:00</span>
-					<span>Most at once: {Math.max(...counts)}</span>
-					<span>{formatClock(length)}</span>
-				{:else}
-					<span>{formatClock((hovered / PARTS) * length)}</span>
-					<span>{counts[hovered]} in view</span>
-				{/if}
+			<p class="note mt-1 flex justify-between gap-2">
+				<span>0:00</span>
+				<span>
+					{hovered === undefined
+						? `Peak: ${Math.max(...counts)}`
+						: `${formatClock((hovered / PARTS) * length)} · ${counts[hovered]} in view`}
+				</span>
+				<span>{formatClock(length)}</span>
 			</p>
 		</div>
 	{:else}

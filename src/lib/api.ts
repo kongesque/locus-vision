@@ -17,6 +17,7 @@ interface Options {
 	file?: File;
 	/** For answers that take long, such as large files. */
 	noTimeout?: boolean;
+	signal?: AbortSignal;
 	/** Do not go to the sign-in page after a 401 answer, for example about a wrong password. */
 	stayOn401?: boolean;
 	/** The one that a `load` function gets */
@@ -39,11 +40,16 @@ async function toError(response: Response, stayOn401 = false): Promise<ApiError>
 
 async function request(path: string, options: Options): Promise<Response> {
 	const { method, json, file, noTimeout, stayOn401 } = options;
+	const timeout = noTimeout ? undefined : AbortSignal.timeout(TIMEOUT_MS);
+	const signal =
+		timeout && options.signal
+			? AbortSignal.any([timeout, options.signal])
+			: (options.signal ?? timeout);
 	const response = await (options.fetch ?? fetch)(path, {
 		method,
 		headers: json === undefined ? undefined : { 'Content-Type': 'application/json' },
 		body: json === undefined ? file : JSON.stringify(json),
-		signal: noTimeout ? undefined : AbortSignal.timeout(TIMEOUT_MS)
+		signal
 	}).catch(() => {
 		throw new ApiError(UNREACHABLE);
 	});
@@ -60,8 +66,8 @@ export async function api<T = unknown>(path: string, options: Options = {}): Pro
 }
 
 /** Like `api`, for answers that are saved as a file or read in parts. */
-export function apiResponse(path: string): Promise<Response> {
-	return request(path, { noTimeout: true });
+export function apiResponse(path: string, signal?: AbortSignal): Promise<Response> {
+	return request(path, { noTimeout: true, signal });
 }
 
 /** Sends a large file. `onprogress` gets 0 to 100. */

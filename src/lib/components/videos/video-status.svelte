@@ -6,7 +6,7 @@
 </script>
 
 {#if task.status === 'completed'}
-	<Status kind="success">Done</Status>
+	<Status kind="success">Completed</Status>
 {:else if task.status === 'failed'}
 	<Status kind="danger">Failed</Status>
 {:else if task.status === 'processing'}
@@ -14,5 +14,5 @@
 {:else if task.status === 'uploading'}
 	<Status kind="warning">Uploading</Status>
 {:else}
-	<Status kind="neutral">Waiting</Status>
+	<Status kind="neutral">Queued</Status>
 {/if}

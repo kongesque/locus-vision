@@ -4,7 +4,11 @@ export interface VideoData {
 }
 
 export function labelsIn(data: VideoData): string[] {
-	return [...new Set(data.frames.flatMap((frame) => frame.boxes.map((box) => box.label)))].sort();
+	const labels = new Set<string>();
+	for (const frame of data.frames) {
+		for (const box of frame.boxes) labels.add(box.label);
+	}
+	return [...labels].sort();
 }
 
 /**

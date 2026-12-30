@@ -18,7 +18,7 @@
 			['Videos', formatMb(storage.videos.size_gb * 1024)],
 			['Settings, events and analytics', formatMb(storage.database.size_mb)]
 		])}
-		<div class="grid grid-cols-2 gap-4 lg:grid-cols-4">
+		<dl class="grid grid-cols-2 gap-px overflow-hidden rounded-xl border bg-border lg:grid-cols-4">
 			<Stat
 				label="Processor"
 				value="{Math.round(system.cpu_percent)}%"
@@ -37,24 +37,30 @@
 				note="{storage.total.free_gb} GB free of {storage.total.total_gb} GB"
 			/>
 			<Stat
-				label="Detection time per frame"
-				value={detector.inferences ? `${detector.inference_ms.p50} ms` : 'Not running'}
+				label="Detection time"
+				value={detector.inferences ? `${detector.inference_ms.p50} ms` : '—'}
 				note={detector.inferences
 					? `Slowest 10%: over ${detector.inference_ms.p90} ms`
-					: 'Nothing was analyzed in the last minute'}
+					: 'No frames analyzed in the last minute'}
 			/>
-		</div>
+		</dl>
 
-		<div class="grid items-start gap-6 lg:grid-cols-3">
+		<div class="grid items-start gap-6 lg:grid-cols-[1.25fr_1fr_1fr] [&>section]:min-w-0">
 			<section>
 				<h2 class="section-title mb-2">Running cameras</h2>
 				{#if cameras.length > 0}
-					<div class="table-frame">
+					<!-- svelte-ignore a11y_no_noninteractive_tabindex (Keyboard users need to focus this scroll region.) -->
+					<div
+						class="table-frame focus-visible:-outline-offset-2"
+						role="region"
+						aria-label="Running cameras"
+						tabindex="0"
+					>
 						<table class="table">
 							<thead>
 								<tr>
 									<th>Camera</th>
-									<th class="number">Per second</th>
+									<th class="number">FPS</th>
 									<th class="number">Frames</th>
 								</tr>
 							</thead>
@@ -72,7 +78,7 @@
 						</table>
 					</div>
 				{:else}
-					<p class="card text-muted-foreground">No camera is running</p>
+					<p class="notice bg-surface text-muted-foreground">No cameras running</p>
 				{/if}
 			</section>
 
@@ -113,7 +119,7 @@
 						<tbody>
 							{#each system.processes as process (process.pid)}
 								<tr>
-									<td>{process.name}</td>
+									<td class="wrap-anywhere">{process.name}</td>
 									<td class="number">{Math.round(process.cpu_percent)}%</td>
 									<td class="number">{formatMb(process.memory_mb)}</td>
 								</tr>
@@ -126,7 +132,7 @@
 		</div>
 
 		<p class="note">
-			The same numbers for Prometheus are at <a class="link" href="/api/metrics">/api/metrics</a>.
+			Prometheus metrics at <a class="link" href="/api/metrics">/api/metrics</a>.
 		</p>
 	{:else if !polled.error}
 		<p class="text-muted-foreground">Loading</p>

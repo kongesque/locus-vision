@@ -22,8 +22,8 @@
 	});
 </script>
 
-<section class="card self-start">
-	<h2 class="section-title mb-3">Where objects were seen</h2>
+<section class="card self-start bg-surface">
+	<h2 class="section-title mb-3">Heatmap</h2>
 	{#if grid.points.length > 0}
 		<div
 			class="screen relative aspect-video"
@@ -45,7 +45,7 @@
 				{/each}
 			</svg>
 		</div>
-		<p class="note mt-2">The outlines are the zones of the camera.</p>
+		<p class="note mt-2">Brighter areas had more detections.</p>
 	{:else}
 		<p class="text-muted-foreground">No objects in this period</p>
 	{/if}

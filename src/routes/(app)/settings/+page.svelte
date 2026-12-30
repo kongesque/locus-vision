@@ -20,14 +20,14 @@
 </script>
 
 <Page title="Settings">
-	<nav class="flex gap-6 border-b" aria-label="Settings">
+	<nav class="-mt-4 flex max-w-2xl flex-wrap gap-x-5 border-b" aria-label="Settings">
 		{#each tabs as tab (tab.id)}
 			<a
 				href="?tab={tab.id}"
 				class={[
-					'-mb-px border-b pb-2.5 transition-colors',
+					'-mb-px inline-flex min-h-11 items-center border-b transition-colors',
 					tab.id === current
-						? 'border-foreground'
+						? 'border-foreground font-semibold'
 						: 'border-transparent text-muted-foreground hover:text-foreground'
 				]}
 				aria-current={tab.id === current ? 'page' : undefined}
