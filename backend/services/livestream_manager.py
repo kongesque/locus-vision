@@ -19,7 +19,7 @@ from services.video_capture import open_capture
 logger = logging.getLogger(__name__)
 
 RETRY_SECONDS = 5
-SAVE_SECONDS = 5
+SAVE_SECONDS = 30  # rarely, to spare the SD card
 UPDATE_SECONDS = 0.5
 MAX_PICTURE_WIDTH = 1280
 
