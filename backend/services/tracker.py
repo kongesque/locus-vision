@@ -1,82 +1,59 @@
 """
 ByteTrack multi-object tracking (Zhang et al., 2021, https://arxiv.org/abs/2110.06864).
 
-Follows the behaviour of the ByteTrack in supervision 0.30 (MIT, Copyright (c) 2022
+Adapted from ByteTrack in supervision 0.30 (MIT, Copyright (c) 2022
 Roboflow), which was removed in supervision 0.31. Only needs NumPy.
 """
 
 import numpy as np
 
-# Kalman noise, relative to the box height. The state is (center x, center y, w / h, h).
-_POS, _VEL = 1 / 20, 1 / 160
-_SCALE_WITH_HEIGHT = np.array([True, True, False, True])
-
-
-def _noise(height: float, relative: float, ratio: float) -> np.ndarray:
-    """Variance of each state value. The w / h ratio does not depend on the box size."""
-    return np.where(_SCALE_WITH_HEIGHT, relative * height, ratio) ** 2
+LOST_SECONDS = 1.2
+COAST_SECONDS = 0.4
+BUFFER = 0.65
+MATCH_LIMIT = 0.79
 
 
 class _Track:
-    """
-    One object. The four state values are independent, so each has its own small filter:
-    a value, its speed, and their covariances.
-    """
-
-    def __init__(self, box: np.ndarray, frame: int):
-        self.id: int | None = None  # set when the object is seen a second time
+    def __init__(self, box: np.ndarray, now: float):
+        self.id: int | None = None
         self.lost = False
-        self.start_frame = self.frame = frame
-        self.pos = _to_state(box)
-        self.vel = np.zeros(4)
-        h = self.pos[3]
-        self.p_pos = _noise(h, 2 * _POS, 1e-2)
-        self.p_mix = np.zeros(4)
-        self.p_vel = _noise(h, 10 * _VEL, 1e-5)
+        self.box = box
+        self.seen = now
+        self.vx = self.vy = 0.0
 
-    def predict(self) -> None:
-        if self.lost:
-            self.vel[3] = 0
-        h = self.pos[3]
-        self.pos = self.pos + self.vel
-        self.p_pos = self.p_pos + 2 * self.p_mix + self.p_vel + _noise(h, _POS, 1e-2)
-        self.p_mix = self.p_mix + self.p_vel
-        self.p_vel = self.p_vel + _noise(h, _VEL, 1e-5)
+    def predict(self, now: float) -> tuple[float, float, float, float]:
+        dt = min(now - self.seen, COAST_SECONDS)
+        dx, dy = self.vx * dt, self.vy * dt
+        x1, y1, x2, y2 = self.box
+        return x1 + dx, y1 + dy, x2 + dx, y2 + dy
 
-    def update(self, box: np.ndarray, frame: int) -> None:
-        total = self.p_pos + _noise(self.pos[3], _POS, 1e-1)
-        gain_pos, gain_vel = self.p_pos / total, self.p_mix / total
-        error = _to_state(box) - self.pos
-        self.pos = self.pos + gain_pos * error
-        self.vel = self.vel + gain_vel * error
-        self.p_pos = self.p_pos - gain_pos * gain_pos * total
-        self.p_mix = self.p_mix - gain_pos * gain_vel * total
-        self.p_vel = self.p_vel - gain_vel * gain_vel * total
+    def update(self, box: np.ndarray, now: float) -> None:
+        dt = now - self.seen
+        if dt > 0:
+            x1, y1, x2, y2 = box - self.box
+            weight = min(dt / 0.15, 1.0) if self.id is not None else 1.0
+            self.vx += weight * ((x1 + x2) / (2 * dt) - self.vx)
+            self.vy += weight * ((y1 + y2) / (2 * dt) - self.vy)
+        self.box = box
+        self.seen = now
         self.lost = False
-        self.frame = frame
-
-    @property
-    def box(self) -> np.ndarray:
-        x, y, ratio, h = self.pos
-        w = ratio * h
-        return np.array([x - w / 2, y - h / 2, x + w / 2, y + h / 2])
 
 
-def _to_state(box: np.ndarray) -> np.ndarray:
-    x1, y1, x2, y2 = box
-    return np.array([(x1 + x2) / 2, (y1 + y2) / 2, (x2 - x1) / (y2 - y1), y2 - y1])
+def _overlap(a: np.ndarray, b: np.ndarray, buffer: float = 0) -> np.ndarray:
+    awh, bwh = a[:, 2:] - a[:, :2], b[:, 2:] - b[:, :2]
+    right = np.minimum(a[:, None, 2:] + awh[:, None] * buffer, b[:, 2:] + bwh * buffer)
+    left = np.maximum(a[:, None, :2] - awh[:, None] * buffer, b[:, :2] - bwh * buffer)
+    inter = np.maximum(right - left, 0).prod(-1)
+    area = (awh.prod(-1)[:, None] + bwh.prod(-1)) * (1 + 2 * buffer) ** 2
+    return inter / (area - inter)
 
 
-def _iou(tracks: list[_Track], boxes: np.ndarray) -> np.ndarray:
-    """Overlap of each track with each box."""
+def _similarity(tracks: list[_Track], boxes: np.ndarray, now: float) -> np.ndarray:
     if not tracks or not len(boxes):
         return np.zeros((len(tracks), len(boxes)))
-    a = np.array([t.box for t in tracks])[:, None]
-    b = boxes[None]
-    size = np.clip(np.minimum(a[..., 2:], b[..., 2:]) - np.maximum(a[..., :2], b[..., :2]), 0, None)
-    inter = size.prod(-1)
-    areas = (a[..., 2:] - a[..., :2]).prod(-1) + (b[..., 2:] - b[..., :2]).prod(-1)
-    return inter / (areas - inter)
+    predicted = np.array([t.predict(now) for t in tracks])
+    # Wider matching boxes can overlap even when the detections do not.
+    return _overlap(predicted, boxes, BUFFER)
 
 
 def _assign(cost: np.ndarray) -> list[tuple[int, int]]:
@@ -113,9 +90,13 @@ def _assign(cost: np.ndarray) -> list[tuple[int, int]]:
 
 def _match(cost: np.ndarray, limit: float) -> tuple[list[tuple[int, int]], list[int], list[int]]:
     """Best pairs with cost up to limit, then the rows and columns without a pair."""
-    pairs = []
-    if cost.size:
-        pairs = [(r, c) for r, c in _assign(np.minimum(cost, limit + 1e-4)) if cost[r, c] <= limit]
+    rows, cols = np.nonzero(cost <= limit)
+    pairs = list(zip(rows.tolist(), cols.tolist(), strict=True))
+    if len(set(rows)) < len(rows) or len(set(cols)) < len(cols):
+        # Exclude rows and columns with no possible match before solving the ambiguous pairs.
+        r, c = np.unique(rows), np.unique(cols)
+        reduced = np.minimum(cost[np.ix_(r, c)], limit + 1e-4)
+        pairs = [(int(r[i]), int(c[j])) for i, j in _assign(reduced) if reduced[i, j] <= limit]
     used_rows, used_cols = {r for r, _ in pairs}, {c for _, c in pairs}
     return (
         pairs,
@@ -125,28 +106,24 @@ def _match(cost: np.ndarray, limit: float) -> tuple[list[tuple[int, int]], list[
 
 
 class ByteTrack:
-    """
-    Gives objects a stable ID over the frames of one video.
+    """Gives objects stable IDs. Weak boxes can only continue a confirmed track."""
 
-    Boxes above `threshold` start and continue tracks. Boxes below it only continue them.
-    A lost object keeps its ID for `max_lost` frames.
-    """
-
-    def __init__(self, threshold: float = 0.25, max_lost: int = 30):
+    def __init__(self, threshold: float = 0.25, max_lost: float = LOST_SECONDS):
         self.threshold = threshold
         self.start_threshold = min(threshold + 0.1, 1.0)
         self.max_lost = max_lost
-        self.frame = 0
         self.next_id = 1
         self.tracks: list[_Track] = []
+        self.first_boxes: dict[int, np.ndarray] = {}
+        self._time: float | None = None
 
-    def update(self, detections: np.ndarray) -> list[tuple[int, int]]:
-        """
-        Take the detections of the next frame, as rows that start with
-        x1, y1, x2, y2, confidence. Returns (row, track ID) pairs.
-        """
-        self.frame += 1
-        boxes, scores = detections[:, :4].astype(float), detections[:, 4].astype(float)
+    def update(self, detections: np.ndarray, now: float) -> list[tuple[int, int]]:
+        """Take x1, y1, x2, y2, confidence rows and return (row, track ID) pairs."""
+        first = self._time is None
+        now = now if first else max(now, self._time)
+        self._time = now
+        self.first_boxes.clear()
+        boxes, scores = detections[:, :4], detections[:, 4]
         valid = np.isfinite(detections[:, :5]).all(axis=1) & (boxes[:, 2:] > boxes[:, :2]).all(
             axis=1
         )
@@ -155,67 +132,52 @@ class ByteTrack:
         seen: list[tuple[int, int]] = []
 
         def follow(track: _Track, row: int) -> None:
-            track.update(boxes[row], self.frame)
+            track.update(boxes[row], now)
             if track.id is None:
                 track.id, self.next_id = self.next_id, self.next_id + 1
             seen.append((int(row), track.id))
 
-        # 1. Known tracks take the confident boxes.
-        known = [t for t in self.tracks if t.id is not None]
-        known.sort(key=lambda t: t.lost)
-        new = [t for t in self.tracks if t.id is None]
-        for track in known:
-            track.predict()
-        pairs, left, free = _match(1 - _iou(known, boxes[high]) * scores[high], 0.8)
+        known, new = [], []
+        for t in self.tracks:
+            if now - t.seen <= self.max_lost:
+                (known if t.id is not None else new).append(t)
+
+        # Known tracks take the confident boxes. Give the latest observations priority.
+        affinity = _similarity(known, boxes[high], now) * scores[high]
+        affinity -= np.array([0.04 if t.lost else 0.0 for t in known])[:, None]
+        pairs, left, free = _match(1 - affinity, MATCH_LIMIT)
         for t, d in pairs:
             follow(known[t], high[d])
 
-        # 2. Tracks from the last frame without a box take the weak ones.
+        # Weak boxes can keep a visible track, with a stricter overlap test.
         rest = [known[t] for t in left if not known[t].lost]
-        pairs, left, _ = _match(1 - _iou(rest, boxes[low]), 0.5)
-        for t, d in pairs:
-            follow(rest[t], low[d])
-        for t in left:
-            rest[t].lost = True
+        if rest and len(low):
+            predicted = np.array([t.predict(now) for t in rest])
+            pairs, left, _ = _match(1 - _overlap(predicted, boxes[low]), 0.5)
+            for t, d in pairs:
+                follow(rest[t], low[d])
+            rest = [rest[t] for t in left]
+        for t in rest:
+            t.lost = True
 
-        # 3. Tracks that were seen once need a second box, or they are dropped.
+        # A new object needs a second confident box.
         high = high[free]
-        pairs, left, free = _match(1 - _iou(new, boxes[high]) * scores[high], 0.7)
+        pairs, _, free = _match(1 - _similarity(new, boxes[high], now) * scores[high], MATCH_LIMIT)
         for t, d in pairs:
-            follow(new[t], high[d])
-        dropped = {id(new[t]) for t in left}
-
-        # 4. Confident boxes that are left start new tracks.
-        started = []
+            track = new[t]
+            first_box = track.box
+            follow(track, high[d])
+            self.first_boxes[track.id] = first_box
+            known.append(track)
         for row in high[free]:
             if scores[row] >= self.start_threshold:
-                track = _Track(boxes[row], self.frame)
-                if self.frame == 1:
+                track = _Track(boxes[row], now)
+                if first:
                     follow(track, row)
-                started.append(track)
-
-        self.tracks = [
-            t
-            for t in self.tracks + started
-            if id(t) not in dropped and self.frame - t.frame <= self.max_lost
-        ]
-        self._remove_duplicates()
-        kept = self.ids()
-        return [(row, track_id) for row, track_id in seen if track_id in kept]
+                known.append(track)
+        self.tracks = known
+        return seen
 
     def ids(self) -> set[int]:
         """IDs of all objects that are visible or lost for a short time."""
         return {t.id for t in self.tracks if t.id is not None}
-
-    def _remove_duplicates(self) -> None:
-        """When a lost track covers a visible one, keep the older track."""
-        visible = [t for t in self.tracks if not t.lost]
-        lost = [t for t in self.tracks if t.lost]
-        if not visible or not lost:
-            return
-        drop = set()
-        for i, j in np.argwhere(_iou(visible, np.array([t.box for t in lost])) > 0.95):
-            a, b = visible[i], lost[j]
-            older_is_visible = a.frame - a.start_frame > b.frame - b.start_frame
-            drop.add(id(b if older_is_visible else a))
-        self.tracks = [t for t in self.tracks if id(t) not in drop]

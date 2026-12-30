@@ -24,6 +24,9 @@ This version is smaller, faster and more stable, above all on a Raspberry Pi. Af
 
 ### Fixed
 
+- Weak detections can keep an existing track. Tracking uses elapsed time and matches objects across gaps between pictures.
+- Objects near a boundary trigger fewer repeat visits and crossings. Vehicle labels stay steadier when the model changes its guess.
+- Still scenes are checked again so old boxes disappear and zone visits close.
 - Zone events were repeated when nothing moved, objects that disappeared never left their zone, and live totals went down again.
 - Lines often counted the wrong direction.
 - Wrong-way crossings showed up twice in the event feed.

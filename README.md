@@ -16,6 +16,8 @@ Count people and track objects from your own cameras with YOLO models. It runs o
 
 ![Drawing zones and crossing lines on a camera view](./assets/demo-1.jpg)
 
+Lines and zones count by the center of each box. An object needs to move a little past the boundary to confirm a crossing. Cameras also check still scenes regularly so boxes and visits can clear.
+
 ## Quick start
 
 With Docker:

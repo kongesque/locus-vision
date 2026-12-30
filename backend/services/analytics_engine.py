@@ -2,6 +2,7 @@
 
 import time
 from dataclasses import dataclass, field, replace
+from math import hypot
 
 import cv2
 import numpy as np
@@ -11,6 +12,10 @@ from services.tracker import ByteTrack
 
 MOTION_WIDTH = 320  # frames are shrunk to this width to look for motion
 MOTION_PIXELS = 60  # changed pixels that count as motion
+MOTION_GRACE = 0.35
+STILL_CHECK = 0.8
+BOUNDARY_FRACTION = 0.05
+VEHICLES = {"car", "truck", "bus", "train"}
 
 # Colors are in the BGR order of OpenCV.
 WHITE, BLACK = (255, 255, 255), (0, 0, 0)
@@ -39,6 +44,30 @@ class FrameResult:
     zone_events: list[dict] = field(default_factory=list)
     line_events: list[dict] = field(default_factory=list)
     track_events: list[dict] = field(default_factory=list)
+
+
+@dataclass(slots=True)
+class _Object:
+    label: int
+    candidate: int
+    votes: int = 0
+    timestamp: float = 0.0
+    clock: float = 0.0
+    center: tuple[float, float] | None = None
+    entered: dict[str, float] = field(default_factory=dict)
+    counted: set[str | None] = field(default_factory=set)
+    # Last side outside a line's margin, and a crossing waiting for confirmation.
+    lines: dict[str, tuple[int, str | None]] = field(default_factory=dict)
+
+    def update_label(self, label: int) -> None:
+        if label == self.label:
+            self.votes = 0
+        else:
+            self.votes = self.votes + 1 if label == self.candidate else 1
+            self.candidate = label
+            if self.votes >= 3:
+                self.label = label
+                self.votes = 0
 
 
 def _side(p, a, b) -> float:
@@ -83,23 +112,27 @@ class AnalyticsEngine:
     ):
         self.detector = get_detector(model_name)
         self.confidence = confidence
+        self.detection_floor = min(confidence, max(0.1, min(0.25, confidence / 2)))
         self.tracker = ByteTrack(threshold=confidence)
         self.motion = cv2.createBackgroundSubtractorMOG2(
             history=500, varThreshold=16, detectShadows=False
         )
         self.zones = [z for z in map(self._parse_zone, zones or []) if z]
         self.classes = self._class_ids(classes)
+        self._wanted = self._wanted_classes()
+        vehicles = {i for i, name in self.detector.names.items() if name in VEHICLES}
+        detection_classes = self._wanted
+        if detection_classes & vehicles:
+            detection_classes = detection_classes | vehicles
+        self._detection_classes = sorted(detection_classes) or None
+        self._size = (0, 0)
+        self._shapes = []
+        self._moving_until = self._next_detection = float("-inf")
 
         self.total_count = 0
         self.zone_counts = {z.id: 0 for z in self.zones}
         self.last_result: FrameResult | None = None
-
-        # Per visible object, dropped when the tracker drops it
-        self._last_seen: dict[int, float] = {}
-        self._last_center: dict[int, tuple[float, float]] = {}
-        self._labels: dict[int, str] = {}
-        self._entered: dict[int, dict[str, float]] = {}  # track -> zone -> time
-        self._counted: dict[int, set[str]] = {}  # track -> zones it was counted in
+        self._objects: dict[int, _Object] = {}
 
     # ── Setup ────────────────────────────────────────────────────
 
@@ -122,34 +155,54 @@ class AnalyticsEngine:
             direction=zone.get("direction") or "both",
         )
 
-    def _wanted_classes(self) -> list[int] | None:
-        """Classes the detector has to report. None means all."""
+    def _wanted_classes(self) -> set[int]:
+        """An empty set means all classes."""
         if self.classes:
-            return self.classes
+            return set(self.classes)
         if not self.zones or any(not z.classes for z in self.zones):
-            return None
-        return sorted({c for z in self.zones for c in z.classes})
+            return set()
+        return {c for z in self.zones for c in z.classes}
 
     # ── Processing ───────────────────────────────────────────────
 
-    def process_frame(self, frame: np.ndarray, now: float | None = None) -> FrameResult:
-        """
-        Analyse the next frame. `now` is its time in seconds.
-        Without motion, the detector does not run and the last boxes are kept.
-        """
-        now = time.time() if now is None else now
-        if not self._has_motion(frame) and self.last_result is not None:
-            return self._repeat_last(now)
+    def process_frame(
+        self, frame: np.ndarray, now: float | None = None, *, clock: float | None = None
+    ) -> FrameResult:
+        """Analyse a frame. Use the video time or a monotonic clock for elapsed time."""
+        if now is None:
+            now = time.time()
+            clock = time.monotonic() if clock is None else clock
+        elif clock is None:
+            clock = now
+        if self._has_motion(frame):
+            self._moving_until = clock + MOTION_GRACE
+        elif clock > self._moving_until and clock < self._next_detection:
+            return self._repeat_last(clock)
 
+        self._next_detection = clock + STILL_CHECK
         h, w = frame.shape[:2]
-        detections = self.detector.detect(frame, self.confidence, self._wanted_classes())
+        if self._size != (w, h):
+            self._size = (w, h)
+            self._shapes = []
+            for zone in self.zones:
+                points = zone.points * np.array(self._size, dtype=np.float32)
+                if zone.is_line:
+                    a, b = tuple(map(float, points[0])), tuple(map(float, points[-1]))
+                    length = hypot(b[0] - a[0], b[1] - a[1])
+                    if length:
+                        self._shapes.append((zone, (a, b), length))
+                else:
+                    self._shapes.append((zone, points, float(np.ptp(points, axis=0).min()) / 5))
+
+        detections = self.detector.detect(frame, self.detection_floor, self._detection_classes)
         result = FrameResult()
-        for row, track_id in self.tracker.update(detections):
+        for row, track_id in self.tracker.update(detections, clock):
             x1, y1, x2, y2, conf, class_id = (float(v) for v in detections[row])
             self._process_object(
-                result, track_id, int(class_id), conf, (x1, y1, x2, y2), (w, h), now
+                result, track_id, int(class_id), conf, (x1, y1, x2, y2), now, clock
             )
-        self._forget_lost(result)
+        for track_id in self._objects.keys() - self.tracker.ids():
+            self._forget(result, track_id)
 
         result.total_count = self.total_count
         result.zone_counts = dict(self.zone_counts)
@@ -159,7 +212,7 @@ class AnalyticsEngine:
     def finish(self) -> FrameResult:
         """End of the video or stream: objects still in a zone leave it."""
         result = FrameResult(total_count=self.total_count, zone_counts=dict(self.zone_counts))
-        for track_id in list(self._last_seen):
+        for track_id in list(self._objects):
             self._forget(result, track_id)
         return result
 
@@ -170,66 +223,90 @@ class AnalyticsEngine:
         mask = cv2.dilate(cv2.erode(mask, None, iterations=1), None, iterations=2)
         return cv2.countNonZero(mask) >= MOTION_PIXELS
 
-    def _repeat_last(self, now: float) -> FrameResult:
+    def _repeat_last(self, clock: float) -> FrameResult:
         boxes = []
         for box in self.last_result.boxes:
-            entered = self._entered.get(box["id"])
-            dwell = now - min(entered.values()) if entered else 0.0
+            entered = self._objects[box["id"]].entered
+            dwell = clock - min(entered.values()) if entered else 0.0
             boxes.append({**box, "dwell_time": dwell})
-            self._last_seen[box["id"]] = now
-        self.last_result = replace(
-            self.last_result,
-            boxes=boxes,
-            zone_events=[],
-            line_events=[],
-            track_events=[],
+        return replace(
+            self.last_result, boxes=boxes, zone_events=[], line_events=[], track_events=[]
         )
-        return self.last_result
 
-    def _process_object(self, result, track_id, class_id, conf, box, size, now) -> None:
+    @staticmethod
+    def _cross_line(obj, zone_id, previous, first_center, center, a, b, band) -> str | None:
+        after = _side(center, a, b)
+        side = 1 if after > band else -1 if after < -band else 0
+        stable, pending = obj.lines.get(zone_id, (0, None))
+        if first_center is not None:
+            before = _side(first_center, a, b)
+            stable = 1 if before > band else -1 if before < -band else 0
+            previous = first_center
+        if stable and previous is not None:
+            if (after > 0) == (stable > 0):
+                pending = None
+            elif pending is None:
+                pending = crossing_direction(previous, center, a, b)
+        direction = pending if side and side != stable else None
+        obj.lines[zone_id] = (side, None) if side else (stable, pending)
+        return direction
+
+    def _process_object(self, result, track_id, class_id, conf, box, now, clock) -> None:
         x1, y1, x2, y2 = box
         center = ((x1 + x2) / 2, (y1 + y2) / 2)
-        previous = self._last_center.get(track_id)
-        label = self.detector.names.get(class_id, f"class_{class_id}")
-        self._last_seen[track_id] = now
-        self._last_center[track_id] = center
-        self._labels[track_id] = label
-        result.track_events.append(
-            {
-                "timestamp": now,
-                "x": center[0] / size[0],  # relative to the frame, 0 to 1
-                "y": center[1] / size[1],
-            }
-        )
+        obj = self._objects.get(track_id)
+        first_center = None
+        if obj is None:
+            obj = self._objects[track_id] = _Object(class_id, class_id)
+            first = self.tracker.first_boxes.get(track_id)
+            if first is not None:
+                first_center = (float(first[0] + first[2]) / 2, float(first[1] + first[3]) / 2)
+        elif conf >= self.confidence:
+            obj.update_label(class_id)
+        previous = obj.center
+        obj.timestamp, obj.clock, obj.center = now, clock, center
+        class_id = obj.label
+        label = self._label(class_id)
+        wanted = not self._wanted or class_id in self._wanted
+        if wanted:
+            w, h = self._size
+            result.track_events.append({"timestamp": now, "x": center[0] / w, "y": center[1] / h})
 
-        inside: list[Zone] = []
+        inside: list[str] = []
         crossed_line = False
-        for zone in self.zones:
-            if zone.classes and class_id not in zone.classes:
+        margin = min(8.0, max(1.0, BOUNDARY_FRACTION * min(x2 - x1, y2 - y1)))
+        for zone, shape, scale in self._shapes:
+            allowed = wanted and (not zone.classes or class_id in zone.classes)
+            if zone.is_line:
+                if allowed:
+                    direction = self._cross_line(
+                        obj, zone.id, previous, first_center, center, *shape, margin * scale
+                    )
+                    if direction:
+                        crossed_line = True
+                        self._count(obj, zone.id)
+                        self._add_line_event(result, zone, track_id, label, direction, now)
+                else:
+                    obj.lines.pop(zone.id, None)
                 continue
-            points = zone.points * size
-            if not zone.is_line:
-                if cv2.pointPolygonTest(points.astype(np.float32), center, False) >= 0:
-                    inside.append(zone)
-            elif previous:
-                direction = crossing_direction(previous, center, points[0], points[-1])
-                if direction:
-                    crossed_line = True
-                    self._count(track_id, zone.id)
-                    self._add_line_event(result, zone, track_id, label, direction, now)
 
-        entered = self._entered.setdefault(track_id, {})
-        for zone in inside:
-            if zone.id not in entered:
-                entered[zone.id] = now
-                self._count(track_id, zone.id)
-                self._add_zone_event(result, zone.id, "enter", track_id, label, now, 0.0)
-        for zone_id in entered.keys() - {z.id for z in inside}:
-            dwell = now - entered.pop(zone_id)
-            self._add_zone_event(result, zone_id, "exit", track_id, label, now, dwell)
+            entered = zone.id in obj.entered
+            band = min(margin, scale)
+            threshold = -band if entered else band if previous is not None else 0
+            if allowed and cv2.pointPolygonTest(shape, center, True) >= threshold:
+                inside.append(zone.name)
+                if not entered:
+                    obj.entered[zone.id] = clock
+                    self._count(obj, zone.id)
+                    self._add_zone_event(result, zone.id, "enter", track_id, label, now, 0.0)
+            elif entered:
+                dwell = clock - obj.entered.pop(zone.id)
+                self._add_zone_event(result, zone.id, "exit", track_id, label, now, dwell)
+
+        if not wanted:
+            return
         if not self.zones:
-            self._count(track_id, None)
-
+            self._count(obj, None)
         result.boxes.append(
             {
                 "id": track_id,
@@ -241,20 +318,23 @@ class AnalyticsEngine:
                 "conf": round(conf, 2),
                 "label": label,
                 "in_zone": bool(inside) or crossed_line,
-                "zones": [z.name for z in inside],
-                "is_counted": track_id in self._counted,
-                "dwell_time": now - min(entered.values()) if entered else 0.0,
+                "zones": inside,
+                "is_counted": bool(obj.counted),
+                "dwell_time": clock - min(obj.entered.values()) if obj.entered else 0.0,
             }
         )
 
-    def _count(self, track_id: int, zone_id: str | None) -> None:
+    def _count(self, obj: _Object, zone_id: str | None) -> None:
         """Count an object once in total, and once per zone."""
-        if track_id not in self._counted:
-            self._counted[track_id] = set()
+        if not obj.counted:
             self.total_count += 1
-        if zone_id is not None and zone_id not in self._counted[track_id]:
-            self._counted[track_id].add(zone_id)
-            self.zone_counts[zone_id] += 1
+        if zone_id not in obj.counted:
+            obj.counted.add(zone_id)
+            if zone_id is not None:
+                self.zone_counts[zone_id] += 1
+
+    def _label(self, class_id: int) -> str:
+        return self.detector.names.get(class_id) or f"class_{class_id}"
 
     def _zone_name(self, zone_id: str) -> str:
         return next((z.name for z in self.zones if z.id == zone_id), zone_id)
@@ -285,18 +365,14 @@ class AnalyticsEngine:
             }
         )
 
-    def _forget_lost(self, result: FrameResult) -> None:
-        for track_id in self._last_seen.keys() - self.tracker.ids():
-            self._forget(result, track_id)
-
     def _forget(self, result: FrameResult, track_id: int) -> None:
-        """Drop an object that is gone. It left its zones when it was last seen."""
-        seen = self._last_seen.pop(track_id)
-        label = self._labels.pop(track_id)
-        for zone_id, entered in self._entered.pop(track_id, {}).items():
-            self._add_zone_event(result, zone_id, "exit", track_id, label, seen, seen - entered)
-        self._last_center.pop(track_id)
-        self._counted.pop(track_id, None)
+        """A lost object left its zones when it was last seen."""
+        obj = self._objects.pop(track_id)
+        label = self._label(obj.label)
+        for zone_id, entered in obj.entered.items():
+            self._add_zone_event(
+                result, zone_id, "exit", track_id, label, obj.timestamp, obj.clock - entered
+            )
 
     # ── Drawing ──────────────────────────────────────────────────
 

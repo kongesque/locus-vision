@@ -130,7 +130,7 @@ class LiveStream:
                 self._set_status("live")
 
                 now = time.time()
-                result = engine.process_frame(frame, now)
+                result = engine.process_frame(frame, now, clock=time.monotonic())
                 self.stats.add_frame()
                 self._publish(result, now)
                 waiting = [(v, v.wanted_width) for v in self._viewers if v.wanted_width]
