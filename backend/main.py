@@ -94,10 +94,14 @@ if WEB_APP.exists():
 
 
 if __name__ == "__main__":
+    logger.info("Open http://localhost:%s", settings.port)
     uvicorn.run(
         app,
         host=settings.host,
         port=settings.port,
-        access_log=False,  # spares the SD card
+        # Spares the SD card, and camera addresses in the log could have a password.
+        access_log=False,
+        log_level="warning",
+        ws_per_message_deflate=False,  # JPEG pictures do not get smaller
         timeout_graceful_shutdown=1,  # open live streams would block the shutdown
     )

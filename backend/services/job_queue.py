@@ -15,7 +15,7 @@ from config import settings
 from database import connect, update
 from services.analytics_engine import AnalyticsEngine
 from services.onnx_detector import DEFAULT_CONFIDENCE
-from services.video_capture import encode_jpeg
+from services.video_capture import encode_jpeg, shrink
 
 logger = logging.getLogger(__name__)
 
@@ -177,7 +177,7 @@ class VideoJobQueue:
                     if not ok:
                         break
                     if index > total_frames // 2 and not thumbnail.exists():
-                        thumbnail.write_bytes(encode_jpeg(frame, THUMBNAIL_WIDTH))
+                        thumbnail.write_bytes(encode_jpeg(shrink(frame, THUMBNAIL_WIDTH)))
 
                     result = engine.process_frame(frame, now=seconds)
                     engine.draw_annotations(frame, result)

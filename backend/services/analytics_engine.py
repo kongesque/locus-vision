@@ -304,12 +304,14 @@ class AnalyticsEngine:
         """Draw zones and boxes on the frame."""
         h, w = frame.shape[:2]
         size, line = _drawing_size(frame)
-        for zone in self.zones:
-            points = (zone.points * [w, h]).astype(np.int32)
-            if not zone.is_line:
-                overlay = frame.copy()
-                cv2.fillPoly(overlay, [points], zone.color)
-                cv2.addWeighted(overlay, 0.1, frame, 0.9, 0, frame)
+        shapes = [(zone, (zone.points * [w, h]).astype(np.int32)) for zone in self.zones]
+        if any(not zone.is_line for zone in self.zones):
+            overlay = frame.copy()
+            for zone, points in shapes:
+                if not zone.is_line:
+                    cv2.fillPoly(overlay, [points], zone.color)
+            cv2.addWeighted(overlay, 0.1, frame, 0.9, 0, frame)
+        for zone, points in shapes:
             cv2.polylines(frame, [points], not zone.is_line, zone.color, line + 1, cv2.LINE_AA)
 
         pad = round(4 * size)

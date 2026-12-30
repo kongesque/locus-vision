@@ -1,18 +1,21 @@
 """Cameras and live streams, with a small HTTP camera on this computer."""
 
+import json
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import quote
 
 import cv2
 import numpy as np
 import pytest
 from conftest import query
+from starlette.websockets import WebSocketDisconnect
 
 from services.activity_feed import ActivityFeed
 from services.analytics_engine import FrameResult
-from services.livestream_manager import _message_frame, livestream_manager
-from services.video_capture import open_capture
+from services.livestream_manager import livestream_manager
+from services.video_capture import open_capture, shrink
 
 SQUARE = [{"x": x, "y": y} for x, y in ((0.2, 0), (0.8, 0), (0.8, 1), (0.2, 1))]
 
@@ -20,12 +23,18 @@ SQUARE = [{"x": x, "y": y} for x, y in ((0.2, 0), (0.8, 0), (0.8, 1), (0.2, 1))]
 class HttpCamera(BaseHTTPRequestHandler):
     """An MJPEG camera with a moving box."""
 
+    problem = None
+
     def do_GET(self):
         self.send_response(200)
         self.send_header("Content-Type", "multipart/x-mixed-replace; boundary=frame")
         self.end_headers()
         try:
             for i in range(10_000):
+                if self.problem == "off":
+                    return
+                while self.problem == "hung":
+                    time.sleep(0.05)
                 frame = np.zeros((120, 160, 3), dtype=np.uint8)
                 cv2.rectangle(frame, (i * 5 % 120, 30), (i * 5 % 120 + 40, 90), (255, 255, 255), -1)
                 picture = cv2.imencode(".jpg", frame)[1].tobytes()
@@ -74,8 +83,23 @@ def wait_until(check, seconds: float = 10):
 
 
 def start(api, camera_id: str):
-    """Start the stream like a viewer does. The test client cannot stop an endless response."""
     return livestream_manager.get_or_start(api.get(f"/api/cameras/{camera_id}").json())
+
+
+def receive(socket, kind: str) -> dict:
+    """The next message of this type."""
+    while True:
+        message = socket.receive()
+        if message["type"] == "websocket.close":
+            raise WebSocketDisconnect
+        if message.get("text") and (data := json.loads(message["text"]))["type"] == kind:
+            return data
+
+
+def receive_picture(socket) -> bytes:
+    while not (picture := socket.receive().get("bytes")):
+        pass
+    return picture
 
 
 def test_capture():
@@ -99,13 +123,20 @@ def test_capture_gives_the_newest_frame(camera_url):
     capture.release()
 
 
+@pytest.mark.parametrize(
+    ("size", "expected"),
+    [((640, 480), (640, 480)), ((1920, 1080), (1280, 720)), ((3840, 2160), (1280, 720))],
+)
+def test_large_pictures_are_shrunk(size, expected):
+    frame = np.full((size[1], size[0], 3), 90, np.uint8)
+    small = shrink(frame)
+    assert small.shape == (expected[1], expected[0], 3)
+    assert (small == 90).all()
+
+
 def test_live_camera(api, camera):
-    assert api.get(f"/api/livestream/{camera}/status").json()["is_active"] is False
     stream = start(api, camera)
     wait_until(lambda: stream.stats.total_frames > 5)
-
-    status = api.get(f"/api/livestream/{camera}/status").json()
-    assert status["is_active"] and status["fps"] > 0
     (stats,) = api.get("/api/system/stats").json()["cameras"]
     assert (stats["id"], stats["name"]) == (camera, "Gate")
     metrics = api.get("/api/metrics").text
@@ -116,42 +147,75 @@ def test_live_camera(api, camera):
     assert not stream._thread.is_alive()
     assert query("SELECT camera_id, zone_id, direction FROM visits") == [(camera, "z", None)]
     assert query("SELECT camera_id, sum(count) > 1 FROM heatmap") == [(camera, 1)]
-    # The feed is still there when the stream is not running.
-    events = api.get(f"/api/livestream/{camera}/recent-events").json()["events"]
-    assert events[-1]["message"] == "Car entered Door"
+    assert ActivityFeed(camera).events[-1]["message"] == "Car entered Door"
 
 
-async def test_viewers_get_pictures_and_events(api, camera):
+def test_viewers_get_pictures_and_events(api, camera):
     stream = start(api, camera)
-    pictures, events = stream.video.listen(), stream.events.listen()
-    for _ in range(3):
-        assert (await anext(pictures)).startswith(b"\xff\xd8")
-    found = [await anext(events) for _ in range(3)]
-    update = next(e for e in found if e["type"] == "zone_update")
-    assert update["zone_counts"].keys() == {"z"}
-    await pictures.aclose()
-    assert not stream.video
-    stream.events.close()
-    assert [e async for e in events][-1:] != [None]
-    await events.aclose()
+    wait_until(lambda: stream.feed.events)
+    with api.websocket_connect(f"/api/livestream/{camera}") as socket:
+        assert receive(socket, "events")["events"][-1]["message"] == "Car entered Door"
+        update = receive(socket, "update")
+        assert update["zone_counts"] == {"z": 1} and update["fps"] > 0
+        assert not any(v.wanted_width for v in stream._viewers)
+        for size in ("large", "small", "large"):
+            socket.send_text(size)
+            assert receive_picture(socket).startswith(b"\xff\xd8")
+        # Without a new request there is no other picture.
+        frames = stream.stats.total_frames
+        wait_until(lambda: stream.stats.total_frames > frames + 5)
+        assert not any(v.wanted_width for v in stream._viewers)
+        livestream_manager.stop(camera)
+        with pytest.raises(WebSocketDisconnect):
+            receive(socket, "none")
+    wait_until(lambda: not stream._viewers)
 
 
-def test_unreachable_camera_shows_a_message(api, fake_model, monkeypatch, caplog):
+def test_quiet_connections_get_pings(api, fake_model, monkeypatch):
+    monkeypatch.setattr("services.viewer.PING_SECONDS", 0.05)
+    body = {"name": "Gone", "url": "http://127.0.0.1:9/x", "model_name": fake_model}
+    camera = api.post("/api/cameras", json=body).json()["id"]
+    start(api, camera)
+    with api.websocket_connect(f"/api/livestream/{camera}") as socket:
+        assert receive(socket, "ping")
+    livestream_manager.stop(camera)
+
+
+def test_unreachable_camera_says_why(api, fake_model, monkeypatch, caplog):
     monkeypatch.setattr("services.livestream_manager.RETRY_SECONDS", 0.05)
     body = {"name": "Gone", "url": "http://127.0.0.1:9/x", "model_name": fake_model}
     stream = start(api, api.post("/api/cameras", json=body).json()["id"])
-    message = _message_frame("No signal from the camera.")
-    wait_until(lambda: stream.last_picture == message)
+    message = "No signal from the camera."
+    wait_until(lambda: stream.status["message"] == message)
     time.sleep(0.3)  # several tries, but one line in the log
-    assert caplog.text.count("No signal from the camera.") == 1
+    assert caplog.text.count(message) == 1
+    with api.websocket_connect(f"/api/livestream/{stream.id}") as socket:
+        assert receive(socket, "status") == {
+            "type": "status",
+            "state": "offline",
+            "message": message,
+        }
     started = time.monotonic()
     livestream_manager.stop(stream.id)
     assert time.monotonic() - started < 2
 
 
-def test_unknown_camera(api):
-    for path in ("video", "events"):
-        assert api.get(f"/api/livestream/none/{path}").status_code == 404
+def test_camera_comes_back(api, camera, monkeypatch):
+    """After it was off, and after it hung without closing the connection."""
+    monkeypatch.setattr("services.video_capture.STALL_SECONDS", 0.3)
+    stream = start(api, camera)
+    for problem in ("off", "hung"):
+        wait_until(lambda: stream.status["state"] == "live")
+        monkeypatch.setattr(HttpCamera, "problem", problem)
+        wait_until(lambda: stream.status["message"] == "Connection lost.")
+        monkeypatch.setattr(HttpCamera, "problem", None)
+    wait_until(lambda: stream.status["state"] == "live")
+
+
+def test_camera_that_is_not_running(api):
+    with api.websocket_connect("/api/livestream/none") as socket:
+        with pytest.raises(WebSocketDisconnect):
+            receive(socket, "none")
 
 
 def test_camera_crud(api, camera):
@@ -173,7 +237,7 @@ def test_camera_crud(api, camera):
     assert query("SELECT * FROM visits") == query("SELECT * FROM heatmap") == []
     for method in ("GET", "PUT", "DELETE"):
         assert api.request(method, f"/api/cameras/{camera}", json={}).status_code == 404
-    assert api.get(f"/api/livestream/{camera}/recent-events").json() == {"events": []}
+    assert query("SELECT * FROM livestream_events") == []
 
 
 def test_active_cameras_start_with_the_app(api, camera):
@@ -192,12 +256,28 @@ def test_new_camera_keeps_its_threshold(api):
     assert (camera["confidence_threshold"], camera["model_name"]) == (0.6, "yolo11n-int8")
 
 
-def test_preview_needs_a_camera_address(api):
-    assert api.get("/api/cameras/preview", params={"source": "/etc/passwd"}).status_code == 400
-    assert api.get("/api/cameras/none/preview-stream").status_code == 404
-    # A camera that cannot be reached ends the response.
-    res = api.get("/api/cameras/preview", params={"source": "http://127.0.0.1:9/x"})
-    assert res.status_code == 200 and res.content == b""
+def test_preview(api, camera, camera_url):
+    params = f"source={quote(camera_url)}"
+    for path in (f"/api/cameras/preview?{params}", f"/api/cameras/{camera}/preview"):
+        with api.websocket_connect(path) as socket:
+            for _ in range(2):
+                socket.send_text("large")
+                assert receive_picture(socket).startswith(b"\xff\xd8")
+
+
+@pytest.mark.parametrize(
+    ("source", "message"),
+    [
+        ("/etc/passwd", "Use an rtsp:// or http:// address"),
+        ("http://127.0.0.1:9/x", "No signal from the camera."),
+    ],
+)
+def test_preview_says_what_is_wrong(api, source, message):
+    with api.websocket_connect(f"/api/cameras/preview?source={quote(source)}") as socket:
+        status = receive(socket, "status")
+        assert status["state"] == "offline" and status["message"].startswith(message)
+        with pytest.raises(WebSocketDisconnect):
+            receive(socket, "none")
 
 
 def test_feed_messages():
@@ -209,7 +289,7 @@ def test_feed_messages():
     steps = [
         (FrameResult(boxes=[box]), "Car entered the view"),
         (FrameResult(boxes=[box]), None),
-        (FrameResult(boxes=[box], zone_events=[enter]), "Car entered Door"),
+        (FrameResult(zone_events=[enter]), "Car entered Door"),
         (FrameResult(zone_events=[leave]), "Car left Door after 1.5m"),
         (FrameResult(zone_events=[{**leave, "dwell_time": 0.2}]), None),
         (FrameResult(line_events=[cross]), "Car crossed Gate (A → B)"),
@@ -224,3 +304,8 @@ def test_feed_messages():
     feed.save()
     assert list(ActivityFeed("cam").events) == list(feed.events)
     assert len(feed.events) == 5
+
+
+def test_feed_with_zones_skips_objects_outside():
+    feed = ActivityFeed("cam", has_zones=True)
+    assert feed.add(FrameResult(boxes=[{"id": 1, "label": "car"}]), 5.0) == []

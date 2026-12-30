@@ -6,6 +6,7 @@ from typing import Annotated
 from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response
+from fastapi.requests import HTTPConnection
 
 from auth import hash_password, hash_token, new_token, verify_password
 from database import USER_COLUMNS, connect, get_app_setting
@@ -32,10 +33,11 @@ _failed_logins: dict[str, list[float]] = {}
 # ── Dependencies ─────────────────────────────────────────────────
 
 
-def check_origin(request: Request) -> None:
+def check_origin(request: HTTPConnection) -> None:
     """Other websites must not change anything with the cookie of a user."""
     origin = request.headers.get("origin")
-    if request.method in ("GET", "HEAD", "OPTIONS") or not origin:
+    # A WebSocket has no method. Other websites must not open one either.
+    if request.scope.get("method") in ("GET", "HEAD", "OPTIONS") or not origin:
         return
     host = request.headers.get("x-forwarded-host") or request.headers.get("host")
     if urlsplit(origin).netloc != host:

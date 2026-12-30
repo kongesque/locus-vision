@@ -4,7 +4,6 @@
 	import Logo from './logo.svelte';
 
 	const links: { href: string; label: string; icon: IconName }[] = [
-		{ href: '/', label: 'Overview', icon: 'house' },
 		{ href: '/livestream', label: 'Cameras', icon: 'video' },
 		{ href: '/video-analytics', label: 'Videos', icon: 'film' },
 		{ href: '/analytics', label: 'Analytics', icon: 'chart-column' },
@@ -22,7 +21,7 @@
 		if (path.startsWith('/create/')) {
 			return href === (page.params.taskId === 'videos' ? '/video-analytics' : '/livestream');
 		}
-		return path === href || (href !== '/' && path.startsWith(`${href}/`));
+		return path === href || path.startsWith(`${href}/`);
 	}
 
 	function toggle() {

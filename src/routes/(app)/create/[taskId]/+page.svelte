@@ -3,7 +3,7 @@
 	import { page } from '$app/state';
 	import { Action } from '#lib/action.svelte.ts';
 	import { api, errorMessage, upload } from '#lib/api.ts';
-	import LivePicture from '#lib/components/cameras/live-picture.svelte';
+	import CameraPreview from '#lib/components/cameras/camera-preview.svelte';
 	import ClassPicker from '#lib/components/editor/class-picker.svelte';
 	import DetectionSettings from '#lib/components/editor/detection-settings.svelte';
 	import DrawingArea from '#lib/components/editor/drawing-area.svelte';
@@ -184,8 +184,8 @@
 				{#if isVideo}
 					<VideoPreview file={chosen.files[0]} bind:width bind:height />
 				{:else if camera}
-					<LivePicture
-						path="/api/cameras/{id}/preview-stream"
+					<CameraPreview
+						path="/api/cameras/{id}/preview"
 						alt="Picture of {camera.name}"
 						bind:width
 						bind:height

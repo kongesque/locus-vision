@@ -23,6 +23,6 @@
 	{#if isUnreachable}
 		<p class="text-muted-foreground">This page continues as soon as the server answers.</p>
 	{:else}
-		<p><a class="link" href="/">Back to the overview</a></p>
+		<p><a class="link" href="/">Back to your cameras</a></p>
 	{/if}
 </main>

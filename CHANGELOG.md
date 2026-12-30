@@ -15,6 +15,8 @@ This version is smaller, faster and more stable, above all on a Raspberry Pi. Af
 - The class list comes from the model, so your own models show the right names.
 - Accounts with the role "viewer" can look at everything, but only admins can change cameras, models and videos.
 - Sessions last 30 days. Before, a page that stayed open stopped working after 15 minutes.
+- Live pictures are faster and more reliable. All cameras play at the same time, where a browser stopped after a few before. A slow network gets fewer pictures instead of late ones, and the page connects again by itself after a power cut.
+- The app opens on your cameras, with the count of each one. The overview page only repeated other pages and is gone.
 - Cameras run all the time. They start with the app and reconnect by themselves. Before, a camera only counted after someone had opened its page.
 
 ### Fixed
@@ -22,6 +24,8 @@ This version is smaller, faster and more stable, above all on a Raspberry Pi. Af
 - Zone events were repeated when nothing moved, objects that disappeared never left their zone, and live totals went down again.
 - Lines often counted the wrong direction.
 - Wrong-way crossings showed up twice in the event feed.
+- The event feed of a camera with zones was full of objects outside of them.
+- A camera that stopped sending without closing the connection was noticed late.
 - Result videos played slower than the original, and videos with an odd size failed.
 - Saving events could stop a camera for seconds.
 - The log no longer grows with every request and every try to reach a camera, which spares the SD card.
@@ -36,7 +40,7 @@ This version is smaller, faster and more stable, above all on a Raspberry Pi. Af
 - ONVIF discovery, which found cameras but gave no video. USB cameras are still found.
 - Zone capacity alerts and "still in zone" events.
 - The settings `LOCUS_JWT_SECRET`, `LOCUS_CORS_*` and `ORIGIN`, which are no longer needed.
-- The API has changed: sign-in uses a cookie only, videos moved to `/api/videos`, and zones and classes are normal JSON. See `/api/docs`.
+- The API has changed: sign-in uses a cookie only, live cameras use a WebSocket, videos moved to `/api/videos`, and zones and classes are normal JSON. See `/api/docs`.
 - Some Prometheus metrics have new names, see `/api/metrics`.
 
 ## [0.1.0-beta.1] - 2026-09-04

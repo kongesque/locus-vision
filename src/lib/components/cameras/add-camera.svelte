@@ -4,7 +4,7 @@
 	import { api } from '#lib/api.ts';
 	import type { Camera } from '#lib/types.ts';
 	import Dialog from '../dialog.svelte';
-	import LivePicture from './live-picture.svelte';
+	import CameraPreview from './camera-preview.svelte';
 
 	interface UsbCamera {
 		name: string;
@@ -105,7 +105,7 @@
 		{#if preview && (source !== NETWORK || url.trim() === tested)}
 			<div class="screen relative aspect-video">
 				{#key `${preview}:${attempt}`}
-					<LivePicture
+					<CameraPreview
 						path="/api/cameras/preview?source={encodeURIComponent(preview)}"
 						alt="Preview"
 						retry={false}

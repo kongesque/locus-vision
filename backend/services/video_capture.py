@@ -12,25 +12,32 @@ import numpy as np
 
 NETWORK_SCHEMES = ("rtsp://", "rtsps://", "http://", "https://")
 TIMEOUT_MS = 10_000
+STALL_SECONDS = 5  # without a picture, from a camera that worked
 MAX_AGE_SECONDS = 0.1
+PICTURE_WIDTH = 1280  # of a live picture, larger ones are shrunk
 
 # A camera that is off would fill the log with messages from OpenCV and FFmpeg.
 cv2.utils.logging.setLogLevel(cv2.utils.logging.LOG_LEVEL_ERROR)
 os.environ.setdefault("OPENCV_FFMPEG_LOGLEVEL", "8")  # fatal errors only
 
 
-def encode_jpeg(frame: np.ndarray, max_width: int = 1280) -> bytes:
+def shrink(frame: np.ndarray, max_width: int = PICTURE_WIDTH) -> np.ndarray:
     h, w = frame.shape[:2]
-    if w > max_width:
-        size = (max_width, h * max_width // w)
-        frame = cv2.resize(frame, size, interpolation=cv2.INTER_AREA)
+    if w <= max_width:
+        return frame
+    # Linear is faster, but skips pixels when the picture gets much smaller.
+    method = cv2.INTER_AREA if w > 2 * max_width else cv2.INTER_LINEAR
+    return cv2.resize(frame, (max_width, h * max_width // w), interpolation=method)
+
+
+def encode_jpeg(frame: np.ndarray) -> bytes:
     return cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 80])[1].tobytes()
 
 
 class LiveCapture:
     """
     Opens and reads a camera in its own thread and only keeps a fresh frame,
-    so a slow detector does not fall behind the camera.
+    so a slow detector does not fall behind the camera. Shrinks large pictures.
     """
 
     def __init__(self, *source):
@@ -38,6 +45,7 @@ class LiveCapture:
         self._frame: np.ndarray | None = None
         self._changed = threading.Condition()
         self._running = True
+        self._wait = 2 * TIMEOUT_MS / 1000 + 1  # opening can take both timeouts
         threading.Thread(target=self._reader, args=source, daemon=True).start()
 
     def _reader(self, *source) -> None:
@@ -52,19 +60,19 @@ class LiveCapture:
             if ok:
                 ok, frame = capture.retrieve()
                 taken = time.monotonic()
+                frame = shrink(frame) if ok else None
             with self._changed:
                 self._running = self._running and ok
-                self._frame = frame if ok else None
+                self._frame = frame
                 self._changed.notify()
         capture.release()
 
     def read(self) -> tuple[bool, np.ndarray | None]:
         """Wait for a new frame. False when the camera is gone."""
         with self._changed:
-            self._changed.wait_for(
-                lambda: self._frame is not None or not self._running, 2 * TIMEOUT_MS / 1000 + 1
-            )
+            self._changed.wait_for(lambda: self._frame is not None or not self._running, self._wait)
             frame, self._frame = self._frame, None
+        self._wait = STALL_SECONDS
         return frame is not None, frame
 
     def release(self) -> None:
