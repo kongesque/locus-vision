@@ -123,7 +123,7 @@ def test_model_names_stay_in_the_folder(name):
 def test_real_model(real_model):
     detector = get_detector(real_model)
     assert detector.names[0] == "person" and len(detector.names) == 80
-    assert (detector.input_w, detector.input_h) == (640, 640)
+    assert (detector.input_w, detector.input_h) == (480, 288)
     noise = np.random.default_rng(42).integers(0, 255, (48, 64, 3), dtype=np.uint8)
     found = detector.detect(cv2.resize(noise, (640, 480)), conf=0.01)
     assert found.shape[1] == 6
