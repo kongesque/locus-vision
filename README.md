@@ -26,13 +26,6 @@ cd locus-vision
 docker compose up --build -d
 ```
 
-Tracking needs an older version of one package for now:
-
-```sh
-docker compose exec locusvision pip install "supervision<0.31"
-docker compose restart
-```
-
 1. Open <http://localhost:3000> and create the admin account.
 2. Download [yolo11n.onnx](https://github.com/kongesque/locus-vision/releases/download/models-v1/yolo11n.onnx) (10 MB) and drop it into **Upload Model** in **Settings > Models**. Don't use the Download button yet: it gets a smaller INT8 version that finds nothing.
 3. Add a camera or upload a video.
@@ -50,7 +43,7 @@ pnpm install
 cd backend
 python3 -m venv .venv
 source .venv/bin/activate
-pip install -r requirements.txt "supervision<0.31"
+pip install -r requirements.txt
 uvicorn main:app
 ```
 
@@ -73,7 +66,7 @@ If it runs on a Raspberry Pi or a server, open an SSH tunnel and use <http://loc
 ssh -L 3000:localhost:3000 -L 8000:localhost:8000 pi@192.168.1.50
 ```
 
-To watch from other devices without a tunnel, start it with the computer's address and open that address everywhere. Ports 3000 and 8000 must be reachable. Adding cameras and uploading videos only works on `localhost` for now. This makes a new container, so run the `supervision` step again.
+To watch from other devices without a tunnel, start it with the computer's address and open that address everywhere. Ports 3000 and 8000 must be reachable. Adding cameras and uploading videos only works on `localhost` for now.
 
 ```sh
 ORIGIN=http://192.168.1.50:3000 docker compose up -d
