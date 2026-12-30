@@ -11,27 +11,30 @@
 	let { total, zones, counts }: Props = $props();
 </script>
 
-<section class="overflow-hidden rounded-lg border bg-surface" aria-labelledby="count-label">
-	<div class="flex items-baseline justify-between gap-3 px-4 py-3">
-		<h2 id="count-label" class="section-title">Counted objects</h2>
-		<span class="text-2xl leading-none font-semibold tracking-tight">
-			{total === undefined ? '—' : total.toLocaleString()}
-		</span>
+{#snippet count(label: string, value: number, color?: string)}
+	<div class="flex min-w-0 flex-col-reverse gap-2">
+		<dt class="truncate text-muted-foreground" title={label}>
+			{#if color}
+				<span class="mr-1 inline-block size-2 rounded-xs" style:background-color={color}></span>
+			{/if}
+			{label}
+		</dt>
+		<dd
+			class={[
+				'text-4xl leading-none font-medium tracking-tight @lg:text-5xl @lg:leading-none',
+				total === undefined && 'text-muted-foreground'
+			]}
+		>
+			{total === undefined ? '–' : value.toLocaleString()}
+		</dd>
 	</div>
-	{#if zones.length > 0}
-		<dl class="divide-y border-t">
-			{#each zones as zone (zone.id)}
-				<div class="flex items-baseline justify-between gap-3 px-4 py-2.5">
-					<dt class="min-w-0 wrap-anywhere">
-						<span
-							class="mr-1.5 inline-block size-2 rounded-full"
-							style:background-color={zone.color}
-						></span>
-						{zone.name}
-					</dt>
-					<dd>{total === undefined ? '—' : (counts[zone.id] ?? 0).toLocaleString()}</dd>
-				</div>
-			{/each}
-		</dl>
-	{/if}
-</section>
+{/snippet}
+
+<dl
+	class="m-auto grid w-full grid-cols-[repeat(auto-fit,minmax(6rem,1fr))] gap-x-6 gap-y-4 @lg:gap-y-8"
+>
+	{@render count('Counted', total ?? 0)}
+	{#each zones as zone (zone.id)}
+		{@render count(zone.name, counts[zone.id] ?? 0, zone.color)}
+	{/each}
+</dl>
