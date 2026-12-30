@@ -19,7 +19,7 @@ This version is smaller, faster and more stable, above all on a Raspberry Pi. Th
 - Accounts with the role "viewer" can look at everything, but only admins can change cameras, models and videos.
 - Sessions last 30 days. Before, a page that stayed open stopped working after 15 minutes.
 - Live pictures are faster and more reliable. All cameras play at the same time, where a browser stopped after a few before. A slow network gets fewer pictures instead of late ones, and the page connects again by itself after a power cut.
-- See how many objects are in each zone at the moment, next to the counts.
+- See how many objects are in each zone at the moment. It is the large number of a zone, with the total below.
 - Zones can have a limit. When more objects are inside for 5 seconds, there is an alert in the events, and a message to a webhook if you set one. See `docs/WEBHOOK.md`.
 - A new, calmer look. The pictures are as large as the window allows, the counts are next to them, your cameras are in the sidebar, and the settings open on top of the page.
 - The browser draws the boxes and names on a live picture, so they are sharp on every screen.
@@ -37,6 +37,8 @@ This version is smaller, faster and more stable, above all on a Raspberry Pi. Th
 - The event feed of a camera with zones was full of objects outside of them.
 - When two objects entered a zone in the same picture, the event feed and its download showed only one.
 - A camera that stopped sending without closing the connection was noticed late.
+- A camera without a signal still showed how many objects were there "now".
+- Zones could be drawn on a video that the browser cannot show, so on nothing.
 - Saving events could stop a camera for seconds.
 - The log no longer grows with every request and every try to reach a camera, which spares the SD card.
 - Large video uploads could fill the memory of a Raspberry Pi.

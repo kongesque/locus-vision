@@ -25,6 +25,7 @@
 	const disk = $derived(system.data?.disk);
 	const cameras = $derived(polled.data?.filter((c) => c.status !== 'draft') ?? []);
 	const drafts = $derived(polled.data?.filter((c) => c.status === 'draft') ?? []);
+	const empty = $derived(polled.data?.length === 0);
 	/** So that the pictures are large. Two are best one above the other. */
 	const columns = $derived(cameras.length > 2 ? Math.ceil(Math.sqrt(cameras.length)) : 1);
 </script>
@@ -41,7 +42,7 @@
 				<Icon name="maximize" />
 			</button>
 		{/if}
-		{#if editable}
+		{#if editable && !empty}
 			<button class="btn btn-quiet" onclick={() => (adding = true)}>
 				<Icon name="plus" />Add camera
 			</button>
@@ -54,7 +55,7 @@
 				The disk is almost full, {disk.free_gb} GB are free.
 			</p>
 		{/if}
-		{#if editable}<ModelMissing />{/if}
+		{#if editable && polled.data && !empty}<ModelMissing />{/if}
 	</div>
 
 	{#if cameras.length > 0}
@@ -70,10 +71,11 @@
 					alone={cameras.length === 1}
 				/>{/each}
 		</div>
-	{:else if polled.data && drafts.length === 0}
+	{:else if empty}
 		<Empty text="No cameras yet">
 			{#if editable}
 				<p>Add a network or USB camera to start counting.</p>
+				<div class="max-w-md text-left *:mt-3"><ModelMissing /></div>
 				<button class="btn btn-primary mt-3 justify-self-center" onclick={() => (adding = true)}>
 					Add camera
 				</button>

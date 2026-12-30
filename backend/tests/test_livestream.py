@@ -200,6 +200,7 @@ def test_unreachable_camera_says_why(api, fake_model, monkeypatch, caplog):
             "state": "offline",
             "message": message,
         }
+        assert receive(socket, "update")["total_count"] is None
     started = time.monotonic()
     livestream_manager.stop(stream.id)
     assert time.monotonic() - started < 2
@@ -210,9 +211,10 @@ def test_camera_comes_back(api, camera, monkeypatch):
     monkeypatch.setattr("services.video_capture.STALL_SECONDS", 0.3)
     stream = start(api, camera)
     for problem in ("off", "hung"):
-        wait_until(lambda: stream.status["state"] == "live")
+        wait_until(lambda: stream._counts["zone_now"] == {"z": 1})
         monkeypatch.setattr(HttpCamera, "problem", problem)
         wait_until(lambda: stream.status["message"] == "Connection lost.")
+        assert (stream._counts["zone_now"], stream._counts["zone_counts"]["z"]) == ({}, 1)
         monkeypatch.setattr(HttpCamera, "problem", None)
     wait_until(lambda: stream.status["state"] == "live")
 
