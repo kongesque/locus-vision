@@ -9,11 +9,11 @@ from services.onnx_detector import OnnxDetector, get_detector, letterbox, model_
 
 def test_letterbox_keeps_the_shape_of_the_picture():
     frame = np.full((100, 200, 3), 255, dtype=np.uint8)
-    blob, scale, pad_x, pad_y = letterbox(frame, 64, 64)
-    assert blob.shape == (1, 3, 64, 64)
+    picture, scale, pad_x, pad_y = letterbox(frame, 64, 64)
+    assert picture.shape == (64, 64, 3)
     assert (scale, pad_x, pad_y) == (0.32, 0, 16)
-    assert blob[0, 0, 32, 32] == 1
-    assert blob[0, 0, 0, 0] == pytest.approx(114 / 255)
+    assert picture[32, 32, 0] == 255
+    assert picture[0, 0, 0] == 114
 
 
 def test_boxes_are_in_frame_pixels(tmp_path):
@@ -33,9 +33,15 @@ def test_nms_suppresses_an_overlapping_box_with_a_different_class():
     rows = np.array(
         [[40, 40, 22, 32, 0.95, 0.01], [41, 40, 22, 32, 0.01, 0.9], [85, 50, 12, 16, 0.01, 0.78]]
     )
-    kept = OnnxDetector._decode(rows, 1, 0, 0, 0.1, None)
+    kept = OnnxDetector._decode(rows.T, 1, 0, 0, 0.1, None)
     assert kept[:, 5].tolist() == [0, 1]
     assert kept[:, 4].tolist() == [0.95, 0.78]
+
+
+def test_only_the_best_class_of_a_box_counts():
+    rows = np.array([[40, 40, 20, 20, 0.8, 0.6], [90, 90, 20, 20, 0.1, 0.7]])
+    assert OnnxDetector._decode(rows.T, 1, 0, 0, 0.5, [1])[:, 4].tolist() == [0.7]
+    assert OnnxDetector._decode(rows.T, 1, 0, 0, 0.5, [9]).shape == (0, 6)
 
 
 def test_class_names(tmp_path):

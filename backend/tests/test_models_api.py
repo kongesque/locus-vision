@@ -98,11 +98,12 @@ def wait_for_download(api) -> dict:
     raise TimeoutError
 
 
-def test_download(api, release):
+def test_download(api, release, monkeypatch):
+    monkeypatch.setattr(mm, "FILE_ENDING", "-arm.onnx")
     assert api.post("/api/models/unknown/download").status_code == 404
     assert api.post("/api/models/yolo26s-int8/download").status_code == 200
     assert wait_for_download(api) == {"status": "done", "progress": 100, "error": None}
-    assert release["urls"] == [f"{mm.RELEASE_URL}/yolo26s-int8.onnx"]
+    assert release["urls"] == [f"{mm.RELEASE_URL}/yolo26s-int8-arm.onnx"]
     assert [p.name for p in settings.models_dir.iterdir()] == ["yolo26s-int8.onnx"]
 
 

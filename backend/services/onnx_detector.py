@@ -24,8 +24,12 @@ SUPPORTED_MODELS = (
 )
 
 
+# In the metadata of models that read BGR bytes, height x width x 3. Others read RGB floats.
+BGR_INPUT = {"color_order": "bgr"}
+
+
 def letterbox(frame: np.ndarray, width: int, height: int) -> tuple[np.ndarray, float, int, int]:
-    """Fit a BGR frame into the model input. Returns (blob, scale, pad_x, pad_y)."""
+    """Fit a frame into the model input. Returns (picture, scale, pad_x, pad_y)."""
     h, w = frame.shape[:2]
     scale = min(width / w, height / h)
     new_w, new_h = int(w * scale), int(h * scale)
@@ -33,7 +37,7 @@ def letterbox(frame: np.ndarray, width: int, height: int) -> tuple[np.ndarray, f
 
     canvas = np.full((height, width, 3), 114, dtype=np.uint8)
     canvas[pad_y : pad_y + new_h, pad_x : pad_x + new_w] = cv2.resize(frame, (new_w, new_h))
-    return cv2.dnn.blobFromImage(canvas, 1 / 255, swapRB=True), scale, pad_x, pad_y
+    return canvas, scale, pad_x, pad_y
 
 
 def _session_options() -> ort.SessionOptions:
@@ -62,18 +66,23 @@ class OnnxDetector:
 
         inputs = self.session.get_inputs()
         shape = inputs[0].shape
-        if len(inputs) != 1 or len(shape) != 4 or shape[1] != 3 or "float16" in inputs[0].type:
+        self._input_type = inputs[0].type
+        meta = self.session.get_modelmeta().custom_metadata_map
+        if BGR_INPUT.items() <= meta.items():
+            types, channels, sizes = ("tensor(uint8)", "tensor(int8)"), shape[3:], shape[1:3]
+        else:
+            types, channels, sizes = ("tensor(float)",), shape[1:2], shape[2:]
+        if len(inputs) != 1 or len(shape) != 4 or channels != [3] or self._input_type not in types:
             raise ValueError(
-                f"Cannot read model input {shape} {inputs[0].type}. {SUPPORTED_MODELS}"
+                f"Cannot read model input {shape} {self._input_type}. {SUPPORTED_MODELS}"
             )
         self.input_name = inputs[0].name
-        self.input_h = shape[2] if isinstance(shape[2], int) else 640
-        self.input_w = shape[3] if isinstance(shape[3], int) else 640
+        self.input_h, self.input_w = (n if isinstance(n, int) else 640 for n in sizes)
 
         # Run once: exported shapes are not always written in the file.
-        blank = np.zeros((1, 3, self.input_h, self.input_w), dtype=np.float32)
+        blank = np.zeros((self.input_h, self.input_w, 3), dtype=np.uint8)
         try:
-            outputs = self.session.run(None, {self.input_name: blank})
+            outputs = self.run(blank)
         except Exception as e:
             raise ValueError(f"The model does not run: {e}") from e
 
@@ -106,6 +115,16 @@ class OnnxDetector:
             return dict(enumerate(COCO_NAMES))
         return {i: f"class_{i}" for i in range(num_classes)}
 
+    def run(self, picture: np.ndarray) -> list[np.ndarray]:
+        """The raw output for a BGR picture that has the size of the model input."""
+        if self._input_type == "tensor(float)":
+            blob = cv2.dnn.blobFromImage(picture, 1 / 255, swapRB=True)
+        elif self._input_type == "tensor(int8)":
+            blob = (picture ^ 128).view(np.int8)[None]  # 0 to 255 becomes -128 to 127
+        else:
+            blob = picture[None]
+        return self.session.run(None, {self.input_name: blob})
+
     def detect(
         self,
         frame: np.ndarray,
@@ -117,26 +136,27 @@ class OnnxDetector:
         Returns rows of x1, y1, x2, y2, confidence, class.
         """
         start = time.perf_counter()
-        blob, scale, pad_x, pad_y = letterbox(frame, self.input_w, self.input_h)
-        output = self.session.run(None, {self.input_name: blob})[0]
-        detections = self._decode(output[0].T, scale, pad_x, pad_y, conf, classes)
+        picture, scale, pad_x, pad_y = letterbox(frame, self.input_w, self.input_h)
+        output = self.run(picture)[0]
+        detections = self._decode(output[0], scale, pad_x, pad_y, conf, classes)
         metrics_collector.record_detection(
             (time.perf_counter() - start) * 1000, len(detections), self.model_name
         )
         return detections
 
     @staticmethod
-    def _decode(preds, scale, pad_x, pad_y, conf, classes) -> np.ndarray:
-        """Turn (N, 4 + classes) raw rows into boxes in frame pixels."""
-        class_ids = preds[:, 4:].argmax(axis=1)
-        scores = preds[np.arange(len(preds)), 4 + class_ids]
-        mask = scores >= conf
+    def _decode(output, scale, pad_x, pad_y, conf, classes) -> np.ndarray:
+        """Turn the (4 + classes, N) raw output into boxes in frame pixels."""
+        scores = output[4:].max(axis=0)
+        found = np.flatnonzero(scores >= conf)  # few, so the rest is fast
+        class_ids = output[4:, found].argmax(axis=0)
         if classes:
-            mask &= np.isin(class_ids, classes)
-        if not mask.any():
+            wanted = np.isin(class_ids, classes)
+            found, class_ids = found[wanted], class_ids[wanted]
+        if not len(found):
             return np.empty((0, 6), dtype=np.float32)
 
-        boxes, scores, class_ids = preds[mask, :4], scores[mask], class_ids[mask]
+        boxes, scores = output[:4, found].T, scores[found]
         xywh = np.concatenate([boxes[:, :2] - boxes[:, 2:] / 2, boxes[:, 2:]], axis=1)
         keep = np.asarray(
             cv2.dnn.NMSBoxes(xywh.tolist(), scores.tolist(), 0.0, IOU_THRESHOLD), dtype=int
