@@ -11,7 +11,7 @@ from models import CameraCreate, CameraResponse, CameraUpdate, MessageResponse
 from routers.auth import get_current_user, require_admin
 from services import history
 from services.livestream_manager import livestream_manager
-from services.video_capture import encode_jpeg, list_usb_cameras, open_capture
+from services.video_capture import encode_jpeg, list_usb_cameras, open_capture, why_no_picture
 from services.viewer import Viewer, status_message
 
 router = APIRouter(prefix="/api/cameras", tags=["cameras"])
@@ -35,7 +35,6 @@ def _visible(camera: dict, user: dict) -> dict:
 
 def _show_preview(source: str, viewer: Viewer) -> None:
     """Send pictures without detection, in a thread of its own."""
-    error = "No signal from the camera."
     try:
         capture = open_capture(source)
     except ValueError as e:
@@ -50,6 +49,7 @@ def _show_preview(source: str, viewer: Viewer) -> None:
                 viewer.send_picture(encode_jpeg(frame))
             time.sleep(PREVIEW_INTERVAL)
         capture.release()
+        error = "" if viewer.closed else why_no_picture(source)
     viewer.send(status_message("offline", error))
     viewer.close()
 

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { formatSince } from '#lib/format.ts';
 	import type { Live } from '#lib/live.svelte.ts';
 	import Status from '../status.svelte';
 
@@ -10,5 +11,5 @@
 {:else if live.state === 'connecting'}
 	<Status kind="warning">Connecting</Status>
 {:else}
-	<Status kind="danger">Offline</Status>
+	<Status kind="danger">Offline{live.since ? ` since ${formatSince(live.since)}` : ''}</Status>
 {/if}

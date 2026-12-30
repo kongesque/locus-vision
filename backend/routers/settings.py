@@ -17,7 +17,7 @@ from models import (
     UserUpdate,
 )
 from routers.auth import get_current_user, require_admin
-from services import zone_limits
+from services import history, zone_limits
 from services.job_queue import job_queue
 from services.livestream_manager import livestream_manager
 
@@ -150,7 +150,7 @@ def delete_all_media():
     job_queue.stop()
     try:
         with connect() as conn:
-            for table in ("video_tasks", "cameras", "livestream_events", "visits", "heatmap"):
+            for table in ("video_tasks", "cameras", *history.TABLES):
                 conn.execute(f"DELETE FROM {table}")
         for path in settings.videos_dir.iterdir():
             path.unlink()

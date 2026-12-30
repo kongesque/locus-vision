@@ -10,7 +10,7 @@ from services.activity_feed import ActivityFeed
 from services.analytics_engine import AnalyticsEngine
 from services.history import CameraHistory
 from services.metrics_collector import metrics_collector
-from services.video_capture import FRAME, encode_jpeg, open_capture, shrink
+from services.video_capture import FRAME, encode_jpeg, open_capture, shrink, why_no_picture
 from services.viewer import Viewer, status_message
 
 logger = logging.getLogger(__name__)
@@ -38,6 +38,8 @@ class LiveStream:
         self._viewers: tuple[Viewer, ...] = ()  # replaced, never changed
         self._viewers_lock = threading.Lock()
         self.status = status_message("connecting")
+        self._last_picture = time.time()  # or when it was started
+        self._next_save = 0.0
         self._counts = {"zone_counts": {}, "zone_now": {}, "total_count": None}
         self.feed = ActivityFeed(self.id, has_zones=bool(camera["zones"]))
         self._history = CameraHistory(self.id)
@@ -77,7 +79,10 @@ class LiveStream:
             viewer.send(message)
 
     def _set_status(self, state: str, message: str = "") -> None:
-        status = status_message(state, message)
+        if state == "live":
+            self._last_picture = time.time()
+        since = self._last_picture if state == "offline" else None
+        status = status_message(state, message, since)
         if status != self.status:
             if state == "offline":  # nobody knows who is there now
                 self._counts = {**self._counts, "zone_now": {}}
@@ -110,25 +115,25 @@ class LiveStream:
             except Exception as e:
                 logger.exception("Camera %s failed", self.id)
                 wait = RETRY_SECONDS
-                message = f"Error: {e}"
+                message = f"Error: {e}. The log of the server has more."
             if not self._stop.is_set():
                 self._set_status("offline", message)
+                self._save_sometimes()
         if engine:
             self._publish(engine.finish(), time.time())
-        self._save()
+        self._save(last=True)
 
     def _watch(self, engine: AnalyticsEngine) -> str:
         """Analyse the camera until it stops. Returns the reason."""
         capture = open_capture(self.source)
         seen_picture = False
-        next_save = time.monotonic() + SAVE_SECONDS
         next_update = next_look = took = 0.0
         try:
             while not self._stop.is_set():
                 ok, frame = capture.read()
                 started = time.monotonic()
                 if not ok:
-                    return "Connection lost." if seen_picture else "No signal from the camera."
+                    return "Connection lost." if seen_picture else why_no_picture(self.source)
                 seen_picture = True
                 self._set_status("live")
 
@@ -162,9 +167,7 @@ class LiveStream:
                         self._send(self._update())
                     for change in self._limits.check(result.zone_now, started):
                         self._tell(change, now)
-                if started >= next_save:
-                    next_save = started + SAVE_SECONDS
-                    self._save()
+                self._save_sometimes()
                 took = time.monotonic() - started
         finally:
             capture.release()
@@ -216,9 +219,15 @@ class LiveStream:
             }
         )
 
-    def _save(self) -> None:
+    def _save_sometimes(self) -> None:
+        now = time.monotonic()
+        if now >= self._next_save:
+            self._next_save = now + SAVE_SECONDS
+            self._save()
+
+    def _save(self, last: bool = False) -> None:
         try:
-            self._history.save()
+            self._history.save(last)
             self.feed.save()
         except Exception:
             logger.exception("Could not save the events of camera %s", self.id)

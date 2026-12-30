@@ -2,15 +2,18 @@
 
 import fcntl
 import os
+import socket
 import struct
 import threading
 import time
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import cv2
 import numpy as np
 
-NETWORK_SCHEMES = ("rtsp://", "rtsps://", "http://", "https://")
+PORTS = {"rtsp": 554, "rtsps": 322, "http": 80, "https": 443}
+NETWORK_SCHEMES = tuple(f"{scheme}://" for scheme in PORTS)
 TIMEOUT_MS = 10_000
 STALL_SECONDS = 5  # without a picture, from a camera that worked
 MAX_AGE_SECONDS = 0.1
@@ -116,6 +119,22 @@ def open_capture(source: str) -> LiveCapture:
     if source.startswith("/dev/video"):
         return LiveCapture(source)
     raise ValueError("Use an rtsp:// or http:// address, or a local camera like /dev/video0.")
+
+
+def why_no_picture(source: str) -> str:
+    """What to do about a camera that gives no picture. OpenCV does not say what went wrong."""
+    if not source.startswith(NETWORK_SCHEMES):
+        return "The USB camera gives no picture. Check its cable."
+    try:
+        address = urlsplit(source)
+        port = address.port or PORTS[address.scheme]
+        socket.create_connection((address.hostname or "", port), timeout=3).close()
+    except (OSError, ValueError):
+        return "The camera does not answer. Check its power, its network and its address."
+    return (
+        "The camera answers, but sends no video. It may still be starting. "
+        "If not, check the address, user name and password."
+    )
 
 
 def list_usb_cameras() -> list[dict[str, str]]:

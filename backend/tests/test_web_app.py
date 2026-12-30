@@ -1,9 +1,12 @@
 """The server also serves the built web app."""
 
+import json
+
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from config import BASE_DIR, VERSION
 from main import WebApp
 
 
@@ -17,6 +20,10 @@ def web(tmp_path):
     app = FastAPI()
     app.mount("/", WebApp(directory=tmp_path, html=True))
     return TestClient(app)
+
+
+def test_one_version():
+    assert json.loads((BASE_DIR.parent / "package.json").read_text())["version"] == VERSION
 
 
 def test_files_and_pages(web):

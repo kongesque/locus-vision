@@ -6,7 +6,7 @@ from collections import deque
 
 import psutil
 
-from config import settings
+from config import VERSION, settings
 
 WINDOW_SECONDS = 10
 
@@ -35,6 +35,7 @@ def _percentile(values: list[float], percent: int) -> float:
 
 class MetricsCollector:
     def __init__(self):
+        self._started = time.monotonic()
         self._lock = threading.Lock()
         self._cameras: dict[str, CameraStats] = {}
         self._inferences: deque[tuple[float, float, int, str]] = deque(maxlen=1000)
@@ -90,6 +91,9 @@ class MetricsCollector:
             "memory_used_mb": round(memory.used / 1024**2),
             "memory_total_mb": round(memory.total / 1024**2),
         }
+
+    def app(self) -> dict:
+        return {"version": VERSION, "uptime_seconds": int(time.monotonic() - self._started)}
 
     def disk(self) -> dict:
         disk = psutil.disk_usage(str(settings.data_dir))

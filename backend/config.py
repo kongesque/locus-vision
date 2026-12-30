@@ -5,6 +5,7 @@ from pathlib import Path
 from pydantic_settings import BaseSettings
 
 BASE_DIR = Path(__file__).resolve().parent
+VERSION = "0.1.0-beta.1"
 DEFAULT_MODEL = "yolo26s-int8"
 
 

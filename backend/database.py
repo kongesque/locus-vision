@@ -98,6 +98,14 @@ CREATE TABLE IF NOT EXISTS heatmap (
     count     INTEGER NOT NULL,
     PRIMARY KEY (camera_id, hour, cell)
 ) WITHOUT ROWID;
+
+-- How long each camera gave pictures. No visits in this time means that nobody came.
+CREATE TABLE IF NOT EXISTS watched (
+    camera_id TEXT    NOT NULL,
+    quarter   INTEGER NOT NULL, -- quarters of an hour since 1970
+    seconds   REAL    NOT NULL,
+    PRIMARY KEY (camera_id, quarter)
+) WITHOUT ROWID;
 """
 
 

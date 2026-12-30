@@ -10,7 +10,12 @@ const SILENCE_MS = 10_000;
 
 type Message =
 	| { type: 'ping' }
-	| { type: 'status'; state: 'connecting' | 'live' | 'offline'; message: string }
+	| {
+			type: 'status';
+			state: 'connecting' | 'live' | 'offline';
+			message: string;
+			since: number | null;
+	  }
 	| {
 			type: 'update';
 			/** Null until the first picture */
@@ -40,6 +45,8 @@ export class Live {
 	state = $state<'connecting' | 'live' | 'offline'>('connecting');
 	/** Why there is no picture */
 	message = $state('');
+	/** Time of the last picture while it is offline, in milliseconds */
+	since = $state<number>();
 	/** Address of the last picture. Call `shown` when it is on the screen. */
 	picture = $state('');
 	/** Objects in the picture on the screen */
@@ -113,7 +120,10 @@ export class Live {
 			if (this.state !== 'offline') {
 				this.state = 'offline';
 				this.now = {};
-				this.message = opened ? 'Connection lost.' : 'The server is not reachable.';
+				this.since = opened ? Date.now() : undefined;
+				this.message = opened
+					? 'The connection to the server was lost.'
+					: 'The server is not reachable. Check that it is on.';
 			}
 			if (!this.retrying) return;
 			// Goes to the sign-in page if the session has ended.
@@ -154,6 +164,7 @@ export class Live {
 		if (message.type === 'status') {
 			this.state = message.state;
 			this.message = message.message;
+			this.since = message.since ? message.since * 1000 : undefined;
 			if (message.state !== 'live') this.now = {};
 		} else if (message.type === 'update') {
 			this.#failures = 0;

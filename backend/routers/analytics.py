@@ -3,6 +3,7 @@
 import csv
 import io
 import time
+from collections import Counter
 from datetime import datetime
 from typing import Literal
 
@@ -10,7 +11,7 @@ from fastapi import APIRouter
 from fastapi.responses import Response
 
 from database import connect
-from services.history import COLUMNS, ROWS
+from services.history import COLUMNS, QUARTER, RETENTION_DAYS, ROWS, SAVE_WATCHED_SECONDS
 
 router = APIRouter(prefix="/api/analytics", tags=["analytics"])
 
@@ -70,14 +71,42 @@ def export_analytics(
     )
 
 
+def _missing(camera_id: str, start: float, end: float) -> dict[int | None, float]:
+    """
+    The part of the time that a camera did not watch, 0 to 1: by hour of the day, and of
+    the whole period with the key None. Only looks at whole quarters that are saved by now.
+    """
+    now = time.time()
+    start = max(start, now - RETENTION_DAYS * 86400)
+    end = min(end, now - 2 * SAVE_WATCHED_SECONDS)
+    quarters = range(-int(-start // QUARTER), int(end // QUARTER))
+    with connect() as conn:
+        rows = conn.execute(
+            "SELECT quarter, seconds FROM watched "
+            "WHERE camera_id = ? AND quarter >= ? AND quarter < ?",
+            (camera_id, quarters.start, quarters.stop),
+        ).fetchall()
+    watched = {row["quarter"]: min(row["seconds"] / QUARTER, 1) for row in rows}
+    total: Counter[int | None] = Counter()
+    seen: Counter[int | None] = Counter()
+    for quarter in quarters:
+        for key in (datetime.fromtimestamp(quarter * QUARTER).hour, None):
+            total[key] += 1
+            seen[key] += watched.get(quarter, 0)
+    return {key: round(1 - seen[key] / n, 3) for key, n in total.items()}
+
+
 @router.get("/peak-hours")
 def get_peak_hours(
-    camera_id: str | None = None,
+    camera_id: str,
     zone_id: str | None = None,
     start_time: datetime | None = None,
     end_time: datetime | None = None,
 ):
-    """Visits by hour of the day, 0 to 23."""
+    """
+    Visits by hour of the day, 0 to 23. "missing" is the part of the time that the camera
+    did not watch, 0 to 1. Fewer visits in such an hour do not mean that fewer came.
+    """
     where, params = _where(start_time, end_time, camera_id=camera_id, zone_id=zone_id)
     with connect() as conn:
         rows = conn.execute(
@@ -89,12 +118,16 @@ def get_peak_hours(
     hours = [{"hour": hour, "count": 0, "avg_dwell": 0.0} for hour in range(24)]
     for row in rows:
         hours[row["hour"]] = row
+    missing = _missing(camera_id, *params[:2])
+    for row in hours:
+        row["missing"] = missing.get(row["hour"], 0)
     peak = max(hours, key=lambda h: h["count"])
     return {
         "hours": hours,
         "peak_hour": peak["hour"],
         "peak_count": peak["count"],
         "total_events": sum(h["count"] for h in hours),
+        "missing": missing.get(None, 0),
     }
 
 
