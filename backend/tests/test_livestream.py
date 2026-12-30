@@ -157,7 +157,7 @@ def test_viewers_get_pictures_and_events(api, camera):
     with api.websocket_connect(f"/api/livestream/{camera}") as socket:
         assert receive(socket, "events")["events"][-1]["message"] == "Car entered Door"
         update = receive(socket, "update")
-        assert update["zone_counts"] == {"z": 1} and update["fps"] > 0
+        assert update["zone_counts"] == update["zone_now"] == {"z": 1} and update["fps"] > 0
         assert not any(v.wanted_width for v in stream._viewers)
         for size in ("large", "small", "large"):
             socket.send_text(size)

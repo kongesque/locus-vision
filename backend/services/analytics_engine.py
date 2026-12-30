@@ -41,6 +41,7 @@ class FrameResult:
     boxes: list[dict] = field(default_factory=list)
     total_count: int = 0
     zone_counts: dict[str, int] = field(default_factory=dict)
+    zone_now: dict[str, int] = field(default_factory=dict)  # objects inside, not for lines
     zone_events: list[dict] = field(default_factory=list)
     line_events: list[dict] = field(default_factory=list)
     track_events: list[dict] = field(default_factory=list)
@@ -206,6 +207,10 @@ class AnalyticsEngine:
 
         result.total_count = self.total_count
         result.zone_counts = dict(self.zone_counts)
+        result.zone_now = {z.id: 0 for z in self.zones if not z.is_line}
+        for obj in self._objects.values():
+            for zone_id in obj.entered:
+                result.zone_now[zone_id] += 1
         self.last_result = result
         return result
 
