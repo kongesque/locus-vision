@@ -20,7 +20,7 @@ def upload(api, path, filename=None):
 
 def test_list(api, fake_model):
     result = api.get("/api/models").json()
-    assert result["default_model"] == "yolo11n"
+    assert result["default_model"] == "yolo11n-int8"
     models = {m["name"]: m for m in result["models"]}
     assert not models["yolo11n"]["installed"] and not models["yolo11n"]["custom"]
     assert models["fake"]["installed"] and models["fake"]["custom"]

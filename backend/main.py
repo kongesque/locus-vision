@@ -4,6 +4,7 @@ import asyncio
 import logging
 from contextlib import asynccontextmanager
 
+import uvicorn
 from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -58,3 +59,8 @@ for module in (video_processing, livestream, cameras, analytics, models):
 @app.get("/api/health")
 async def health_check():
     return {"status": "ok", "app": settings.app_name}
+
+
+if __name__ == "__main__":
+    # The timeout ends open live streams, which would block the shutdown.
+    uvicorn.run(app, host=settings.host, port=8000, timeout_graceful_shutdown=1)

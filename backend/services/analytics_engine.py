@@ -9,8 +9,8 @@ import numpy as np
 from services.onnx_detector import DEFAULT_CONFIDENCE, get_detector
 from services.tracker import ByteTrack
 
-MOTION_WIDTH = 640  # frames are shrunk to this width to look for motion
-MOTION_PIXELS = 500  # changed pixels that count as motion
+MOTION_WIDTH = 320  # frames are shrunk to this width to look for motion
+MOTION_PIXELS = 60  # changed pixels that count as motion
 
 WHITE, BLACK = (255, 255, 255), (0, 0, 0)
 FONT = cv2.FONT_HERSHEY_SIMPLEX
@@ -158,7 +158,8 @@ class AnalyticsEngine:
 
     def _has_motion(self, frame: np.ndarray) -> bool:
         h, w = frame.shape[:2]
-        mask = self.motion.apply(cv2.resize(frame, (MOTION_WIDTH, max(1, MOTION_WIDTH * h // w))))
+        size = (MOTION_WIDTH, max(1, MOTION_WIDTH * h // w))
+        mask = self.motion.apply(cv2.resize(frame, size, interpolation=cv2.INTER_AREA))
         mask = cv2.dilate(cv2.erode(mask, None, iterations=1), None, iterations=2)
         return cv2.countNonZero(mask) >= MOTION_PIXELS
 

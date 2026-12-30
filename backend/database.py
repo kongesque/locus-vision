@@ -6,7 +6,7 @@ from contextlib import asynccontextmanager
 
 import aiosqlite
 
-from config import settings
+from config import DEFAULT_MODEL, settings
 
 USER_COLUMNS = "id, email, name, role, is_active, created_at"
 
@@ -50,7 +50,6 @@ CREATE INDEX IF NOT EXISTS idx_sessions_expires ON sessions(expires_at);
 
 -- Default app settings
 INSERT OR IGNORE INTO app_settings (key, value) VALUES ('allow_signup', 'false');
-INSERT OR IGNORE INTO app_settings (key, value) VALUES ('default_model', 'yolo11n');
 
 CREATE TABLE IF NOT EXISTS video_tasks (
     id            TEXT    PRIMARY KEY,
@@ -78,8 +77,8 @@ CREATE TABLE IF NOT EXISTS cameras (
     type        TEXT    NOT NULL DEFAULT 'rtsp',
     url         TEXT    NULL,
     device_id   TEXT    NULL,
-    model_name  TEXT    NOT NULL DEFAULT 'yolo11n',
-    fps         INTEGER NOT NULL DEFAULT 24,
+    model_name  TEXT    NOT NULL,
+    fps         INTEGER NOT NULL DEFAULT 10,
     confidence_threshold REAL NOT NULL DEFAULT 0.25,
     status      TEXT    NOT NULL DEFAULT 'active',
     zones       TEXT    NULL,
@@ -115,7 +114,7 @@ NEW_COLUMNS = {
     },
     "cameras": {
         "updated_at": "TEXT NULL",
-        "fps": "INTEGER NOT NULL DEFAULT 24",
+        "fps": "INTEGER NOT NULL DEFAULT 10",
         "confidence_threshold": "REAL NOT NULL DEFAULT 0.25",
     },
 }
@@ -125,6 +124,9 @@ async def init_db() -> None:
     """Create missing tables and columns."""
     async with get_db() as db:
         await db.executescript(SCHEMA)
+        await db.execute(
+            "INSERT OR IGNORE INTO app_settings (key, value) VALUES ('default_model', ?)", (DEFAULT_MODEL,)
+        )
         for table, columns in NEW_COLUMNS.items():
             cursor = await db.execute(f"PRAGMA table_info({table})")
             existing = {row["name"] for row in await cursor.fetchall()}
@@ -147,11 +149,11 @@ async def get_user(user_id: int) -> dict | None:
         return dict(row) if row else None
 
 
-async def get_app_setting(key: str, default: str = "") -> str:
+async def get_app_setting(key: str) -> str:
     async with get_db() as db:
         cursor = await db.execute("SELECT value FROM app_settings WHERE key = ?", (key,))
         row = await cursor.fetchone()
-        return row["value"] if row else default
+        return row["value"] if row else ""
 
 
 async def set_app_setting(key: str, value: str) -> None:

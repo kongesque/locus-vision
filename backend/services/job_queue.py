@@ -132,7 +132,7 @@ class VideoJobQueue:
         task_id = task["id"]
         zones = json.loads(task["zones"] or "[]")
         engine = AnalyticsEngine(
-            model_name=task["model_name"] or "yolo11n",
+            model_name=task["model_name"],
             zones=zones,
             classes=json.loads(task["classes"] or "[]"),
             confidence=task["confidence_threshold"] or DEFAULT_CONFIDENCE,

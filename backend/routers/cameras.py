@@ -81,7 +81,7 @@ async def get_camera(camera_id: str):
 async def create_camera(camera: CameraCreate):
     values = camera.model_dump()
     values["id"] = camera.id or str(uuid.uuid4())
-    values["model_name"] = camera.model_name or await get_app_setting("default_model", "yolo11n")
+    values["model_name"] = camera.model_name or await get_app_setting("default_model")
     values["status"] = "draft"
     columns = ", ".join(values)
     marks = ", ".join("?" * len(values))

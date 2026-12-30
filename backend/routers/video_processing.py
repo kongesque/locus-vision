@@ -6,7 +6,7 @@ from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 
 from config import settings
-from database import get_db
+from database import get_app_setting, get_db
 from models import VideoTask, VideoTaskUpdate
 from services.job_queue import delete_task_files, job_queue, task_file
 from services.onnx_detector import DEFAULT_CONFIDENCE
@@ -41,7 +41,7 @@ async def process_video(
     task_id: str,
     video: UploadFile = File(...),
     zones: str = Form("[]"),
-    model_name: str = Form("yolo11n"),
+    model_name: str = Form(""),
     classes: str = Form("[]"),
     fps: int = Form(12, ge=1, le=60),
     confidence_threshold: float = Form(DEFAULT_CONFIDENCE, gt=0, lt=1),
@@ -53,6 +53,7 @@ async def process_video(
     except ValueError:
         raise HTTPException(status_code=400, detail="Invalid zones or classes JSON")
 
+    model_name = model_name or await get_app_setting("default_model")
     path = _file("input", task_id)
     async with get_db() as db:
         cursor = await db.execute("SELECT 1 FROM video_tasks WHERE id = ?", (task_id,))

@@ -166,7 +166,7 @@ def test_camera_crud(api, camera):
 def test_new_camera_keeps_its_threshold(api):
     body = {"name": "Cam", "url": "rtsp://x", "confidence_threshold": 0.6}
     camera = api.post("/api/cameras", json=body).json()
-    assert (camera["confidence_threshold"], camera["model_name"]) == (0.6, "yolo11n")
+    assert (camera["confidence_threshold"], camera["model_name"]) == (0.6, "yolo11n-int8")
 
 
 def test_preview_needs_a_camera_address(api):

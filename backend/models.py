@@ -1,7 +1,8 @@
 """Pydantic models for request/response validation."""
 
-from pydantic import BaseModel, field_validator
 import re
+
+from pydantic import BaseModel, Field, field_validator
 
 
 # ── Request Models ───────────────────────────────────────
@@ -125,8 +126,7 @@ class MessageResponse(BaseModel):
 
 class AppSettingsResponse(BaseModel):
     allow_signup: bool
-    default_model: str = "yolo11n"
-
+    default_model: str
 
 
 class SessionResponse(BaseModel):
@@ -166,8 +166,8 @@ class CameraCreate(BaseModel):
     url: str | None = None
     device_id: str | None = None
     model_name: str | None = None
-    fps: int = 24
-    confidence_threshold: float = 0.25
+    fps: int = Field(10, ge=1, le=60)
+    confidence_threshold: float = Field(0.25, gt=0, lt=1)
     zones: str | None = None
     classes: str | None = None
 
@@ -178,8 +178,8 @@ class CameraUpdate(BaseModel):
     url: str | None = None
     device_id: str | None = None
     model_name: str | None = None
-    fps: int | None = None
-    confidence_threshold: float | None = None
+    fps: int | None = Field(None, ge=1, le=60)
+    confidence_threshold: float | None = Field(None, gt=0, lt=1)
     status: str | None = None
     zones: str | None = None
     classes: str | None = None
@@ -192,7 +192,7 @@ class CameraResponse(BaseModel):
     url: str | None = None
     device_id: str | None = None
     model_name: str
-    fps: int = 24
+    fps: int
     confidence_threshold: float = 0.25
     status: str
     zones: str | None = None

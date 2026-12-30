@@ -151,7 +151,7 @@ async def delete_user(user_id: int, admin: dict = Depends(require_admin)):
 async def get_app_settings():
     return {
         "allow_signup": await get_app_setting("allow_signup") == "true",
-        "default_model": await get_app_setting("default_model", "yolo11n"),
+        "default_model": await get_app_setting("default_model"),
     }
 
 

@@ -21,10 +21,15 @@ logger = logging.getLogger(__name__)
 RETRY_SECONDS = 5
 SAVE_SECONDS = 5
 UPDATE_SECONDS = 0.5
+MAX_PICTURE_WIDTH = 1280
 
 
-def encode_jpeg(frame: np.ndarray, quality: int = 80) -> bytes:
-    return cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, quality])[1].tobytes()
+def encode_jpeg(frame: np.ndarray) -> bytes:
+    h, w = frame.shape[:2]
+    if w > MAX_PICTURE_WIDTH:
+        size = (MAX_PICTURE_WIDTH, h * MAX_PICTURE_WIDTH // w)
+        frame = cv2.resize(frame, size, interpolation=cv2.INTER_AREA)
+    return cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 80])[1].tobytes()
 
 
 def _message_frame(text: str) -> bytes:
@@ -80,7 +85,7 @@ class LiveStream:
         """`camera` is a row of the cameras table."""
         self.id: str = camera["id"]
         self.source: str = str(camera["device_id"] or camera["url"] or "")
-        self.fps: int = camera["fps"] or 24
+        self.fps: int = camera["fps"]
         self._engine_options = {
             "model_name": camera["model_name"],
             "zones": json.loads(camera["zones"] or "[]"),

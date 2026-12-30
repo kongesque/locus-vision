@@ -7,6 +7,7 @@ from pathlib import Path
 from pydantic_settings import BaseSettings
 
 BASE_DIR = Path(__file__).resolve().parent
+DEFAULT_MODEL = "yolo11n-int8"
 DEFAULT_JWT_SECRET = "change-me-in-production-use-openssl-rand-hex-32"
 
 
@@ -29,6 +30,7 @@ class Settings(BaseSettings):
 
     # ── App ──────────────────────────────────────────────
     app_name: str = "LocusVision"
+    host: str = "127.0.0.1"  # 0.0.0.0 to allow other devices
     cors_origins: list[str] = [
         "http://localhost:5173",
         "http://localhost:4173",

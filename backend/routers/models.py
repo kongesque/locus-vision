@@ -20,7 +20,7 @@ async def get_models():
     """All models, installed or not, and the default one."""
     return {
         "models": list_models(),
-        "default_model": await get_app_setting("default_model", "yolo11n"),
+        "default_model": await get_app_setting("default_model"),
     }
 
 
