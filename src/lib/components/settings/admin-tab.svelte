@@ -35,7 +35,7 @@
 	}
 </script>
 
-<section class="card grid gap-4">
+<section class="grid gap-4">
 	<h2 class="section-title">General</h2>
 	<label class="check">
 		<input
@@ -74,71 +74,69 @@
 	{#if userAction.error}
 		<p class="notice notice-danger" role="alert">{userAction.error}</p>
 	{/if}
-	<div class="table-frame">
-		<table class="table max-sm:[&_td]:px-1.5 max-sm:[&_th]:px-1.5">
-			<thead>
+	<table class="table max-sm:[&_td]:px-1.5 max-sm:[&_th]:px-1.5">
+		<thead>
+			<tr>
+				<th>User</th>
+				<th>Role</th>
+				<th>Active</th>
+				<th><span class="sr-only">Actions</span></th>
+			</tr>
+		</thead>
+		<tbody>
+			{#each users as user (user.id)}
+				{const isSelf = $derived(user.id === userId)}
 				<tr>
-					<th>User</th>
-					<th>Role</th>
-					<th>Active</th>
-					<th><span class="sr-only">Actions</span></th>
-				</tr>
-			</thead>
-			<tbody>
-				{#each users as user (user.id)}
-					{const isSelf = $derived(user.id === userId)}
-					<tr>
-						<td class="wrap-anywhere">
-							{user.name}{isSelf ? ' (you)' : ''}
-							<span class="note block">{user.email}</span>
-						</td>
-						<td>
-							<select
-								class="input h-8 w-auto"
-								aria-label="Role of {user.name}"
-								value={user.role}
-								disabled={isSelf || userAction.busy}
-								onchange={(e) =>
-									send(userAction, `/api/admin/users/${user.id}`, {
-										role: e.currentTarget.value
-									})}
+					<td class="wrap-anywhere">
+						{user.name}{isSelf ? ' (you)' : ''}
+						<span class="note block">{user.email}</span>
+					</td>
+					<td>
+						<select
+							class="input h-8 w-auto"
+							aria-label="Role of {user.name}"
+							value={user.role}
+							disabled={isSelf || userAction.busy}
+							onchange={(e) =>
+								send(userAction, `/api/admin/users/${user.id}`, {
+									role: e.currentTarget.value
+								})}
+						>
+							<option value="admin">Admin</option>
+							<option value="viewer">Viewer</option>
+						</select>
+					</td>
+					<td>
+						<input
+							type="checkbox"
+							aria-label="{user.name} is active"
+							checked={user.is_active}
+							disabled={isSelf || userAction.busy}
+							onchange={() =>
+								send(userAction, `/api/admin/users/${user.id}`, { is_active: !user.is_active })}
+						/>
+					</td>
+					<td class="number">
+						{#if !isSelf}
+							<button
+								class="btn btn-quiet px-0 sm:-mr-2 sm:px-2"
+								aria-label="Delete {user.name}"
+								onclick={() => {
+									selected = user;
+									deletingUser = true;
+								}}
 							>
-								<option value="admin">Admin</option>
-								<option value="viewer">Viewer</option>
-							</select>
-						</td>
-						<td>
-							<input
-								type="checkbox"
-								aria-label="{user.name} is active"
-								checked={user.is_active}
-								disabled={isSelf || userAction.busy}
-								onchange={() =>
-									send(userAction, `/api/admin/users/${user.id}`, { is_active: !user.is_active })}
-							/>
-						</td>
-						<td class="number">
-							{#if !isSelf}
-								<button
-									class="btn btn-quiet px-0 sm:px-3"
-									aria-label="Delete {user.name}"
-									onclick={() => {
-										selected = user;
-										deletingUser = true;
-									}}
-								>
-									Delete
-								</button>
-							{/if}
-						</td>
-					</tr>
-				{/each}
-			</tbody>
-		</table>
-	</div>
+								Delete
+							</button>
+						{/if}
+					</td>
+				</tr>
+			{/each}
+		</tbody>
+	</table>
 </section>
 
-<section class="card grid gap-3">
+<section class="grid gap-3">
 	<h2 class="section-title">Cameras and videos</h2>
 	<p class="text-muted-foreground">
 		Delete all cameras, videos and their results. Users and models stay.

@@ -61,7 +61,7 @@
 		</ul>
 		{#if withText && running.length > 0}
 			<section class={desktop ? 'max-lg:hidden' : undefined}>
-				<h2 class="note px-2.5 pb-1.5">Live</h2>
+				<h2 class="note px-3 pb-1.5">Live</h2>
 				<ul class="grid grid-cols-1 gap-0.5">
 					{#each running as { id, name } (id)}
 						{const current = $derived(page.params.taskId === id)}
@@ -86,10 +86,11 @@
 <aside
 	class={['sticky top-0 hidden h-dvh w-14 shrink-0 flex-col bg-sidebar md:flex', open && 'lg:w-58']}
 >
-	<div class="flex h-12 shrink-0 items-center gap-2.5 pr-2 pl-4">
-		<Logo class={['size-6 shrink-0', !open && 'lg:hidden']} />
+	<!-- The logo and all icons have the same center line, also when the sidebar is closed. -->
+	<div class="flex h-12 shrink-0 items-center justify-between px-2">
+		<Logo class={['mx-2 size-6 shrink-0', !open && 'lg:hidden']} />
 		<button
-			class={['btn btn-quiet btn-icon max-lg:hidden', open ? 'ml-auto' : '-ml-2']}
+			class={['btn btn-quiet btn-icon max-lg:hidden', !open && 'w-10!']}
 			onclick={toggle}
 			aria-expanded={open}
 			aria-label="Sidebar"
@@ -123,8 +124,8 @@
 	aria-label="Menu"
 	onclick={(e) => e.target === menu && menu.close()}
 >
-	<div class="flex h-12 items-center justify-between pr-2 pl-4">
-		<Logo class="size-6" />
+	<div class="flex h-12 items-center justify-between px-2">
+		<Logo class="mx-2 size-6" />
 		<button
 			class="btn btn-quiet btn-icon"
 			aria-label="Close the menu"

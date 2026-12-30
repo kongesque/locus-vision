@@ -12,11 +12,13 @@
 	let { label, value, note, percent }: Props = $props();
 </script>
 
-<div class="min-w-0 bg-surface px-3 py-3.5 sm:px-4">
-	<dt class="text-xs text-muted-foreground">{label}</dt>
-	<dd class="mt-1 text-lg leading-tight font-semibold tracking-tight wrap-anywhere sm:text-2xl">
+<div class="pane">
+	<dt class="text-muted-foreground">{label}</dt>
+	<dd
+		class="mt-2 text-xl leading-none font-medium tracking-tight wrap-anywhere proportional-nums sm:text-3xl sm:leading-none"
+	>
 		{value}
 	</dd>
-	{#if percent !== undefined}<dd><Progress class="my-2" {label} value={percent} /></dd>{/if}
-	{#if note}<dd class="note mt-1">{note}</dd>{/if}
+	{#if percent !== undefined}<dd><Progress class="mt-4" {label} value={percent} /></dd>{/if}
+	{#if note}<dd class="note mt-2">{note}</dd>{/if}
 </div>

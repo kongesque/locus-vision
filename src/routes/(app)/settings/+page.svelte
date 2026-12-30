@@ -12,7 +12,7 @@
 	const tabs = $derived([
 		{ id: 'account', label: 'Account' },
 		{ id: 'models', label: 'Models' },
-		...(editable ? [{ id: 'admin', label: 'Administration' }] : [])
+		...(editable ? [{ id: 'admin', label: 'Admin' }] : [])
 	]);
 	const current = $derived(
 		tabs.find((tab) => tab.id === page.url.searchParams.get('tab'))?.id ?? 'account'
@@ -20,24 +20,21 @@
 </script>
 
 <Page title="Settings">
-	<nav class="-mt-4 flex max-w-2xl flex-wrap gap-x-5 border-b md:-mt-5" aria-label="Settings">
-		{#each tabs as tab (tab.id)}
-			<a
-				href="?tab={tab.id}"
-				class={[
-					'-mb-px inline-flex min-h-11 items-center border-b',
-					tab.id === current
-						? 'border-foreground font-semibold'
-						: 'border-transparent text-muted-foreground hover:text-foreground'
-				]}
-				aria-current={tab.id === current ? 'page' : undefined}
-			>
-				{tab.label}
-			</a>
-		{/each}
-	</nav>
+	{#snippet actions()}
+		<nav class="-mr-2 flex" aria-label="Settings">
+			{#each tabs as tab (tab.id)}
+				<a
+					href="?tab={tab.id}"
+					class={['btn btn-quiet', tab.id === current && 'text-foreground!']}
+					aria-current={tab.id === current ? 'page' : undefined}
+				>
+					{tab.label}
+				</a>
+			{/each}
+		</nav>
+	{/snippet}
 
-	<div class="grid max-w-2xl gap-6">
+	<div class="mx-auto grid w-full max-w-xl gap-12 md:py-7">
 		{#if current === 'models'}
 			<ModelsTab {editable} />
 		{:else if current === 'admin'}

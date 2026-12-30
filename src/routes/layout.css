@@ -124,7 +124,7 @@
 		}
 	}
 	.nav-link {
-		@apply flex h-11 items-center gap-2.5 rounded-md px-2.5 text-muted-foreground hover:bg-surface hover:text-foreground md:pointer-fine:h-8;
+		@apply flex h-11 items-center gap-2.5 rounded-md px-3 text-muted-foreground hover:bg-surface hover:text-foreground md:pointer-fine:h-8;
 	}
 	.nav-current {
 		@apply bg-muted text-foreground hover:bg-muted;
@@ -215,30 +215,30 @@
 		}
 	}
 
-	.card {
-		@apply rounded-lg border p-4;
+	/* Panes that touch. The gap is the line between them. */
+	.panes {
+		@apply grid gap-px bg-border;
+	}
+	.pane {
+		@apply min-w-0 bg-background px-4 py-5 md:px-5;
 	}
 	/* One line with a text on the left and a control on the right */
 	.row {
 		@apply flex flex-wrap items-center justify-between gap-x-4 gap-y-2;
 	}
-	/* A list with a line between the entries */
-	.list {
-		@apply overflow-hidden rounded-lg border;
-		& > * + * {
-			@apply border-t;
-		}
-	}
-	.table-frame {
-		@apply relative overflow-x-auto rounded-lg border;
-	}
 	.table {
 		@apply w-full text-left;
 		& th {
-			@apply h-9 px-3 text-xs font-medium whitespace-nowrap text-muted-foreground sm:px-4;
+			@apply h-8 border-b px-3 text-xs font-normal whitespace-nowrap text-muted-foreground;
 		}
 		& td {
-			@apply h-11 border-t px-3 py-1.5 sm:px-4;
+			@apply h-10 px-3 py-1;
+		}
+		& :is(th, td):first-child {
+			@apply pl-0;
+		}
+		& :is(th, td):last-child {
+			@apply pr-0;
 		}
 		& .number {
 			@apply text-right whitespace-nowrap;
@@ -260,8 +260,7 @@
 	}
 	/* Black area for a camera picture or a video */
 	.screen {
-		@apply overflow-hidden rounded-lg bg-black text-neutral-400;
-		box-shadow: 0 0 0 1px var(--border);
+		@apply overflow-hidden bg-black text-neutral-400;
 	}
 
 	@media (width < 48rem), (pointer: coarse) {

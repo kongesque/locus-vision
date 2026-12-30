@@ -34,40 +34,40 @@
 
 <Page title="Videos">
 	{#snippet actions()}
+		{#if tasks.length > 0}
+			<input
+				class="input input-quiet w-28 px-2! md:w-48"
+				type="search"
+				placeholder="Search"
+				aria-label="Search videos"
+				bind:value={search}
+			/>
+		{/if}
 		{#if editable}<UploadButton onerror={(message) => (uploadError = message)} />{/if}
 	{/snippet}
 
 	{#if error}<p class="notice notice-danger" role="alert">{error}</p>{/if}
 
 	{#if tasks.length > 0}
-		<div class="grid gap-3">
-			<input
-				class="input max-w-xs"
-				type="search"
-				placeholder="Search"
-				aria-label="Search videos"
-				bind:value={search}
+		{#if found.length > 0}
+			<VideoTable
+				tasks={found}
+				ondelete={editable
+					? (task) => {
+							selected = task;
+							deleting = true;
+						}
+					: undefined}
 			/>
-			{#if found.length > 0}
-				<VideoTable
-					tasks={found}
-					ondelete={editable
-						? (task) => {
-								selected = task;
-								deleting = true;
-							}
-						: undefined}
-				/>
-			{:else}
-				<Empty text="No video with this name" />
-			{/if}
-		</div>
+		{:else}
+			<Empty text="No video with this name" />
+		{/if}
 	{:else if history.data}
 		<Empty text="No videos yet">
 			{#if editable}<p>Upload videos, or drop them on this page.</p>{/if}
 		</Empty>
 	{:else if !error}
-		<p class="text-muted-foreground">Loading</p>
+		<p class="m-auto text-muted-foreground">Loading</p>
 	{/if}
 </Page>
 

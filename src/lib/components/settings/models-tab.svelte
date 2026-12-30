@@ -41,55 +41,53 @@
 	{:else if !models.loaded}
 		<p class="text-muted-foreground">Loading</p>
 	{:else}
-		<div class="table-frame">
-			<table class="table">
-				<thead>
+		<table class="table">
+			<thead>
+				<tr>
+					<th>Model</th>
+					<th class="number">Size</th>
+					<th><span class="sr-only">Actions</span></th>
+				</tr>
+			</thead>
+			<tbody>
+				{#each models.list as model (model.name)}
 					<tr>
-						<th>Model</th>
-						<th class="number">Size</th>
-						<th><span class="sr-only">Actions</span></th>
+						<td class="wrap-anywhere">
+							{model.label}
+							{#if model.name === models.defaultName}<span class="note">Default</span>{/if}
+						</td>
+						<td class="number whitespace-nowrap">{model.size_mb} MB</td>
+						<td>
+							<div class="flex justify-end">
+								{#if model.installed && editable}
+									<button
+										class="btn btn-quiet -mr-2"
+										aria-label="Delete {model.label}"
+										onclick={() => {
+											selected = model;
+											deleting = true;
+										}}
+									>
+										Delete
+									</button>
+								{:else if model.installed}
+									Installed
+								{:else if editable}
+									<ModelDownload {models} name={model.name} label={model.label} />
+								{:else}
+									<span class="text-muted-foreground">Not installed</span>
+								{/if}
+							</div>
+						</td>
 					</tr>
-				</thead>
-				<tbody>
-					{#each models.list as model (model.name)}
-						<tr>
-							<td class="wrap-anywhere">
-								{model.label}
-								{#if model.name === models.defaultName}<span class="note">Default</span>{/if}
-							</td>
-							<td class="number whitespace-nowrap">{model.size_mb} MB</td>
-							<td>
-								<div class="flex justify-end">
-									{#if model.installed && editable}
-										<button
-											class="btn btn-quiet"
-											aria-label="Delete {model.label}"
-											onclick={() => {
-												selected = model;
-												deleting = true;
-											}}
-										>
-											Delete
-										</button>
-									{:else if model.installed}
-										Installed
-									{:else if editable}
-										<ModelDownload {models} name={model.name} label={model.label} />
-									{:else}
-										<span class="text-muted-foreground">Not installed</span>
-									{/if}
-								</div>
-							</td>
-						</tr>
-					{/each}
-				</tbody>
-			</table>
-		</div>
+				{/each}
+			</tbody>
+		</table>
 	{/if}
 </section>
 
 {#if editable}
-	<section class="card grid gap-3">
+	<section class="grid gap-3">
 		<h2 class="section-title">Your own model</h2>
 		<p class="text-muted-foreground">
 			A YOLO model as an ONNX file, for example to find other objects than the ones above.

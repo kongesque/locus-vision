@@ -9,6 +9,7 @@
 	import LivePicture from '#lib/components/cameras/live-picture.svelte';
 	import ConfirmDialog from '#lib/components/confirm-dialog.svelte';
 	import Icon from '#lib/components/icon.svelte';
+	import MoreMenu from '#lib/components/more-menu.svelte';
 	import Page from '#lib/components/page.svelte';
 	import RenameDialog from '#lib/components/rename-dialog.svelte';
 	import ZoneCounts from '#lib/components/zone-counts.svelte';
@@ -27,7 +28,6 @@
 	let width = $state(0);
 	let height = $state(0);
 	let screen = $state<HTMLElement>();
-	let menu = $state<HTMLElement>();
 	let showHeatmap = $state(false);
 	let notifications = $state(false);
 	let renaming = $state(false);
@@ -63,12 +63,6 @@
 		checkbox.checked = notifications;
 	}
 
-	/** Closes the menu first, so that the focus returns to its button after the dialog. */
-	function ask(open: () => void) {
-		menu?.hidePopover();
-		open();
-	}
-
 	async function rename(newName: string) {
 		camera.data = await api<Camera>(path, { method: 'PUT', json: { name: newName } });
 		refreshCameras();
@@ -89,16 +83,13 @@
 			{#if canEdit(data.user)}
 				<a class="btn btn-quiet" href="/create/{id}">Edit zones</a>
 			{/if}
-			<button class="btn btn-quiet btn-icon" popovertarget="more" aria-label="More" title="More">
-				<Icon name="ellipsis" />
-			</button>
-			<div bind:this={menu} id="more" popover class="menu">
+			<MoreMenu>
 				<a href="/analytics?camera={id}">Analytics</a>
 				{#if canEdit(data.user)}
-					<button onclick={() => ask(() => (renaming = true))}>Rename</button>
-					<button class="text-danger" onclick={() => ask(() => (deleting = true))}>Delete</button>
+					<button onclick={() => (renaming = true)}>Rename</button>
+					<button class="text-danger" onclick={() => (deleting = true)}>Delete</button>
 				{/if}
-			</div>
+			</MoreMenu>
 		{/if}
 	{/snippet}
 

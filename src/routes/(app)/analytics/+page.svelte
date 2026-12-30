@@ -88,7 +88,7 @@
 	}
 </script>
 
-<Page title="Analytics">
+<Page title="Analytics" full>
 	{#snippet actions()}
 		{#if cameras?.length}
 			<select
@@ -110,7 +110,7 @@
 	{/snippet}
 
 	{#if error || save.error}
-		<p class="notice notice-danger" role="alert">{error || save.error}</p>
+		<p class="notice notice-danger m-4" role="alert">{error || save.error}</p>
 	{/if}
 
 	{#if cameras?.length === 0}
@@ -119,36 +119,45 @@
 		</Empty>
 	{:else if report}
 		{const { rows, peak, heatmap } = $derived(report)}
-		<dl class="grid grid-cols-3 gap-px overflow-hidden rounded-lg border bg-border">
+		<dl class="panes grid-cols-3 border-b">
 			<Stat label="Busiest hour" value={peak.total_events ? formatHour(peak.peak_hour) : '—'} />
 			<Stat label="Visits and crossings" value={peak.total_events.toLocaleString()} />
 			<Stat
-				label="Time in zone"
+				label="Average time in zone"
 				value={rows.some((row) => row.avg_dwell_time !== null)
 					? formatDuration(averageDwell(rows))
 					: '—'}
-				note="Average"
 			/>
 		</dl>
-		<div class="grid gap-4 *:min-w-0 lg:grid-cols-2">
-			<div class="grid grid-cols-1 content-start gap-4">
+		<div class="panes flex-1 lg:grid-cols-2">
+			<div class="pane grid grid-cols-1 content-start gap-8">
 				<HoursChart {peak} />
 				{#if rows.length > 0}
 					<section>
-						<div class="row mb-2">
+						<div class="row mb-1">
 							<h2 class="section-title">Zones and lines by hour</h2>
-							<div class="flex">
-								<button class="btn btn-quiet" disabled={save.busy} onclick={() => download('csv')}>
-									Download CSV
+							<div class="-mr-2 flex">
+								<button
+									class="btn btn-quiet"
+									aria-label="Download as CSV"
+									disabled={save.busy}
+									onclick={() => download('csv')}
+								>
+									CSV
 								</button>
-								<button class="btn btn-quiet" disabled={save.busy} onclick={() => download('json')}>
-									Download JSON
+								<button
+									class="btn btn-quiet"
+									aria-label="Download as JSON"
+									disabled={save.busy}
+									onclick={() => download('json')}
+								>
+									JSON
 								</button>
 							</div>
 						</div>
 						<!-- svelte-ignore a11y_no_noninteractive_tabindex (Keyboard users need to focus this scroll region.) -->
 						<div
-							class="table-frame max-h-96 overflow-y-auto focus-visible:-outline-offset-2"
+							class="max-h-96 overflow-auto focus-visible:-outline-offset-2"
 							role="region"
 							aria-label="Zones and lines by hour"
 							tabindex="0"
@@ -189,6 +198,6 @@
 			<Heatmap grid={heatmap} zones={camera?.zones ?? []} />
 		</div>
 	{:else if !error}
-		<p class="text-muted-foreground" role="status">Loading</p>
+		<p class="m-auto text-muted-foreground" role="status">Loading</p>
 	{/if}
 </Page>

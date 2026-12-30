@@ -7,7 +7,7 @@
 	const max = $derived(Math.max(...peak.hours.map((h) => h.count), 1));
 </script>
 
-<section class="card bg-surface">
+<section>
 	<div class="row mb-3">
 		<h2 class="section-title">Activity by hour</h2>
 		<span class="note">Camera server time</span>
@@ -20,7 +20,7 @@
 				<span>{max.toLocaleString()}</span>
 				<span>0</span>
 			</div>
-			<ol class="flex h-36 gap-0.5 border-y sm:gap-1" aria-label="Visits and crossings by hour">
+			<ol class="flex h-48 gap-0.5 border-y sm:gap-1" aria-label="Visits and crossings by hour">
 				{#each peak.hours as { hour, count } (hour)}
 					{const text = $derived(`${formatHour(hour)} · ${plural(count, 'event')}`)}
 					<li class="flex min-w-0 flex-1 items-end hover:bg-muted" title={text}>

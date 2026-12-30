@@ -61,7 +61,7 @@
 	}
 </script>
 
-<form class="grid gap-4 border-b pb-6" onsubmit={saveProfile}>
+<form class="grid gap-4" onsubmit={saveProfile}>
 	<h2 class="section-title">Profile</h2>
 	<div class="grid gap-4 sm:grid-cols-2">
 		<label class="field">
@@ -77,7 +77,7 @@
 	<button class="btn justify-self-start" disabled={profile.busy}>Save profile</button>
 </form>
 
-<section class="row border-b pb-6">
+<section class="row">
 	<h2 class="section-title">Theme</h2>
 	<div class="segments" role="radiogroup" aria-label="Theme">
 		{#each THEMES as { value, label } (value)}
@@ -95,7 +95,7 @@
 	</div>
 </section>
 
-<form class="grid gap-4 border-b pb-6" onsubmit={changePassword}>
+<form class="grid gap-4" onsubmit={changePassword}>
 	<h2 class="section-title">Password</h2>
 	<input class="hidden" autocomplete="username" value={user.email} readonly tabindex="-1" />
 	<label class="field">

@@ -47,7 +47,7 @@
 
 <svelte:window {onkeydown} />
 
-<div class="grid content-start gap-2">
+<div class="grid content-start gap-2 px-4 py-2 md:px-5">
 	<div class="row">
 		<div class="segments" role="radiogroup" aria-label="Shape to draw">
 			{#each TOOLS as { value, label } (value)}
@@ -77,7 +77,7 @@
 	<div
 		class="screen relative mx-auto aspect-video w-full overflow-visible!"
 		style:aspect-ratio={width ? `${width} / ${height}` : undefined}
-		style:max-width={width ? `calc((max(15rem, 100dvh - 14rem)) * ${width / height})` : undefined}
+		style:max-width={width ? `calc((max(15rem, 100dvh - 11rem)) * ${width / height})` : undefined}
 	>
 		{@render children()}
 		{#if width}
