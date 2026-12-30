@@ -13,65 +13,68 @@
 
 	let { boxes, zones, width, height, small = false }: Props = $props();
 
-	const COLORS = { seen: '#d4d4d4', counted: '#7fc5a1', inside: '#ebb05a' };
-	const TEXT_PX = 12;
+	const COLORS = { seen: '#fff', counted: '#5fd39a', inside: '#ffb938' };
 
-	let shownWidth = $state(0);
-	let shownHeight = $state(0);
-	/** Units of the picture for one pixel on the screen */
-	const unit = $derived(Math.max(width / shownWidth, height / shownHeight) || 1);
+	const percent = (part: number) => `${part * 100}%`;
 
-	function text(box: Box): string {
-		return box.seconds > 0 ? `${box.label} ${box.seconds}s` : box.label;
+	/** All boxes in one path */
+	function outline(boxes: Box[]): string {
+		return boxes.map(({ x, y, w, h }) => `M${x} ${y}h${w}v${h}h${-w}z`).join('');
 	}
 </script>
 
-<!-- Fits like the picture below it, which has "object-contain". -->
-<div class="absolute inset-0" bind:clientWidth={shownWidth} bind:clientHeight={shownHeight}>
-	<svg class="size-full" viewBox="0 0 {width} {height}" aria-hidden="true">
-		{#each zones as zone (zone.id)}
-			{const points = $derived(zone.points.map((p) => `${p.x * width},${p.y * height}`).join(' '))}
-			{#if zone.type === 'line'}
-				<polyline {points} fill="none" stroke={zone.color} stroke-width={2 * unit} />
-			{:else}
-				<polygon
-					{points}
-					fill={zone.color}
-					fill-opacity="0.1"
+<!-- As large as the picture below it, which has "object-contain". -->
+<div class="[container-type:size] absolute inset-0 grid place-items-center" aria-hidden="true">
+	<div
+		class="relative"
+		style:width="min(100cqw, {width / height} * 100cqh)"
+		style:aspect-ratio={width / height}
+	>
+		<svg class="absolute size-full" viewBox="0 0 1 1" preserveAspectRatio="none" fill="none">
+			{#each zones as zone (zone.id)}
+				<path
+					d="M{zone.points.map((p) => `${p.x} ${p.y}`).join('L')}{zone.type === 'line' ? '' : 'z'}"
+					fill={zone.type === 'line' ? 'none' : zone.color}
+					fill-opacity="0.08"
 					stroke={zone.color}
-					stroke-width={1.5 * unit}
+					stroke-width={small ? 1.5 : 2}
 				/>
-			{/if}
-		{/each}
-		{#each boxes as box (box.id)}
-			{const x = $derived(box.x * width)}
-			{const y = $derived(box.y * height)}
-			<rect
-				{x}
-				{y}
-				width={box.w * width}
-				height={box.h * height}
-				rx={2 * unit}
-				fill="none"
-				stroke={COLORS[box.state]}
-				stroke-width={1.5 * unit}
-			/>
-			{#if !small}
-				<text
-					{x}
-					y={Math.max(y - 5 * unit, TEXT_PX * unit)}
-					font-size={TEXT_PX * unit}
-					font-weight="600"
-					fill={COLORS[box.state]}
-					stroke="#000"
-					stroke-opacity="0.7"
-					stroke-width={3 * unit}
-					paint-order="stroke"
-					stroke-linejoin="round"
-				>
-					{text(box)}
-				</text>
-			{/if}
-		{/each}
-	</svg>
+			{/each}
+			<!-- The dark line makes the boxes visible on bright pictures. -->
+			<path d={outline(boxes)} stroke="#000" stroke-opacity="0.45" stroke-width="3.5" />
+			{#each Object.entries(COLORS) as [state, color] (state)}
+				<path
+					d={outline(boxes.filter((box) => box.state === state))}
+					stroke={color}
+					stroke-width="1.5"
+				/>
+			{/each}
+		</svg>
+		{#if !small}
+			{#each boxes as box (box.id)}
+				<span style:left={percent(box.x)} style:top={percent(Math.max(box.y, 0.04))}>
+					{box.label}{box.seconds > 0 ? ` ${box.seconds}s` : ''}
+				</span>
+			{/each}
+		{/if}
+	</div>
 </div>
+
+<style>
+	path {
+		vector-effect: non-scaling-stroke;
+		stroke-linejoin: round;
+	}
+	span {
+		position: absolute;
+		margin: -20px 0 0 -2px;
+		border-radius: 2px;
+		background: rgb(0 0 0 / 0.66);
+		padding: 0 4px;
+		color: #fff;
+		font-size: 11px;
+		font-weight: 500;
+		line-height: 16px;
+		white-space: nowrap;
+	}
+</style>
