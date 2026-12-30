@@ -14,7 +14,6 @@ type Message =
 	| {
 			type: 'update';
 			fps: number;
-			uptime_seconds: number;
 			total_count: number;
 			zone_counts: Record<string, number>;
 			zone_now: Record<string, number>;
@@ -47,7 +46,6 @@ export class Live {
 	/** Objects in the picture on the screen */
 	boxes = $state.raw<Box[]>([]);
 	fps = $state(0);
-	uptime = $state(0);
 	/** Undefined until it is known */
 	total = $state<number>();
 	counts = $state.raw<Record<string, number>>({});
@@ -159,7 +157,6 @@ export class Live {
 		} else if (message.type === 'update') {
 			this.#failures = 0;
 			this.fps = message.fps;
-			this.uptime = message.uptime_seconds;
 			this.total = message.total_count;
 			this.counts = message.zone_counts;
 			this.now = message.zone_now;

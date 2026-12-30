@@ -14,7 +14,6 @@
 	import RenameDialog from '#lib/components/rename-dialog.svelte';
 	import ZoneCounts from '#lib/components/zone-counts.svelte';
 	import { canNotify, isAlert, notify, type CameraEvent } from '#lib/events.ts';
-	import { formatDuration } from '#lib/format.ts';
 	import { Live } from '#lib/live.svelte.ts';
 	import { canEdit } from '#lib/permissions.ts';
 	import { Polled } from '#lib/polled.svelte.ts';
@@ -43,15 +42,6 @@
 	const zones = $derived(camera.data?.zones ?? []);
 	const name = $derived(camera.data?.name ?? 'Camera');
 	const hasOneWayLine = $derived(zones.some((z) => z.type === 'line' && z.direction !== 'both'));
-	const details = $derived(
-		[
-			camera.data?.model_name,
-			live.state === 'live' && live.uptime > 0 && `Uptime ${formatDuration(live.uptime)}`
-		]
-			.filter(Boolean)
-			.join(' · ')
-	);
-
 	function onevents(events: CameraEvent[]) {
 		if (!notifications || !document.hidden) return;
 		for (const event of events.filter(isAlert)) notify(name, event);
@@ -80,30 +70,6 @@
 	{/snippet}
 	{#snippet actions()}
 		{#if camera.data}
-			{#if canEdit(data.user)}
-				<a class="btn btn-quiet" href="/create/{id}">Edit zones</a>
-			{/if}
-			<MoreMenu>
-				<a href="/analytics?camera={id}">Analytics</a>
-				{#if canEdit(data.user)}
-					<button onclick={() => (renaming = true)}>Rename</button>
-					<button class="text-danger" onclick={() => (deleting = true)}>Delete</button>
-				{/if}
-			</MoreMenu>
-		{/if}
-	{/snippet}
-
-	{#if camera.error}<p class="notice notice-danger m-4" role="alert">{camera.error}</p>{/if}
-
-	{#if camera.data}
-		<div bind:this={screen} class="relative aspect-video min-h-0 bg-black text-neutral-400">
-			<LivePicture {live} alt="Live picture of {name}" {zones} bind:width bind:height />
-			{#if showHeatmap && width}
-				<LiveHeatmap points={live.points} {width} {height} />
-			{/if}
-		</div>
-		<div class="flex shrink-0 items-center py-1 pr-2 pl-4 md:pr-3 md:pl-5">
-			<p class="note min-w-0 flex-1 truncate">{details}</p>
 			<button
 				class={['btn btn-quiet btn-icon', showHeatmap && 'bg-muted text-foreground']}
 				aria-pressed={showHeatmap}
@@ -122,6 +88,28 @@
 				>
 					<Icon name="maximize" />
 				</button>
+			{/if}
+			{#if canEdit(data.user)}
+				<a class="btn btn-quiet max-sm:hidden" href="/create/{id}">Edit zones</a>
+			{/if}
+			<MoreMenu>
+				<a href="/analytics?camera={id}">Analytics</a>
+				{#if canEdit(data.user)}
+					<a class="sm:hidden" href="/create/{id}">Edit zones</a>
+					<button onclick={() => (renaming = true)}>Rename</button>
+					<button class="text-danger" onclick={() => (deleting = true)}>Delete</button>
+				{/if}
+			</MoreMenu>
+		{/if}
+	{/snippet}
+
+	{#if camera.error}<p class="notice notice-danger m-4" role="alert">{camera.error}</p>{/if}
+
+	{#if camera.data}
+		<div bind:this={screen} class="relative aspect-video min-h-0 bg-black text-neutral-400">
+			<LivePicture {live} alt="Live picture of {name}" {zones} bind:width bind:height />
+			{#if showHeatmap && width}
+				<LiveHeatmap points={live.points} {width} {height} />
 			{/if}
 		</div>
 		<div class="@container flex min-h-32 flex-1 overflow-y-auto px-4 py-5 md:px-5">

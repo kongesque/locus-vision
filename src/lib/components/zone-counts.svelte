@@ -14,12 +14,14 @@
 </script>
 
 {#snippet count(label: string, value: number, color?: string, inside?: number)}
-	<div class="flex min-w-0 flex-col-reverse gap-2">
-		<dt class="flex items-center gap-1.5 text-muted-foreground" title={label}>
-			{#if color}
-				<span class="size-2 shrink-0 rounded-xs" style:background-color={color}></span>
-			{/if}
-			<span class="truncate">{label}</span>
+	<div class="flex min-w-0 flex-col-reverse justify-end gap-2">
+		<dt class="flex flex-wrap items-center gap-x-1.5 text-muted-foreground" title={label}>
+			<span class="flex min-w-0 items-center gap-1.5">
+				{#if color}
+					<span class="size-2 shrink-0 rounded-xs" style:background-color={color}></span>
+				{/if}
+				<span class="truncate">{label}</span>
+			</span>
 			{#if inside !== undefined}
 				<span class={['shrink-0', inside > 0 && 'text-foreground']}>{inside} now</span>
 			{/if}
