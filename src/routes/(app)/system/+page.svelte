@@ -18,7 +18,7 @@
 			['Videos', formatMb(storage.videos.size_gb * 1024)],
 			['Settings, events and analytics', formatMb(storage.database.size_mb)]
 		])}
-		<dl class="grid grid-cols-2 gap-px overflow-hidden rounded-xl border bg-border lg:grid-cols-4">
+		<dl class="grid grid-cols-2 gap-px overflow-hidden rounded-lg border bg-border lg:grid-cols-4">
 			<Stat
 				label="Processor"
 				value="{Math.round(system.cpu_percent)}%"

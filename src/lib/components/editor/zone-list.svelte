@@ -20,7 +20,7 @@
 		<li>
 			<div class="flex items-center gap-1 pr-1">
 				<button
-					class="flex min-w-0 flex-1 items-center gap-2 px-3 py-2.5 text-left"
+					class="flex min-h-11 min-w-0 flex-1 items-center gap-2 px-3 py-2 text-left"
 					aria-expanded={isOpen}
 					onclick={() => (selectedId = isOpen ? null : zone.id)}
 				>

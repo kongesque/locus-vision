@@ -11,7 +11,7 @@
 	let { total, zones, counts }: Props = $props();
 </script>
 
-<section class="overflow-hidden rounded-xl border bg-surface" aria-labelledby="count-label">
+<section class="overflow-hidden rounded-lg border bg-surface" aria-labelledby="count-label">
 	<div class="flex items-baseline justify-between gap-3 px-4 py-3">
 		<h2 id="count-label" class="section-title">Counted objects</h2>
 		<span class="text-2xl leading-none font-semibold tracking-tight">

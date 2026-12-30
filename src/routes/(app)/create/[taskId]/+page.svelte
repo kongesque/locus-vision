@@ -193,7 +193,7 @@
 				{/if}
 			</DrawingArea>
 
-			<div class="grid min-w-0 content-start gap-5">
+			<div class="grid min-w-0 grid-cols-1 content-start gap-5">
 				{#if chosen.files.length > 1}
 					<section>
 						<h2 class="section-title mb-2">
@@ -207,7 +207,7 @@
 					</section>
 				{/if}
 
-				<section class="grid gap-2">
+				<section class="grid grid-cols-1 gap-2">
 					<h2 class="section-title">Zones</h2>
 					{#if editor.zones.length > 0}
 						<ZoneList

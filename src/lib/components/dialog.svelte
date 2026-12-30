@@ -29,7 +29,7 @@
 
 <dialog
 	bind:this={dialog}
-	class="m-auto w-[calc(100%-2rem)] max-w-md rounded-xl border bg-surface p-5 text-foreground"
+	class="m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-lg border bg-surface p-5 text-foreground"
 	aria-label={title}
 	onclose={() => (open = false)}
 	onpointerdown={closeOnBackdrop}

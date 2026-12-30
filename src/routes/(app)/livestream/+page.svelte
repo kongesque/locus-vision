@@ -31,12 +31,13 @@
 
 <Page title="Cameras">
 	{#snippet actions()}
-		{#if cameras.length > 0}
+		{#if cameras.length > 0 || (!polled.data && !polled.error)}
 			<label class="hidden items-center gap-2 text-muted-foreground lg:flex">
 				Columns
 				<select
 					class="input w-auto"
 					bind:value={columns}
+					disabled={cameras.length === 0}
 					onchange={() => localStorage.setItem(COLUMNS_KEY, String(columns))}
 				>
 					{#each COLUMNS as count (count)}
@@ -45,7 +46,13 @@
 				</select>
 			</label>
 			{#if document.fullscreenEnabled}
-				<button class="btn" onclick={() => grid?.requestFullscreen()}>Full screen</button>
+				<button
+					class="btn"
+					disabled={cameras.length === 0}
+					onclick={() => grid?.requestFullscreen()}
+				>
+					Full screen
+				</button>
 			{/if}
 		{/if}
 		{#if editable}

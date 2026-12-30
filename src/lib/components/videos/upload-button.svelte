@@ -54,7 +54,7 @@
 
 {#if dragging}
 	<div
-		class="pointer-events-none fixed inset-4 z-20 grid place-items-center rounded-xl border border-dashed border-foreground bg-background/90"
+		class="pointer-events-none fixed inset-4 z-20 grid place-items-center rounded-lg border border-dashed border-foreground bg-background/90"
 	>
 		Drop the videos here
 	</div>
