@@ -17,6 +17,8 @@ The app uses three of the four cores for detection, so one is left for the camer
 
 The app looks only at the parts of a picture where something changed, and less often when everything moves slowly. So the work depends on the scene. This is the whole app with 1080p cameras at 15 FPS and the default model, without a viewer. A Pi 5 has 400% of processor time.
 
+The cameras are videos that play in a loop. The busy scenes are real recordings. The quiet and normal scenes are made by us: real people, cut out of a busy recording and put on its empty background, so we know exactly who is there.
+
 | Scene                       | Cameras | Looks per second, all cameras |   Processor |       Memory |
 | --------------------------- | ------: | ----------------------------: | ----------: | -----------: |
 | Quiet, one person at a time |       1 |                        15 → 7 |  128% → 32% | 220 → 197 MB |
@@ -30,7 +32,7 @@ The app looks only at the parts of a picture where something changed, and less o
 
 Left is the app before this, which looked at the whole picture as soon as something moved. A viewer adds 10 to 15%. Between two looks the boxes move on, so the page still shows 15 pictures per second. A busy place with many people gains the least, because something moves everywhere.
 
-Does it still count the same? We replayed videos with known people at the speed of a Pi 5, three times each. The settings were chosen on other videos.
+Does it still count the same? We replayed videos with known people at the speed of a Pi 5, three times each. The settings were chosen on other videos. The quiet and normal scenes are made as above, so a real camera can give other results.
 
 | Scenes          |       Line F1 | Zone entry F1 | ID switches |  People found |
 | --------------- | ------------: | ------------: | ----------: | ------------: |
