@@ -1,10 +1,10 @@
-![Locus Vision counts people and objects on your own cameras, on a Raspberry Pi 5](./banner.png)
+![Locus Vision](./banner.png)
 
 # Locus Vision
 
 Count people and track objects from your own cameras with YOLO models. It runs on your own hardware, down to a Raspberry Pi 5, and video never leaves your network.
 
-![A live road camera with tracked cars, counts and events](./assets/demo-2.jpg)
+![A live road camera with tracked cars, counts and events](./assets/demo.jpg)
 
 ## Features
 
@@ -13,8 +13,6 @@ Count people and track objects from your own cameras with YOLO models. It runs o
 - **Look back:** peak hours, time spent in a zone, heatmaps and CSV or JSON export.
 - **Process recordings:** upload videos and they run in a queue.
 - **Monitor:** Prometheus metrics at `/api/metrics`.
-
-![Drawing zones and crossing lines on a camera view](./assets/demo-1.jpg)
 
 ## Quick start
 
