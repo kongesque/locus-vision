@@ -1,4 +1,5 @@
-FROM node:22-slim AS web
+# The web app is the same for all processors.
+FROM --platform=$BUILDPLATFORM node:22-slim AS web
 WORKDIR /app
 RUN corepack enable
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
@@ -9,6 +10,7 @@ COPY static/ static/
 RUN pnpm build
 
 FROM python:3.13-slim
+LABEL org.opencontainers.image.source=https://github.com/kongesque/locus-vision
 WORKDIR /app
 COPY backend/requirements.txt backend/
 RUN pip install --no-cache-dir -r backend/requirements.txt

@@ -1,7 +1,7 @@
 {
 	"name": "locusvision",
 	"private": true,
-	"version": "0.1.0-beta.1",
+	"version": "1.0.0-dev",
 	"type": "module",
 	"packageManager": "pnpm@10.28.2",
 	"engines": {

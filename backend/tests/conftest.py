@@ -17,6 +17,7 @@ from onnx import TensorProto, helper  # noqa: E402
 from config import BASE_DIR, DEFAULT_MODEL, settings  # noqa: E402
 from database import connect, init_db  # noqa: E402
 from services import onnx_detector  # noqa: E402
+from services.model_manager import ModelManager  # noqa: E402
 
 REAL_MODEL = BASE_DIR / "data" / "models" / f"{DEFAULT_MODEL}.onnx"
 
@@ -31,6 +32,14 @@ def clean_data():
         for path in folder.iterdir():
             path.unlink()
     onnx_detector._detectors.clear()
+
+
+@pytest.fixture(autouse=True)
+def install_first(monkeypatch):
+    """Starting the app in a test must not download a model. Returns the real method."""
+    real = ModelManager.install_first
+    monkeypatch.setattr(ModelManager, "install_first", lambda self: None)
+    return real
 
 
 @pytest.fixture

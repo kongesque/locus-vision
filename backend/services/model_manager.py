@@ -3,10 +3,11 @@
 import logging
 import platform
 import threading
+import time
 from typing import Any
 from urllib.request import urlopen
 
-from config import settings
+from config import DEFAULT_MODEL, settings
 from services.onnx_detector import OnnxDetector, model_path
 
 logger = logging.getLogger(__name__)
@@ -14,6 +15,8 @@ logger = logging.getLogger(__name__)
 RELEASE_URL = "https://github.com/kongesque/locus-vision/releases/download/yolo26s-int8"
 # Files for ARM have the same content, in the form that is fast there.
 FILE_ENDING = "-arm.onnx" if platform.machine() in ("aarch64", "arm64") else ".onnx"
+
+RETRY_SECONDS = 60
 
 # name -> (label, size in MB)
 CATALOG: dict[str, tuple[str, float]] = {
@@ -53,6 +56,19 @@ class ModelManager:
 
     def __init__(self):
         self.jobs: dict[str, dict[str, Any]] = {}
+
+    def install_first(self) -> None:
+        """Get the default model if there is none. The network can be late after a start."""
+
+        def install() -> None:
+            while not any(settings.models_dir.glob("*.onnx")):
+                job = self.start_download(DEFAULT_MODEL)
+                while job["status"] == "downloading":
+                    time.sleep(0.5)
+                if job["status"] == "error":
+                    time.sleep(RETRY_SECONDS)
+
+        threading.Thread(target=install, daemon=True).start()
 
     def start_download(self, name: str) -> dict[str, Any]:
         if name not in CATALOG:

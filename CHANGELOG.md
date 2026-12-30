@@ -2,12 +2,13 @@
 
 All notable changes to Locus Vision are documented here.
 
-## Unreleased
+## 1.0.0 (not out yet)
 
 This version is smaller, faster and more stable, above all on a Raspberry Pi. There is no upgrade from an older version: start with an empty data folder.
 
 ### New
 
+- There is a ready-made Docker image, for a Raspberry Pi and other 64-bit computers. The first start downloads the detection model.
 - One model in place of nine: YOLO26 Small INT8. It finds more than YOLO11 Nano did, and it is more than twice as fast. The old INT8 files found nothing. There is a file of its own for ARM processors, and the app downloads the right one.
 - Cameras and videos have a setting for small or distant objects. It finds more of them, but uses more processing power.
 - Cameras need much less of the processor. The app looks only at the parts of a picture where something changed, and less often when everything moves slowly. On a Raspberry Pi 5, a quiet camera needs a quarter of the work and a normal one half. A busy one gains the least. The System page shows how often it looks at each camera.
@@ -63,9 +64,9 @@ This version is smaller, faster and more stable, above all on a Raspberry Pi. Th
 - The API has changed: sign-in uses a cookie only, live cameras use a WebSocket, videos moved to `/api/videos`, and zones and classes are normal JSON. See `/api/docs`.
 - Some Prometheus metrics have new names, see `/api/metrics`.
 
-## [0.1.0-beta.1] - 2026-09-04
+## 0.1.0-beta.1 - 2026-09-04
 
-First public beta.
+First public beta. It is no longer available.
 
 ### Highlights
 
@@ -82,5 +83,3 @@ First public beta.
 - Replace the Python 3.12-incompatible TFLite dependency with Google LiteRT.
 - Package COCO class labels in clean checkouts and pin the Docker pnpm toolchain.
 - Add frontend/backend CI and authentication security regression tests.
-
-[0.1.0-beta.1]: https://github.com/kongesque/locus-vision/releases/tag/v0.1.0-beta.1

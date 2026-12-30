@@ -74,3 +74,40 @@ jobs:
           exit 1
       - if: always()
         run: docker compose logs; docker image ls
+
+  # The newest version of main, for docker-compose.yml
+  publish:
+    if: github.ref == 'refs/heads/main'
+    needs: [frontend, backend, docker]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v5
+      - run: docker run --privileged --rm tonistiigi/binfmt --install arm64
+      - run: docker login ghcr.io -u ${{ github.actor }} --password-stdin <<< "${{ github.token }}"
+      - run: docker buildx create --use
+      - run: >
+          docker buildx build --push --provenance=false --platform linux/amd64,linux/arm64
+          --tag ghcr.io/kongesque/locus-vision .
+
+  # The quick start of the README, on a computer without the code
+  quick-start:
+    needs: publish
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 10
+    steps:
+      - run: curl -fO https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/docker-compose.yml
+      - run: docker compose up -d
+      - name: Wait for the web app and the model
+        run: |
+          for i in $(seq 60); do
+            curl -sfL http://localhost:3000/ | grep -q '<html' &&
+              docker compose exec -T locusvision test -f backend/data/models/yolo26s-int8.onnx && exit 0
+            sleep 1
+          done
+          exit 1
+      - if: always()
+        run: docker compose logs; docker image ls

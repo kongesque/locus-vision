@@ -16,6 +16,7 @@ from routers import settings as settings_routes
 from services import history
 from services.job_queue import job_queue
 from services.livestream_manager import livestream_manager
+from services.model_manager import model_manager
 
 WEB_APP = BASE_DIR.parent / "build"  # made by "pnpm build"
 
@@ -38,6 +39,7 @@ async def lifespan(app: FastAPI):
     for folder in (settings.models_dir, settings.videos_dir):
         for path in folder.glob("*.part"):
             path.unlink()  # left behind when the app was stopped
+    model_manager.install_first()
     job_queue.start()
     with connect() as conn:
         active = conn.execute("SELECT * FROM cameras WHERE status = 'active'").fetchall()
