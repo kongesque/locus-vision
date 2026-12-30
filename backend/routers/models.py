@@ -4,9 +4,10 @@ import asyncio
 import re
 from pathlib import Path
 
-from fastapi import APIRouter, File, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 
 from database import get_app_setting
+from routers.auth import require_admin
 from services.model_manager import list_models, model_manager
 from services.onnx_detector import OnnxDetector, forget_detector, get_detector, model_path
 
@@ -24,13 +25,13 @@ async def get_models():
     }
 
 
-@router.get("/downloads")
+@router.get("/downloads", dependencies=[Depends(require_admin)])
 async def get_downloads():
     """State of recent downloads by model name."""
     return model_manager.jobs
 
 
-@router.post("/{model_name}/download")
+@router.post("/{model_name}/download", dependencies=[Depends(require_admin)])
 async def download_model(model_name: str):
     """Start a download in the background."""
     try:
@@ -51,7 +52,7 @@ async def get_classes(model_name: str) -> list[str]:
     return [detector.names[i] for i in sorted(detector.names)]
 
 
-@router.post("/upload")
+@router.post("/upload", dependencies=[Depends(require_admin)])
 async def upload_model(file: UploadFile = File(...)):
     """Save an ONNX model, if the app can read its output."""
     filename = Path(file.filename or "")
@@ -88,7 +89,7 @@ async def upload_model(file: UploadFile = File(...)):
     return {"name": name, "size_mb": round(size / 1e6, 1), "classes": len(detector.names)}
 
 
-@router.delete("/{model_name}")
+@router.delete("/{model_name}", dependencies=[Depends(require_admin)])
 async def delete_model(model_name: str):
     """Delete a model file."""
     try:

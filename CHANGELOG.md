@@ -12,6 +12,7 @@ This version is smaller, faster and more stable, above all on a Raspberry Pi. Yo
 - One address: the web app on port 3000 also serves the API. Other devices in your network can use it without setup. Port 8000 is no longer open, so change the address if you use the API or Prometheus.
 - `./start.sh` runs the app without Docker. FFmpeg no longer has to be installed.
 - The class list comes from the model, so your own models show the right names.
+- Accounts with the role "viewer" can look at everything, but only admins can change cameras, models and videos.
 - Sessions last 30 days. Before, a page that stayed open stopped working after 15 minutes.
 - Cameras run all the time. They start with the app and reconnect by themselves. Before, a camera only counted after someone had opened its page.
 

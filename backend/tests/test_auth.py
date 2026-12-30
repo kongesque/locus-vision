@@ -114,10 +114,32 @@ def test_admin_manages_users(api):
     assert api.post("/api/auth/login", json=login).status_code == 401
 
 
-def test_viewer_cannot_use_admin_routes(api):
+def test_viewers_can_look_but_not_change(api):
+    url = "rtsp://user:p@ss@10.0.0.2/live"
+    api.post("/api/cameras", json={"id": "cam", "name": "Gate", "url": url})
+    assert api.get("/api/cameras/cam").json()["url"] == url
     add_viewer(api)
     sign_in(api, VIEWER["email"])
-    assert api.get("/api/admin/users").status_code == 403
-    assert api.put("/api/admin/app-settings", json={"allow_signup": True}).status_code == 403
-    assert api.delete("/api/admin/media").status_code == 403
+
+    assert api.get("/api/cameras/cam").json()["url"] is None
+    assert api.get("/api/cameras").json()[0]["url"] is None
+    for path in ("/api/models", "/api/video/history", "/api/system/stats", "/api/livestream/cam/status"):
+        assert api.get(path).status_code == 200
+
+    # Every other route that changes something or opens an address
+    own = ("/api/settings/", "/api/auth/")
+    checked = 0
+    for path, methods in api.app.openapi()["paths"].items():
+        for method in methods:
+            admin_page = path.startswith("/api/admin/") or path in (
+                "/api/cameras/discover",
+                "/api/cameras/preview",
+                "/api/cameras/{camera_id}/preview-stream",
+            )
+            if path.startswith(own) or (method == "get" and not admin_page):
+                continue
+            res = api.request(method.upper(), path.format(camera_id="cam", task_id="x", model_name="x", user_id=1))
+            assert res.status_code == 403, f"{method} {path}"
+            checked += 1
+    assert checked >= 15
     assert api.post("/api/auth/register", json={**VIEWER, "email": "x@example.com"}).status_code == 403

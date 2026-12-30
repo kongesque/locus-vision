@@ -2,12 +2,13 @@
 
 import json
 
-from fastapi import APIRouter, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 
 from config import settings
 from database import get_app_setting, get_db
 from models import VideoTask, VideoTaskUpdate
+from routers.auth import require_admin
 from services.job_queue import delete_task_files, job_queue, task_file
 from services.onnx_detector import DEFAULT_CONFIDENCE
 
@@ -36,7 +37,7 @@ async def get_history():
         return [VideoTask(**dict(row)) for row in await cursor.fetchall()]
 
 
-@router.post("/{task_id}/process")
+@router.post("/{task_id}/process", dependencies=[Depends(require_admin)])
 async def process_video(
     task_id: str,
     video: UploadFile = File(...),
@@ -109,7 +110,7 @@ def get_data(task_id: str):
     return _send("data", task_id, "application/json", f"insights_{task_id}.json")
 
 
-@router.put("/{task_id}", response_model=VideoTask)
+@router.put("/{task_id}", response_model=VideoTask, dependencies=[Depends(require_admin)])
 async def update_task(task_id: str, update: VideoTaskUpdate):
     """Rename a task."""
     async with get_db() as db:
@@ -118,7 +119,7 @@ async def update_task(task_id: str, update: VideoTaskUpdate):
         return await _get_task(db, task_id)
 
 
-@router.delete("/{task_id}")
+@router.delete("/{task_id}", dependencies=[Depends(require_admin)])
 async def delete_task(task_id: str):
     async with get_db() as db:
         await _get_task(db, task_id)
