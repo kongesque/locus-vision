@@ -1,10 +1,9 @@
 """The model list, and downloads from the GitHub release."""
 
-import asyncio
 import logging
+import threading
 from typing import Any
-
-import httpx
+from urllib.request import urlopen
 
 from config import settings
 from services.onnx_detector import OnnxDetector, model_path
@@ -66,38 +65,31 @@ class ModelManager:
 
     def __init__(self):
         self.jobs: dict[str, dict[str, Any]] = {}
-        self._tasks: set[asyncio.Task] = set()
 
-    async def start_download(self, name: str) -> dict[str, Any]:
+    def start_download(self, name: str) -> dict[str, Any]:
         if name not in CATALOG:
             raise ValueError(f"Unknown model: {name}")
         job = self.jobs.get(name)
-        if job and job["status"] == "downloading":
-            return job
+        if not job or job["status"] != "downloading":
+            job = self.jobs[name] = {"status": "downloading", "progress": 0, "error": None}
+            threading.Thread(target=self._download, args=(name, job), daemon=True).start()
+        return job
 
-        self.jobs[name] = {"status": "downloading", "progress": 0, "error": None}
-        task = asyncio.create_task(self._download(name))
-        self._tasks.add(task)  # asyncio only keeps a weak reference
-        task.add_done_callback(self._tasks.discard)
-        return self.jobs[name]
-
-    async def _download(self, name: str) -> None:
-        job = self.jobs[name]
+    def _download(self, name: str, job: dict[str, Any]) -> None:
         target = model_path(name)
         partial = target.with_suffix(".part")
         try:
-            async with httpx.AsyncClient(follow_redirects=True, timeout=60) as client:
-                async with client.stream("GET", f"{RELEASE_URL}/{name}.onnx") as resp:
-                    resp.raise_for_status()
-                    total = int(resp.headers.get("content-length", 0))
-                    done = 0
-                    with open(partial, "wb") as f:
-                        async for chunk in resp.aiter_bytes(65536):
-                            f.write(chunk)
-                            done += len(chunk)
-                            if total:
-                                job["progress"] = round(done / total * 100)
-            await asyncio.to_thread(OnnxDetector, partial)
+            with urlopen(f"{RELEASE_URL}/{name}.onnx", timeout=60) as answer:
+                total, done = answer.length or 0, 0
+                with open(partial, "wb") as f:
+                    while chunk := answer.read(65536):
+                        f.write(chunk)
+                        done += len(chunk)
+                        if total:
+                            job["progress"] = round(done / total * 100)
+            if done < total:
+                raise OSError("The connection was lost")
+            OnnxDetector(partial)  # checks the file
             partial.replace(target)
             job.update(status="done", progress=100)
             logger.info("Downloaded %s", target.name)

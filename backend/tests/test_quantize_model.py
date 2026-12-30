@@ -3,7 +3,6 @@ import sys
 import cv2
 import numpy as np
 import onnx
-import pytest
 from onnx import TensorProto, helper, numpy_helper
 
 from scripts import quantize_model
@@ -33,7 +32,11 @@ def make_yolo(path):
     boxes = conv("/model.1/cv2.0/cv2.0.2/Conv", x, 8, 4, 2.0)
     boxes = add("Mul", "/model.1/Mul", [boxes, "stride"])
     y = conv("/model.1/cv3.0/cv3.0.1/conv/Conv", x, 8, 8)
-    y = add("Mul", "/model.1/cv3.0/cv3.0.1/act/Mul", [y, add("Sigmoid", "/model.1/cv3.0/cv3.0.1/act/Sigmoid", [y])])
+    y = add(
+        "Mul",
+        "/model.1/cv3.0/cv3.0.1/act/Mul",
+        [y, add("Sigmoid", "/model.1/cv3.0/cv3.0.1/act/Sigmoid", [y])],
+    )
     scores = add("Sigmoid", "/model.1/Sigmoid", [conv("/model.1/cv3.0/cv3.0.2/Conv", y, 8, 2)])
     add("Reshape", "output", [add("Concat", "/model.1/Concat", [boxes, scores], axis=1), "flat"])
 
@@ -44,11 +47,12 @@ def make_yolo(path):
         [helper.make_tensor_value_info("output", TensorProto.FLOAT, [1, 6, 64])],
         values,
     )
-    onnx.save(helper.make_model(graph, opset_imports=[helper.make_opsetid("", 17)], ir_version=8), path)
+    onnx.save(
+        helper.make_model(graph, opset_imports=[helper.make_opsetid("", 17)], ir_version=8), path
+    )
 
 
 def test_int8_model_gives_the_same_boxes_and_scores(tmp_path, monkeypatch):
-    pytest.importorskip("onnxruntime", minversion="1.32")
     photos = tmp_path / "photos"
     photos.mkdir()
     rng = np.random.default_rng(2)
@@ -62,7 +66,9 @@ def test_int8_model_gives_the_same_boxes_and_scores(tmp_path, monkeypatch):
     quantize_model.main()
 
     blob = letterbox(photo, 64, 64)[0]
-    before, after = (OnnxDetector(p).session.run(None, {"images": blob})[0][0] for p in (source, result))
+    before, after = (
+        OnnxDetector(p).session.run(None, {"images": blob})[0][0] for p in (source, result)
+    )
     assert before[4:].std() > 0.05
     np.testing.assert_allclose(after[4:], before[4:], atol=0.05)
     np.testing.assert_allclose(after[:4], before[:4], atol=15)

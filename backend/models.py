@@ -1,105 +1,56 @@
-"""Pydantic models for request/response validation."""
+"""Request and response bodies."""
 
-import re
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, StringConstraints
+
+Email = Annotated[
+    str,
+    StringConstraints(
+        strip_whitespace=True,
+        to_lower=True,
+        pattern=r"^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$",
+    ),
+]
+Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+Password = Annotated[str, StringConstraints(min_length=8)]
+Fps = Annotated[int, Field(ge=1, le=60)]
+Confidence = Annotated[float, Field(gt=0, lt=1)]
 
 
-# ── Request Models ───────────────────────────────────────
+# ── Users and settings ───────────────────────────────────────────
+
 
 class UserCreate(BaseModel):
-    email: str
-    name: str
-    password: str
-
-    @field_validator("email")
-    @classmethod
-    def validate_email(cls, v: str) -> str:
-        v = v.strip().lower()
-        if not re.match(r"^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$", v):
-            raise ValueError("Invalid email address")
-        return v
-
-    @field_validator("password")
-    @classmethod
-    def validate_password(cls, v: str) -> str:
-        if len(v) < 8:
-            raise ValueError("Password must be at least 8 characters")
-        return v
-
-    @field_validator("name")
-    @classmethod
-    def validate_name(cls, v: str) -> str:
-        v = v.strip()
-        if len(v) < 1:
-            raise ValueError("Name cannot be empty")
-        return v
+    email: Email
+    name: Name
+    password: Password
 
 
 class UserLogin(BaseModel):
     email: str
     password: str
 
-    @field_validator("email")
-    @classmethod
-    def normalize_email(cls, v: str) -> str:
-        return v.strip().lower()
-
 
 class AccountUpdate(BaseModel):
-    name: str | None = None
-    email: str | None = None
-
-    @field_validator("email")
-    @classmethod
-    def validate_email(cls, v: str | None) -> str | None:
-        if v is None:
-            return v
-        v = v.strip().lower()
-        if not re.match(r"^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$", v):
-            raise ValueError("Invalid email address")
-        return v
-
-    @field_validator("name")
-    @classmethod
-    def validate_name(cls, v: str | None) -> str | None:
-        if v is None:
-            return v
-        v = v.strip()
-        if len(v) < 1:
-            raise ValueError("Name cannot be empty")
-        return v
+    name: Name | None = None
+    email: Email | None = None
 
 
 class PasswordChange(BaseModel):
     current_password: str
-    new_password: str
-
-    @field_validator("new_password")
-    @classmethod
-    def validate_password(cls, v: str) -> str:
-        if len(v) < 8:
-            raise ValueError("New password must be at least 8 characters")
-        return v
+    new_password: Password
 
 
-class RoleUpdate(BaseModel):
-    role: str
-
-    @field_validator("role")
-    @classmethod
-    def validate_role(cls, v: str) -> str:
-        if v not in ("admin", "viewer"):
-            raise ValueError("Role must be 'admin' or 'viewer'")
-        return v
+class UserUpdate(BaseModel):
+    role: Literal["admin", "viewer"] | None = None
+    is_active: bool | None = None  # others are signed out and cannot sign in
 
 
 class AppSettingsUpdate(BaseModel):
     allow_signup: bool | None = None
     default_model: str | None = None
 
-
-# ── Response Models ──────────────────────────────────────
 
 class UserResponse(BaseModel):
     id: int
@@ -110,10 +61,8 @@ class UserResponse(BaseModel):
     created_at: str
 
 
-class TokenResponse(BaseModel):
-    access_token: str
-    refresh_token: str | None = None
-    token_type: str = "bearer"
+class SignupStatusResponse(BaseModel):
+    allow_signup: bool
 
 
 class SetupStatusResponse(BaseModel):
@@ -129,73 +78,93 @@ class AppSettingsResponse(BaseModel):
     default_model: str
 
 
-class SessionResponse(BaseModel):
-    id: int
-    created_at: str
-    expires_at: str
+# ── Zones, videos and cameras ────────────────────────────────────
 
 
-class VideoTask(BaseModel):
+class Point(BaseModel):
+    """Relative to the picture, 0 to 1."""
+
+    x: float
+    y: float
+
+
+class Zone(BaseModel):
+    """An area to count in, or a line from A to B to count crossings."""
+
+    id: str
+    name: str = ""
+    type: Literal["polygon", "line"] = "polygon"
+    points: list[Point]
+    color: str = "#00ff00"
+    classes: list[str] = []  # empty: all
+    direction: Literal["both", "in", "out"] = "both"  # lines only, "in" is from A to B
+
+
+class VideoCreate(BaseModel):
+    filename: str
+    model_name: str | None = None
+    fps: Fps = 12
+    confidence_threshold: Confidence = 0.25
+    zones: list[Zone] = []
+    classes: list[str] = []
+
+
+class VideoUpdate(BaseModel):
+    name: Name
+
+
+class VideoResponse(BaseModel):
     id: str
     filename: str
-    name: str | None = None
-    status: str
-    progress: int = 0
+    name: str | None
+    status: str  # uploading, pending, processing, completed or failed
+    progress: int
     created_at: str
-    completed_at: str | None = None
-    duration: str | None = None
-    format: str | None = None
-    model_name: str | None = None
-    fps: int | None = 12
-    confidence_threshold: float | None = 0.25
-    total_count: int | None = None
-    zone_counts: str | None = None
-    zones: str | None = None
-    classes: str | None = None
-    error_message: str | None = None
-
-
-class VideoTaskUpdate(BaseModel):
-    name: str | None = None
+    completed_at: str | None
+    duration: str | None
+    model_name: str | None
+    fps: int | None
+    confidence_threshold: float | None
+    zones: list[dict]
+    classes: list[str]
+    zone_counts: dict[str, int]
+    total_count: int | None
+    error_message: str | None
 
 
 class CameraCreate(BaseModel):
-    id: str | None = None
-    name: str
-    type: str = "rtsp"
+    name: Name
     url: str | None = None
     device_id: str | None = None
     model_name: str | None = None
-    fps: int = Field(10, ge=1, le=60)
-    confidence_threshold: float = Field(0.25, gt=0, lt=1)
-    zones: str | None = None
-    classes: str | None = None
+    fps: Fps = 10
+    confidence_threshold: Confidence = 0.25
+    status: Literal["draft", "active"] = "draft"
+    zones: list[Zone] = []
+    classes: list[str] = []
 
 
 class CameraUpdate(BaseModel):
-    name: str | None = None
-    type: str | None = None
+    name: Name | None = None
     url: str | None = None
     device_id: str | None = None
     model_name: str | None = None
-    fps: int | None = Field(None, ge=1, le=60)
-    confidence_threshold: float | None = Field(None, gt=0, lt=1)
-    status: str | None = None
-    zones: str | None = None
-    classes: str | None = None
+    fps: Fps | None = None
+    confidence_threshold: Confidence | None = None
+    status: Literal["draft", "active"] | None = None
+    zones: list[Zone] | None = None
+    classes: list[str] | None = None
 
 
 class CameraResponse(BaseModel):
     id: str
     name: str
-    type: str
-    url: str | None = None
-    device_id: str | None = None
+    url: str | None
+    device_id: str | None
     model_name: str
     fps: int
-    confidence_threshold: float = 0.25
+    confidence_threshold: float
     status: str
-    zones: str | None = None
-    classes: str | None = None
+    zones: list[dict]
+    classes: list[str]
     created_at: str
-    updated_at: str | None = None

@@ -1,183 +1,142 @@
 """Own account, user management and app settings."""
 
-import asyncio
 import sqlite3
 
 from fastapi import APIRouter, Depends, HTTPException
 
 from auth import hash_password, verify_password
 from config import settings
-from database import USER_COLUMNS, get_app_setting, get_db, get_user, set_app_setting
+from database import USER_COLUMNS, connect, get_app_setting, set_app_setting, update
 from models import (
     AccountUpdate,
     AppSettingsResponse,
     AppSettingsUpdate,
     MessageResponse,
     PasswordChange,
-    RoleUpdate,
-    SessionResponse,
     UserResponse,
+    UserUpdate,
 )
 from routers.auth import get_current_user, require_admin
 from services.job_queue import job_queue
 from services.livestream_manager import livestream_manager
 
 router = APIRouter(tags=["settings"])
+admin_only = [Depends(require_admin)]
 
 
-async def _update_user(user_id: int, **values) -> dict:
-    """Change columns of a user and return the user."""
-    columns = ", ".join(f"{column} = ?" for column in values)
-    async with get_db() as db:
+def _update_user(user_id: int, sign_out: bool = False, **values) -> dict:
+    with connect() as conn:
         try:
-            cursor = await db.execute(
-                f"UPDATE users SET {columns}, updated_at = datetime('now') WHERE id = ?",
-                (*values.values(), user_id),
-            )
+            found = update(conn, "users", user_id, values)
         except sqlite3.IntegrityError:
             raise HTTPException(status_code=409, detail="Email already in use")
-        if not cursor.rowcount:
+        if not found:
             raise HTTPException(status_code=404, detail="User not found")
-        await db.commit()
-    return await get_user(user_id)
+        if sign_out:
+            conn.execute("DELETE FROM sessions WHERE user_id = ?", (user_id,))
+        return conn.execute(f"SELECT {USER_COLUMNS} FROM users WHERE id = ?", (user_id,)).fetchone()
 
 
-async def _delete_sessions(user_id: int) -> None:
-    async with get_db() as db:
-        await db.execute("DELETE FROM sessions WHERE user_id = ?", (user_id,))
-        await db.commit()
-
-
-async def _delete_user(user_id: int) -> None:
+def _delete_user(user_id: int) -> None:
     """Also deletes the sessions of the user."""
-    async with get_db() as db:
-        cursor = await db.execute("DELETE FROM users WHERE id = ?", (user_id,))
-        if not cursor.rowcount:
+    with connect() as conn:
+        if not conn.execute("DELETE FROM users WHERE id = ?", (user_id,)).rowcount:
             raise HTTPException(status_code=404, detail="User not found")
-        await db.commit()
 
 
 # ── Own account ──────────────────────────────────────────────────
 
 
 @router.put("/api/settings/account", response_model=UserResponse)
-async def update_account(data: AccountUpdate, user: dict = Depends(get_current_user)):
+def update_account(data: AccountUpdate, user: dict = Depends(get_current_user)):
     values = data.model_dump(exclude_none=True)
     if not values:
         raise HTTPException(status_code=400, detail="No fields to update")
-    return await _update_user(user["id"], **values)
+    return _update_user(user["id"], **values)
 
 
 @router.put("/api/settings/password", response_model=MessageResponse)
-async def change_password(data: PasswordChange, user: dict = Depends(get_current_user)):
+def change_password(data: PasswordChange, user: dict = Depends(get_current_user)):
     """Needs the current password. Signs out all devices."""
-    async with get_db() as db:
-        cursor = await db.execute("SELECT password_hash FROM users WHERE id = ?", (user["id"],))
-        row = await cursor.fetchone()
-    if not row or not verify_password(data.current_password, row["password_hash"]):
-        raise HTTPException(status_code=401, detail="Current password is incorrect")
-    await _update_user(user["id"], password_hash=hash_password(data.new_password))
-    await _delete_sessions(user["id"])
-    return {"message": "Password changed successfully"}
-
-
-@router.get("/api/settings/sessions", response_model=list[SessionResponse])
-async def list_sessions(user: dict = Depends(get_current_user)):
-    async with get_db() as db:
-        cursor = await db.execute(
-            "SELECT id, created_at, expires_at FROM sessions "
-            "WHERE user_id = ? AND expires_at > datetime('now') ORDER BY created_at DESC",
-            (user["id"],),
-        )
-        return [dict(row) for row in await cursor.fetchall()]
+    with connect() as conn:
+        row = conn.execute("SELECT password_hash FROM users WHERE id = ?", (user["id"],)).fetchone()
+    if not verify_password(data.current_password, row["password_hash"]):
+        raise HTTPException(status_code=400, detail="Current password is incorrect")
+    _update_user(user["id"], sign_out=True, password_hash=hash_password(data.new_password))
+    return {"message": "Password changed"}
 
 
 @router.delete("/api/settings/sessions", response_model=MessageResponse)
-async def revoke_sessions(user: dict = Depends(get_current_user)):
-    await _delete_sessions(user["id"])
-    return {"message": "All sessions revoked"}
+def sign_out_everywhere(user: dict = Depends(get_current_user)):
+    with connect() as conn:
+        conn.execute("DELETE FROM sessions WHERE user_id = ?", (user["id"],))
+    return {"message": "All sessions ended"}
 
 
 @router.delete("/api/settings/account", response_model=MessageResponse)
-async def delete_own_account(user: dict = Depends(get_current_user)):
-    await _delete_user(user["id"])
-    return {"message": "Account deleted successfully"}
+def delete_own_account(user: dict = Depends(get_current_user)):
+    _delete_user(user["id"])
+    return {"message": "Account deleted"}
 
 
 # ── Users (admin only) ───────────────────────────────────────────
 
 
-@router.get("/api/admin/users", response_model=list[UserResponse], dependencies=[Depends(require_admin)])
-async def list_users():
-    async with get_db() as db:
-        cursor = await db.execute(f"SELECT {USER_COLUMNS} FROM users ORDER BY id")
-        return [dict(row) for row in await cursor.fetchall()]
+@router.get("/api/admin/users", response_model=list[UserResponse], dependencies=admin_only)
+def list_users():
+    with connect() as conn:
+        return conn.execute(f"SELECT {USER_COLUMNS} FROM users ORDER BY id").fetchall()
 
 
-@router.put("/api/admin/users/{user_id}/role", response_model=UserResponse)
-async def update_user_role(user_id: int, data: RoleUpdate, admin: dict = Depends(require_admin)):
+@router.put("/api/admin/users/{user_id}", response_model=UserResponse)
+def update_user(user_id: int, data: UserUpdate, admin: dict = Depends(require_admin)):
     if user_id == admin["id"]:
-        raise HTTPException(status_code=400, detail="Cannot change your own role")
-    return await _update_user(user_id, role=data.role)
-
-
-@router.put("/api/admin/users/{user_id}/active", response_model=UserResponse)
-async def toggle_user_active(user_id: int, admin: dict = Depends(require_admin)):
-    """Switch between active and deactivated. Deactivating also signs the user out."""
-    if user_id == admin["id"]:
-        raise HTTPException(status_code=400, detail="Cannot deactivate yourself")
-    user = await get_user(user_id)
-    if not user:
-        raise HTTPException(status_code=404, detail="User not found")
-    if user["is_active"]:
-        await _delete_sessions(user_id)
-    return await _update_user(user_id, is_active=not user["is_active"])
+        raise HTTPException(status_code=400, detail="Cannot change your own access")
+    values = data.model_dump(exclude_none=True)
+    if not values:
+        raise HTTPException(status_code=400, detail="No fields to update")
+    return _update_user(user_id, sign_out=data.is_active is False, **values)
 
 
 @router.delete("/api/admin/users/{user_id}", response_model=MessageResponse)
-async def delete_user(user_id: int, admin: dict = Depends(require_admin)):
+def delete_user(user_id: int, admin: dict = Depends(require_admin)):
     if user_id == admin["id"]:
         raise HTTPException(status_code=400, detail="Cannot delete yourself")
-    await _delete_user(user_id)
-    return {"message": "User deleted successfully"}
+    _delete_user(user_id)
+    return {"message": "User deleted"}
 
 
 # ── App settings (admin only) ────────────────────────────────────
 
 
-@router.get(
-    "/api/admin/app-settings", response_model=AppSettingsResponse, dependencies=[Depends(require_admin)]
-)
-async def get_app_settings():
+@router.get("/api/admin/app-settings", response_model=AppSettingsResponse, dependencies=admin_only)
+def get_app_settings():
     return {
-        "allow_signup": await get_app_setting("allow_signup") == "true",
-        "default_model": await get_app_setting("default_model"),
+        "allow_signup": get_app_setting("allow_signup") == "true",
+        "default_model": get_app_setting("default_model"),
     }
 
 
-@router.put(
-    "/api/admin/app-settings", response_model=AppSettingsResponse, dependencies=[Depends(require_admin)]
-)
-async def update_app_settings(data: AppSettingsUpdate):
+@router.put("/api/admin/app-settings", response_model=AppSettingsResponse, dependencies=admin_only)
+def update_app_settings(data: AppSettingsUpdate):
     if data.allow_signup is not None:
-        await set_app_setting("allow_signup", "true" if data.allow_signup else "false")
+        set_app_setting("allow_signup", "true" if data.allow_signup else "false")
     if data.default_model is not None:
-        await set_app_setting("default_model", data.default_model)
-    return await get_app_settings()
+        set_app_setting("default_model", data.default_model)
+    return get_app_settings()
 
 
-@router.delete("/api/admin/media", response_model=MessageResponse, dependencies=[Depends(require_admin)])
-async def delete_all_media():
-    """Delete all cameras and videos. Models stay."""
-    await asyncio.to_thread(livestream_manager.stop_all)
-    await asyncio.to_thread(job_queue.stop)
+@router.delete("/api/admin/media", response_model=MessageResponse, dependencies=admin_only)
+def delete_all_media():
+    """Delete all cameras, videos and what the cameras saw. Models stay."""
+    livestream_manager.stop_all()
+    job_queue.stop()
     try:
-        async with get_db() as db:
-            for table in ("video_tasks", "cameras", "livestream_events"):
-                await db.execute(f"DELETE FROM {table}")
-            await db.commit()
+        with connect() as conn:
+            for table in ("video_tasks", "cameras", "livestream_events", "visits", "heatmap"):
+                conn.execute(f"DELETE FROM {table}")
         for path in settings.videos_dir.iterdir():
             path.unlink()
     finally:
         job_queue.start()
-    return {"message": "All videos and streams have been permanently deleted."}
+    return {"message": "All cameras and videos deleted"}

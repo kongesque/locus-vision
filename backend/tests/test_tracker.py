@@ -18,7 +18,8 @@ def test_assign_finds_the_cheapest_pairs():
         small, large = sorted((rows, cols))
         square = cost if rows <= cols else cost.T
         best = min(
-            sum(square[i, p[i]] for i in range(small)) for p in itertools.permutations(range(large), small)
+            sum(square[i, p[i]] for i in range(small))
+            for p in itertools.permutations(range(large), small)
         )
         assert np.isclose(sum(cost[r, c] for r, c in pairs), best)
 
@@ -40,7 +41,7 @@ def test_weak_boxes_continue_a_track_but_do_not_start_one():
     tracker = ByteTrack(threshold=0.5)
     assert tracker.update(np.array([box(0, conf=0.3)])) == []
     tracker.update(np.array([box(0)]))
-    (_, track_id), = tracker.update(np.array([box(0)]))
+    ((_, track_id),) = tracker.update(np.array([box(0)]))
     assert tracker.update(np.array([box(2, conf=0.3)])) == [(0, track_id)]
 
 
@@ -48,7 +49,7 @@ def test_lost_objects_keep_their_id_for_a_while():
     tracker = ByteTrack(max_lost=10)
     nothing = np.empty((0, 6))
     for _ in range(5):
-        (_, track_id), = tracker.update(np.array([box(50)]))
+        ((_, track_id),) = tracker.update(np.array([box(50)]))
     for _ in range(5):
         assert tracker.update(nothing) == []
     assert tracker.update(np.array([box(50)])) == [(0, track_id)]

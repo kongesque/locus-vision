@@ -12,7 +12,9 @@ from services.tracker import ByteTrack
 MOTION_WIDTH = 320  # frames are shrunk to this width to look for motion
 MOTION_PIXELS = 60  # changed pixels that count as motion
 
+# Colors are in the BGR order of OpenCV.
 WHITE, BLACK = (255, 255, 255), (0, 0, 0)
+SEEN, COUNTED, INSIDE = (200, 200, 200), (150, 200, 110), (90, 175, 235)
 FONT = cv2.FONT_HERSHEY_SIMPLEX
 
 
@@ -37,7 +39,6 @@ class FrameResult:
     zone_events: list[dict] = field(default_factory=list)
     line_events: list[dict] = field(default_factory=list)
     track_events: list[dict] = field(default_factory=list)
-    alerts: list[dict] = field(default_factory=list)
 
 
 def _side(p, a, b) -> float:
@@ -62,6 +63,12 @@ def _parse_color(hex_color: str) -> tuple[int, int, int]:
         return value[2], value[1], value[0]
     except (ValueError, IndexError):
         return 0, 255, 0
+
+
+def _drawing_size(frame: np.ndarray) -> tuple[float, int]:
+    """Text size and line width, so that drawings look the same at each resolution."""
+    size = max(frame.shape[0] / 720, 0.5)
+    return size, max(1, round(size))
 
 
 class AnalyticsEngine:
@@ -171,7 +178,11 @@ class AnalyticsEngine:
             boxes.append({**box, "dwell_time": dwell})
             self._last_seen[box["id"]] = now
         self.last_result = replace(
-            self.last_result, boxes=boxes, zone_events=[], line_events=[], track_events=[], alerts=[]
+            self.last_result,
+            boxes=boxes,
+            zone_events=[],
+            line_events=[],
+            track_events=[],
         )
         return self.last_result
 
@@ -186,8 +197,6 @@ class AnalyticsEngine:
         result.track_events.append(
             {
                 "timestamp": now,
-                "track_id": track_id,
-                "class_id": class_id,
                 "x": center[0] / size[0],  # relative to the frame, 0 to 1
                 "y": center[1] / size[1],
             }
@@ -224,10 +233,10 @@ class AnalyticsEngine:
         result.boxes.append(
             {
                 "id": track_id,
-                "x": x1,
-                "y": y1,
-                "w": x2 - x1,
-                "h": y2 - y1,
+                "x": round(x1, 1),
+                "y": round(y1, 1),
+                "w": round(x2 - x1, 1),
+                "h": round(y2 - y1, 1),
                 "class": class_id,
                 "conf": round(conf, 2),
                 "label": label,
@@ -270,19 +279,11 @@ class AnalyticsEngine:
                 "line_id": zone.id,
                 "zone": zone.name,
                 "direction": direction,
+                "wrong_way": zone.direction not in ("both", direction),
                 "track_id": track_id,
                 "label": label,
             }
         )
-        if zone.direction not in ("both", direction):
-            result.alerts.append(
-                {
-                    "type": "wrong_way",
-                    "message": f"{label} crossed {zone.name} the wrong way",
-                    "zone": zone.name,
-                    "timestamp": now,
-                }
-            )
 
     def _forget_lost(self, result: FrameResult) -> None:
         for track_id in self._last_seen.keys() - self.tracker.ids():
@@ -300,29 +301,36 @@ class AnalyticsEngine:
     # ── Drawing ──────────────────────────────────────────────────
 
     def draw_annotations(self, frame: np.ndarray, result: FrameResult) -> None:
-        """Draw zones, boxes and counts on the frame."""
+        """Draw zones and boxes on the frame."""
         h, w = frame.shape[:2]
+        size, line = _drawing_size(frame)
         for zone in self.zones:
             points = (zone.points * [w, h]).astype(np.int32)
             if not zone.is_line:
                 overlay = frame.copy()
                 cv2.fillPoly(overlay, [points], zone.color)
                 cv2.addWeighted(overlay, 0.1, frame, 0.9, 0, frame)
-            cv2.polylines(frame, [points], not zone.is_line, zone.color, 2, cv2.LINE_AA)
+            cv2.polylines(frame, [points], not zone.is_line, zone.color, line + 1, cv2.LINE_AA)
 
+        pad = round(4 * size)
         for box in result.boxes:
             x1, y1 = int(box["x"]), int(box["y"])
             x2, y2 = int(box["x"] + box["w"]), int(box["y"] + box["h"])
-            color = (0, 140, 255) if box["in_zone"] else (0, 200, 0) if box["is_counted"] else (0, 0, 255)
-            text = f"{box['label']} #{box['id']}"
+            color = INSIDE if box["in_zone"] else COUNTED if box["is_counted"] else SEEN
+            text = f"{box['label']} {box['id']}"
             if box["dwell_time"] > 0:
-                text += f" {box['dwell_time']:.1f}s"
-            (tw, th), _ = cv2.getTextSize(text, FONT, 0.5, 1)
-            cv2.rectangle(frame, (x1, y1), (x2, y2), color, 2)
-            cv2.rectangle(frame, (x1, y1 - th - 8), (x1 + tw + 8, y1), color, -1)
-            cv2.putText(frame, text, (x1 + 4, y1 - 4), FONT, 0.5, WHITE, 1, cv2.LINE_AA)
+                text += f", {box['dwell_time']:.0f}s"
+            (tw, th), _ = cv2.getTextSize(text, FONT, 0.5 * size, line)
+            cv2.rectangle(frame, (x1, y1), (x2, y2), color, line + 1)
+            cv2.rectangle(frame, (x1, y1 - th - 2 * pad), (x1 + tw + 2 * pad, y1), color, -1)
+            cv2.putText(
+                frame, text, (x1 + pad, y1 - pad), FONT, 0.5 * size, BLACK, line, cv2.LINE_AA
+            )
 
-        lines = [(f"{z.name}: {result.zone_counts.get(z.id, 0)}", z.color) for z in self.zones]
-        for i, (text, color) in enumerate(lines or [(f"Count: {result.total_count}", WHITE)]):
-            for text_color, thickness in ((BLACK, 4), (color, 2)):
-                cv2.putText(frame, text, (20, 40 * (i + 1)), FONT, 1.0, text_color, thickness, cv2.LINE_AA)
+    def draw_counts(self, frame: np.ndarray, result: FrameResult) -> None:
+        size, line = _drawing_size(frame)
+        lines = [f"{z.name}: {result.zone_counts.get(z.id, 0)}" for z in self.zones]
+        for i, text in enumerate(lines or [f"Count: {result.total_count}"], start=1):
+            position = (round(20 * size), round(36 * size * i))
+            for color, thickness in ((BLACK, 4 * line), (WHITE, 2 * line)):
+                cv2.putText(frame, text, position, FONT, size, color, thickness, cv2.LINE_AA)

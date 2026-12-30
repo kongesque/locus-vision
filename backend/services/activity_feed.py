@@ -1,10 +1,8 @@
 """Turns analysis results into the messages of the activity feed, and keeps them in SQLite."""
 
-import sqlite3
 from collections import deque
-from contextlib import closing
 
-from config import settings
+from database import connect
 from services.analytics_engine import FrameResult
 
 MAX_EVENTS = 200
@@ -43,9 +41,11 @@ class ActivityFeed:
                 new.append(self._event("zone_exit", message, e["zone"], now))
         for e in result.line_events:
             way = "A → B" if e["direction"] == "in" else "B → A"
-            new.append(self._event("line_cross", f"{e['label']} crossed {e['zone']} ({way})", e["zone"], now))
-        for alert in result.alerts:
-            new.append(self._event(alert["type"], alert["message"], alert["zone"], now))
+            kind, way = (
+                ("wrong_way", f"wrong way, {way}") if e["wrong_way"] else ("line_cross", way)
+            )
+            message = f"{e['label']} crossed {e['zone']} ({way})"
+            new.append(self._event(kind, message, e["zone"], now))
 
         self.events.extend(new)
         self._unsaved.extend(new)
@@ -59,8 +59,11 @@ class ActivityFeed:
     def save(self) -> None:
         if not self._unsaved:
             return
-        rows = [(self.camera_id, e["type"], e["message"], e["zone"], e["timestamp"]) for e in self._unsaved]
-        with closing(sqlite3.connect(settings.database_path)) as conn, conn:
+        rows = [
+            (self.camera_id, e["type"], e["message"], e["zone"], e["timestamp"])
+            for e in self._unsaved
+        ]
+        with connect() as conn:
             conn.executemany(
                 "INSERT INTO livestream_events (camera_id, type, message, zone, timestamp) "
                 "VALUES (?, ?, ?, ?, ?)",
@@ -69,11 +72,10 @@ class ActivityFeed:
         self._unsaved.clear()
 
     def _load(self) -> None:
-        with closing(sqlite3.connect(settings.database_path)) as conn:
+        with connect() as conn:
             rows = conn.execute(
                 "SELECT type, message, zone, timestamp FROM livestream_events "
                 "WHERE camera_id = ? ORDER BY timestamp DESC, id DESC LIMIT ?",
                 (self.camera_id, MAX_EVENTS),
             ).fetchall()
-        for row in reversed(rows):
-            self.events.append(dict(zip(("type", "message", "zone", "timestamp"), row)))
+        self.events.extend(reversed(rows))

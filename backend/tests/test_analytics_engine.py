@@ -90,19 +90,22 @@ def test_finish_closes_open_visits(engine):
 
 def test_line_direction_and_wrong_way(engine):
     walk = engine([{"id": "l", "name": "Gate", "type": "line", "points": LINE, "direction": "in"}])
-    events, alerts = [], []
+    events = []
     for x in [*range(60, 150, 10), *range(130, 60, -10)]:
         result = walk.see((x, 1))
         events += result.line_events
-        alerts += result.alerts
-    assert [e["direction"] for e in events] == ["in", "out"]
-    assert [a["message"] for a in alerts] == ["car crossed Gate the wrong way"]
+    assert [(e["direction"], e["wrong_way"]) for e in events] == [("in", False), ("out", True)]
     assert result.zone_counts == {"l": 1}  # one object
 
 
 @pytest.mark.parametrize(
     "start,end,expected",
-    [((0, 5), (10, 5), "in"), ((10, 5), (0, 5), "out"), ((0, 5), (4, 5), None), ((0, 50), (10, 50), None)],
+    [
+        ((0, 5), (10, 5), "in"),
+        ((10, 5), (0, 5), "out"),
+        ((0, 5), (4, 5), None),
+        ((0, 50), (10, 50), None),
+    ],
 )
 def test_crossing_direction(start, end, expected):
     """The line goes up from (5, 10) to (5, 0)."""
@@ -114,12 +117,14 @@ def test_class_filters(engine):
     result = walk.see((100, 0), (100, 1))
     assert [e["label"] for e in result.zone_events] == ["car"]
     assert walk.engine._wanted_classes() == [1]
-    assert [b["label"] for b in engine(classes=["person"]).see((50, 0), (150, 1)).boxes] == ["person"]
+    assert [b["label"] for b in engine(classes=["person"]).see((50, 0), (150, 1)).boxes] == [
+        "person"
+    ]
 
 
 def test_positions_are_relative_to_the_frame(engine):
     event = engine().see((50, 1)).track_events[0]
-    assert (event["x"], event["y"], event["class_id"]) == (0.25, 0.5, 1)
+    assert (event["x"], event["y"]) == (0.25, 0.5)
 
 
 def test_unfinished_zones_are_skipped(engine):
@@ -128,7 +133,12 @@ def test_unfinished_zones_are_skipped(engine):
 
 
 def test_draw_annotations(engine):
-    walk = engine([{"id": "z", "points": SQUARE, "color": "#ff0000"}, {"id": "l", "type": "line", "points": LINE}])
+    walk = engine(
+        [
+            {"id": "z", "points": SQUARE, "color": "#ff0000"},
+            {"id": "l", "type": "line", "points": LINE},
+        ]
+    )
     result = walk.see((100, 1))
     frame = np.zeros((SIZE, SIZE, 3), dtype=np.uint8)
     walk.engine.draw_annotations(frame, result)

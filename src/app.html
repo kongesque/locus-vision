@@ -1,16 +1,32 @@
 <!doctype html>
 <html lang="en">
-
-<head>
-	<meta charset="utf-8" />
-	<meta name="viewport" content="width=device-width, initial-scale=1" />
-	<link rel="icon" href="%sveltekit.assets%/favicon.ico" />
-	<link rel="icon" type="image/png" href="%sveltekit.assets%/favicon.png" />
-	%sveltekit.head%
-</head>
-
-<body data-sveltekit-preload-data="hover">
-	<div style="display: contents">%sveltekit.body%</div>
-</body>
-
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<meta name="theme-color" content="#111110" />
+		<link rel="icon" type="image/png" href="%sveltekit.assets%/favicon.png" />
+		<style>
+			/* Until the style sheet is there. Same colors as in src/routes/layout.css. */
+			html {
+				background: #111110;
+				color-scheme: dark;
+			}
+			html.light {
+				background: #fafaf9;
+				color-scheme: light;
+			}
+		</style>
+		<script>
+			// Before the first paint, so the page does not flash. Same rule as src/lib/theme.ts.
+			var theme = localStorage.getItem('theme');
+			var light =
+				theme === 'light' ||
+				(theme === 'system' && matchMedia('(prefers-color-scheme: light)').matches);
+			document.documentElement.classList.toggle('light', light);
+		</script>
+		%sveltekit.head%
+	</head>
+	<body data-sveltekit-preload-data="hover">
+		<div style="display: contents">%sveltekit.body%</div>
+	</body>
 </html>

@@ -1,7 +1,7 @@
 """
 Make a small and fast INT8 copy of a YOLOv8, YOLO11 or YOLO26 ONNX model.
 
-    pip install -r requirements-dev.txt "onnxruntime>=1.32"
+    pip install -r requirements-dev.txt
     python scripts/quantize_model.py yolo26n.onnx photos/ yolo26n-int8.onnx
 
 `photos` should hold 100 to 200 pictures like the ones the model will see. Check the
@@ -31,7 +31,9 @@ BOX_LAYER = re.compile(r"/cv2\.\d/cv2\.\d\.2/Conv$")  # last convolution of the 
 SCORE_LAYER = re.compile(r"/cv3\.\d/cv3\.\d\.2/Conv$")  # last one of the class branch
 
 
-def measure(model: onnx.ModelProto, photos: list[Path], detector: OnnxDetector) -> tuple[dict, dict]:
+def measure(
+    model: onnx.ModelProto, photos: list[Path], detector: OnnxDetector
+) -> tuple[dict, dict]:
     """
     Run the FP32 model on the photos. Returns the (low, high) range of every tensor, and
     the mean of each channel for the inputs of convolutions.
@@ -86,11 +88,15 @@ def nodes_to_keep(model: onnx.ModelProto) -> list[str]:
     Nodes that stay FP32: attention, the last box layers, and the end of the head. The end
     joins box sizes (0 to 640) with scores (0 to 1). On one INT8 scale all scores become 0.
     """
-    head = next(n.name[: m.start() + 1] for n in model.graph.node if (m := SCORE_LAYER.search(n.name)))
+    head = next(
+        n.name[: m.start() + 1] for n in model.graph.node if (m := SCORE_LAYER.search(n.name))
+    )
 
     def keep(node: onnx.NodeProto) -> bool:
         if node.name.startswith(head):
-            in_branch = "/act/" in node.name or (node.op_type == "Conv" and "/dfl/" not in node.name)
+            in_branch = "/act/" in node.name or (
+                node.op_type == "Conv" and "/dfl/" not in node.name
+            )
             return not in_branch or bool(BOX_LAYER.search(node.name))
         return "/attn/" in node.name
 
@@ -125,12 +131,16 @@ def correct_biases(model: onnx.ModelProto, original: onnx.ModelProto, means: dic
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawTextHelpFormatter
+    )
     parser.add_argument("model", type=Path)
     parser.add_argument("photos", type=Path)
     parser.add_argument("output", type=Path)
     args = parser.parse_args()
-    photos = sorted(p for p in args.photos.iterdir() if p.suffix.lower() in (".jpg", ".jpeg", ".png"))
+    photos = sorted(
+        p for p in args.photos.iterdir() if p.suffix.lower() in (".jpg", ".jpeg", ".png")
+    )
 
     with tempfile.TemporaryDirectory() as folder:
         prepared, ranges = Path(folder) / "prepared.onnx", Path(folder) / "ranges.json"
@@ -138,7 +148,10 @@ def main() -> None:
         original = onnx.load(prepared)
         limits, means = measure(original, photos, OnnxDetector(args.model))
         clip_ranges(original, limits)
-        data = {n: TensorData(lowest=np.float32(a), highest=np.float32(b)) for n, (a, b) in limits.items()}
+        data = {
+            n: TensorData(lowest=np.float32(a), highest=np.float32(b))
+            for n, (a, b) in limits.items()
+        }
         save_tensors_data(TensorsData(CalibrationMethod.MinMax, data), ranges)
         quantize_static(
             str(prepared),

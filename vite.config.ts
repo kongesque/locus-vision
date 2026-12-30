@@ -1,28 +1,22 @@
+import adapter from '@sveltejs/adapter-static';
+import { sveltekit } from '@sveltejs/kit/vite';
 import tailwindcss from '@tailwindcss/vite';
 import { defineConfig } from 'vitest/config';
-import { sveltekit } from '@sveltejs/kit/vite';
 
 export default defineConfig({
-	plugins: [tailwindcss(), sveltekit()],
+	plugins: [
+		tailwindcss(),
+		sveltekit({
+			adapter: adapter({ fallback: 'index.html' }),
+			// One file, because live pictures use most of the 6 connections of a browser.
+			output: { bundleStrategy: 'single' }
+		})
+	],
 	server: {
-		fs: {
-			allow: ['./data', './']
-		}
-	},
-	build: {
-		rollupOptions: {
-			output: {
-				manualChunks: (id) => {
-					if (id.includes('node_modules')) {
-						return 'vendor';
-					}
-				}
-			}
-		},
-		chunkSizeWarningLimit: 1000
+		// Keep the Host header: the server only accepts changes from its own address.
+		proxy: { '/api': { target: 'http://127.0.0.1:3000', changeOrigin: false } }
 	},
 	test: {
-		environment: 'node',
-		include: ['src/**/*.{test,spec}.{js,ts}']
+		include: ['src/**/*.test.ts']
 	}
 });

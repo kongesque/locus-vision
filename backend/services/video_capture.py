@@ -1,6 +1,7 @@
-"""Live video sources: network streams and USB cameras, read with OpenCV."""
+"""Live video sources (network streams and USB cameras) and JPEG pictures."""
 
 import fcntl
+import os
 import struct
 import threading
 import time
@@ -12,6 +13,18 @@ import numpy as np
 NETWORK_SCHEMES = ("rtsp://", "rtsps://", "http://", "https://")
 TIMEOUT_MS = 10_000
 MAX_AGE_SECONDS = 0.1
+
+# A camera that is off would fill the log with messages from OpenCV and FFmpeg.
+cv2.utils.logging.setLogLevel(cv2.utils.logging.LOG_LEVEL_ERROR)
+os.environ.setdefault("OPENCV_FFMPEG_LOGLEVEL", "8")  # fatal errors only
+
+
+def encode_jpeg(frame: np.ndarray, max_width: int = 1280) -> bytes:
+    h, w = frame.shape[:2]
+    if w > max_width:
+        size = (max_width, h * max_width // w)
+        frame = cv2.resize(frame, size, interpolation=cv2.INTER_AREA)
+    return cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 80])[1].tobytes()
 
 
 class LiveCapture:
@@ -62,7 +75,12 @@ class LiveCapture:
 def open_capture(source: str) -> LiveCapture:
     """Open a stream URL or a local camera (/dev/video0 or 0). Does not wait for it."""
     if source.startswith(NETWORK_SCHEMES):
-        timeouts = [cv2.CAP_PROP_OPEN_TIMEOUT_MSEC, TIMEOUT_MS, cv2.CAP_PROP_READ_TIMEOUT_MSEC, TIMEOUT_MS]
+        timeouts = [
+            cv2.CAP_PROP_OPEN_TIMEOUT_MSEC,
+            TIMEOUT_MS,
+            cv2.CAP_PROP_READ_TIMEOUT_MSEC,
+            TIMEOUT_MS,
+        ]
         return LiveCapture(source, cv2.CAP_FFMPEG, timeouts)
     if source.isdigit():
         return LiveCapture(int(source))

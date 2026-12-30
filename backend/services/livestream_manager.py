@@ -1,7 +1,6 @@
 """Live cameras: capture, analysis, and delivery to the browsers that watch."""
 
 import asyncio
-import json
 import logging
 import threading
 import time
@@ -12,24 +11,15 @@ import numpy as np
 
 from services.activity_feed import ActivityFeed
 from services.analytics_engine import AnalyticsEngine
+from services.history import CameraHistory
 from services.metrics_collector import metrics_collector
-from services.telemetry import TelemetryBuffer
-from services.video_capture import open_capture
+from services.video_capture import encode_jpeg, open_capture
 
 logger = logging.getLogger(__name__)
 
 RETRY_SECONDS = 5
-SAVE_SECONDS = 5
+SAVE_SECONDS = 30  # rarely, to spare the SD card
 UPDATE_SECONDS = 0.5
-MAX_PICTURE_WIDTH = 1280
-
-
-def encode_jpeg(frame: np.ndarray) -> bytes:
-    h, w = frame.shape[:2]
-    if w > MAX_PICTURE_WIDTH:
-        size = (MAX_PICTURE_WIDTH, h * MAX_PICTURE_WIDTH // w)
-        frame = cv2.resize(frame, size, interpolation=cv2.INTER_AREA)
-    return cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 80])[1].tobytes()
 
 
 def _message_frame(text: str) -> bytes:
@@ -37,7 +27,9 @@ def _message_frame(text: str) -> bytes:
     frame = np.full((360, 640, 3), 40, dtype=np.uint8)
     (width, _), _ = cv2.getTextSize(text, cv2.FONT_HERSHEY_SIMPLEX, 0.6, 1)
     position = (max(10, (640 - width) // 2), 185)
-    cv2.putText(frame, text, position, cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 255), 1, cv2.LINE_AA)
+    cv2.putText(
+        frame, text, position, cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 255), 1, cv2.LINE_AA
+    )
     return encode_jpeg(frame)
 
 
@@ -88,8 +80,8 @@ class LiveStream:
         self.fps: int = camera["fps"]
         self._engine_options = {
             "model_name": camera["model_name"],
-            "zones": json.loads(camera["zones"] or "[]"),
-            "classes": json.loads(camera["classes"] or "[]"),
+            "zones": camera["zones"],
+            "classes": camera["classes"],
             "confidence": camera["confidence_threshold"],
         }
         self.started_at = time.time()
@@ -97,7 +89,7 @@ class LiveStream:
         self.events = Broadcast(queue_size=100)
         self.last_picture: bytes | None = None
         self.feed = ActivityFeed(self.id)
-        self._telemetry = TelemetryBuffer(self.id)
+        self._history = CameraHistory(self.id)
         self.stats = metrics_collector.add_camera(self.id, camera["name"])
         self._stop = threading.Event()
         self._thread = threading.Thread(target=self._run, name=f"camera-{self.id}", daemon=True)
@@ -118,6 +110,7 @@ class LiveStream:
     def _run(self) -> None:
         self._show_message("Connecting...")
         engine = None
+        logged = ""
         while not self._stop.is_set():
             try:
                 engine = engine or AnalyticsEngine(**self._engine_options)
@@ -128,7 +121,9 @@ class LiveStream:
                 logger.exception("Camera %s failed", self.id)
                 message = f"Error: {e}"
             if not self._stop.is_set():
-                logger.warning("Camera %s: %s Next try in %d s", self.id, message, RETRY_SECONDS)
+                if message != logged:  # once, a camera can be off for days
+                    logger.warning("Camera %s: %s", self.stats.name, message)
+                    logged = message
                 self._show_message(message)
                 self._stop.wait(RETRY_SECONDS)
         if engine:
@@ -168,7 +163,7 @@ class LiveStream:
         return "Stopped."
 
     def _publish(self, result, now: float) -> None:
-        self._telemetry.add(result)
+        self._history.add(result)
         for event in self.feed.add(result, now):
             self.events.send(event)
 
@@ -185,7 +180,7 @@ class LiveStream:
 
     def _save(self) -> None:
         try:
-            self._telemetry.flush()
+            self._history.save()
             self.feed.save()
         except Exception:
             logger.exception("Could not save the events of camera %s", self.id)
@@ -212,6 +207,7 @@ class LivestreamManager:
             if stream is None:
                 stream = self._streams[camera["id"]] = LiveStream(camera)
                 stream.start()
+            stream.stats.name = camera["name"]  # it can change while the camera runs
             return stream
 
     def stop(self, camera_id: str) -> None:

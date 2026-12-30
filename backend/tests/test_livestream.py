@@ -1,6 +1,5 @@
 """Cameras and live streams, with a small HTTP camera on this computer."""
 
-import json
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -8,11 +7,11 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import cv2
 import numpy as np
 import pytest
+from conftest import query
 
 from services.activity_feed import ActivityFeed
 from services.analytics_engine import FrameResult
 from services.livestream_manager import _message_frame, livestream_manager
-from services.telemetry import telemetry
 from services.video_capture import open_capture
 
 SQUARE = [{"x": x, "y": y} for x, y in ((0.2, 0), (0.8, 0), (0.8, 1), (0.2, 1))]
@@ -30,7 +29,9 @@ class HttpCamera(BaseHTTPRequestHandler):
                 frame = np.zeros((120, 160, 3), dtype=np.uint8)
                 cv2.rectangle(frame, (i * 5 % 120, 30), (i * 5 % 120 + 40, 90), (255, 255, 255), -1)
                 picture = cv2.imencode(".jpg", frame)[1].tobytes()
-                head = f"--frame\r\nContent-Type: image/jpeg\r\nContent-Length: {len(picture)}\r\n\r\n"
+                head = (
+                    f"--frame\r\nContent-Type: image/jpeg\r\nContent-Length: {len(picture)}\r\n\r\n"
+                )
                 self.wfile.write(head.encode() + picture + b"\r\n")
                 time.sleep(0.03)
         except OSError:
@@ -51,10 +52,15 @@ def camera_url():
 
 @pytest.fixture
 def camera(api, camera_url, fake_model):
-    zones = json.dumps([{"id": "z", "name": "Door", "points": SQUARE}])
-    body = {"id": "cam", "name": "Gate", "url": camera_url, "model_name": fake_model, "zones": zones}
-    assert api.post("/api/cameras", json=body).status_code == 200
-    yield "cam"
+    body = {
+        "name": "Gate",
+        "url": camera_url,
+        "model_name": fake_model,
+        "zones": [{"id": "z", "name": "Door", "points": SQUARE}],
+    }
+    res = api.post("/api/cameras", json=body)
+    assert res.status_code == 201
+    yield res.json()["id"]
     livestream_manager.stop_all()
 
 
@@ -69,8 +75,7 @@ def wait_until(check, seconds: float = 10):
 
 def start(api, camera_id: str):
     """Start the stream like a viewer does. The test client cannot stop an endless response."""
-    row = {**api.get(f"/api/cameras/{camera_id}").json()}
-    return livestream_manager.get_or_start(row)
+    return livestream_manager.get_or_start(api.get(f"/api/cameras/{camera_id}").json())
 
 
 def test_capture():
@@ -95,24 +100,24 @@ def test_capture_gives_the_newest_frame(camera_url):
 
 
 def test_live_camera(api, camera):
-    assert api.get("/api/livestream/cam/status").json()["is_active"] is False
+    assert api.get(f"/api/livestream/{camera}/status").json()["is_active"] is False
     stream = start(api, camera)
     wait_until(lambda: stream.stats.total_frames > 5)
 
-    status = api.get("/api/livestream/cam/status").json()
+    status = api.get(f"/api/livestream/{camera}/status").json()
     assert status["is_active"] and status["fps"] > 0
     (stats,) = api.get("/api/system/stats").json()["cameras"]
-    assert (stats["id"], stats["name"]) == ("cam", "Gate")
+    assert (stats["id"], stats["name"]) == (camera, "Gate")
     metrics = api.get("/api/metrics").text
-    assert 'locusvision_camera_fps{camera="cam"}' in metrics
+    assert f'locusvision_camera_fps{{camera="{camera}"}}' in metrics
     assert "locusvision_active_cameras 1" in metrics
 
-    livestream_manager.stop("cam")
+    livestream_manager.stop(camera)
     assert not stream._thread.is_alive()
-    kinds = telemetry.query("SELECT event_type FROM zone_events WHERE camera_id = 'cam'")
-    assert kinds == [("enter",), ("exit",)]
+    assert query("SELECT camera_id, zone_id, direction FROM visits") == [(camera, "z", None)]
+    assert query("SELECT camera_id, sum(count) > 1 FROM heatmap") == [(camera, 1)]
     # The feed is still there when the stream is not running.
-    events = api.get("/api/livestream/cam/recent-events").json()["events"]
+    events = api.get(f"/api/livestream/{camera}/recent-events").json()["events"]
     assert events[-1]["message"] == "Car entered Door"
 
 
@@ -131,14 +136,16 @@ async def test_viewers_get_pictures_and_events(api, camera):
     await events.aclose()
 
 
-def test_unreachable_camera_shows_a_message(api, fake_model):
-    body = {"id": "gone", "name": "Gone", "url": "http://127.0.0.1:9/x", "model_name": fake_model}
-    api.post("/api/cameras", json=body)
-    stream = start(api, "gone")
+def test_unreachable_camera_shows_a_message(api, fake_model, monkeypatch, caplog):
+    monkeypatch.setattr("services.livestream_manager.RETRY_SECONDS", 0.05)
+    body = {"name": "Gone", "url": "http://127.0.0.1:9/x", "model_name": fake_model}
+    stream = start(api, api.post("/api/cameras", json=body).json()["id"])
     message = _message_frame("No signal from the camera.")
     wait_until(lambda: stream.last_picture == message)
+    time.sleep(0.3)  # several tries, but one line in the log
+    assert caplog.text.count("No signal from the camera.") == 1
     started = time.monotonic()
-    livestream_manager.stop("gone")
+    livestream_manager.stop(stream.id)
     assert time.monotonic() - started < 2
 
 
@@ -148,19 +155,35 @@ def test_unknown_camera(api):
 
 
 def test_camera_crud(api, camera):
-    assert api.post("/api/cameras", json={"id": "cam", "name": "Again"}).status_code == 409
     stream = start(api, camera)
-    assert api.put("/api/cameras/cam", json={"name": "Yard", "status": "active"}).json()["name"] == "Yard"
-    assert livestream_manager.get("cam") is stream
-    changed = api.put("/api/cameras/cam", json={"confidence_threshold": 0.4}).json()
+    assert (
+        api.put(f"/api/cameras/{camera}", json={"name": "Yard", "status": "active"}).json()["name"]
+        == "Yard"
+    )
+    assert livestream_manager.get(camera) is stream
+    assert api.get("/api/system/stats").json()["cameras"][0]["name"] == "Yard"
+    changed = api.put(f"/api/cameras/{camera}", json={"confidence_threshold": 0.4}).json()
     assert changed["confidence_threshold"] == 0.4
-    assert livestream_manager.get("cam") is None  # starts again with the new settings
+    assert livestream_manager.get(camera) not in (stream, None)  # started again
+    api.put(f"/api/cameras/{camera}", json={"status": "draft"})
+    assert livestream_manager.get(camera) is None
 
-    assert [c["id"] for c in api.get("/api/cameras").json()] == ["cam"]
-    assert api.delete("/api/cameras/cam").status_code == 200
+    assert [c["id"] for c in api.get("/api/cameras").json()] == [camera]
+    assert api.delete(f"/api/cameras/{camera}").status_code == 200
+    assert query("SELECT * FROM visits") == query("SELECT * FROM heatmap") == []
     for method in ("GET", "PUT", "DELETE"):
-        assert api.request(method, "/api/cameras/cam", json={}).status_code == 404
-    assert api.get("/api/livestream/cam/recent-events").json() == {"events": []}
+        assert api.request(method, f"/api/cameras/{camera}", json={}).status_code == 404
+    assert api.get(f"/api/livestream/{camera}/recent-events").json() == {"events": []}
+
+
+def test_active_cameras_start_with_the_app(api, camera):
+    with api:
+        assert livestream_manager.get(camera) is None  # still a draft
+        api.put(f"/api/cameras/{camera}", json={"status": "active"})
+        assert livestream_manager.get(camera)
+    assert livestream_manager.get(camera) is None
+    with api:
+        wait_until(lambda: livestream_manager.get(camera).stats.total_frames > 2)
 
 
 def test_new_camera_keeps_its_threshold(api):
@@ -182,7 +205,7 @@ def test_feed_messages():
     box = {"id": 1, "label": "car"}
     enter = {"track_id": 1, "event_type": "enter", "label": "car", "zone": "Door", "dwell_time": 0}
     leave = {**enter, "event_type": "exit", "dwell_time": 90}
-    cross = {"track_id": 1, "label": "car", "zone": "Gate", "direction": "in"}
+    cross = {"track_id": 1, "label": "car", "zone": "Gate", "direction": "in", "wrong_way": False}
     steps = [
         (FrameResult(boxes=[box]), "Car entered the view"),
         (FrameResult(boxes=[box]), None),
@@ -190,10 +213,14 @@ def test_feed_messages():
         (FrameResult(zone_events=[leave]), "Car left Door after 1.5m"),
         (FrameResult(zone_events=[{**leave, "dwell_time": 0.2}]), None),
         (FrameResult(line_events=[cross]), "Car crossed Gate (A → B)"),
+        (
+            FrameResult(line_events=[{**cross, "wrong_way": True}]),
+            "Car crossed Gate (wrong way, A → B)",
+        ),
     ]
     for result, message in steps:
         assert [e["message"] for e in feed.add(result, 5.0)] == ([message] if message else [])
     feed.save()
     feed.save()
     assert list(ActivityFeed("cam").events) == list(feed.events)
-    assert len(feed.events) == 4
+    assert len(feed.events) == 5

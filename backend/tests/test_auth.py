@@ -1,6 +1,8 @@
 """Sign up, sign in, sessions, user management and access."""
 
-from conftest import sign_in
+import pytest
+from conftest import query, sign_in
+from fastapi.testclient import TestClient
 
 VIEWER = {"name": "Viewer", "email": "viewer@example.com", "password": "beta-pass-123"}
 PASSWORD = VIEWER["password"]
@@ -26,17 +28,40 @@ def test_first_user_is_admin_and_the_next_needs_an_admin(anonymous):
 
 def test_signup_when_enabled(api):
     assert api.put("/api/admin/app-settings", json={"allow_signup": True}).json()["allow_signup"]
-    del api.headers["Authorization"]
+    api.cookies.clear()
     assert api.post("/api/auth/register", json=VIEWER).json()["role"] == "viewer"
 
 
-def test_api_needs_a_user_and_accepts_the_cookie(anonymous, api):
-    token = api.headers.pop("Authorization").removeprefix("Bearer ")
-    assert api.get("/api/cameras").status_code == 401
-    assert api.get("/api/system/stats").status_code == 401
-    api.cookies.set("access_token", token)
-    assert api.get("/api/cameras").json() == []
-    assert api.get("/api/system/stats").status_code == 200
+def test_api_needs_a_user(anonymous):
+    for path in ("/api/cameras", "/api/system/stats", "/api/analytics/export", "/api/auth/me"):
+        assert anonymous.get(path).status_code == 401
+    assert anonymous.get("/api/health").status_code == 200
+
+
+def test_session_cookie(api):
+    login = {"email": "admin@example.com", "password": PASSWORD}
+    res = api.post("/api/auth/login", json=login)
+    assert "token" not in res.text
+    cookie = res.headers["set-cookie"].lower()
+    assert "httponly" in cookie and "samesite=strict" in cookie and "secure" not in cookie
+    https = TestClient(api.app, base_url="https://testserver")
+    assert "secure" in https.post("/api/auth/login", json=login).headers["set-cookie"].lower()
+
+
+@pytest.mark.parametrize(
+    ("headers", "status"),
+    [
+        ({"Origin": "http://testserver"}, 200),
+        ({"Origin": "https://evil.example"}, 403),
+        ({"Origin": "http://testserver:8080"}, 403),
+        ({"Origin": "null"}, 403),
+        ({"Origin": "https://cam.home", "X-Forwarded-Host": "cam.home"}, 200),
+    ],
+)
+def test_other_websites_cannot_change_anything(api, headers, status):
+    body = {"name": "New name"}
+    assert api.put("/api/settings/account", json=body, headers=headers).status_code == status
+    assert api.get("/api/auth/me", headers=headers).status_code == 200
 
 
 def test_wrong_password_is_limited(api):
@@ -45,16 +70,30 @@ def test_wrong_password_is_limited(api):
     assert codes == [401] * 5 + [429]
 
 
-def test_logout_ends_the_refresh_session(api):
-    tokens = sign_in(api, "admin@example.com")
-    rotated = api.post("/api/auth/refresh", json={"refresh_token": tokens["refresh_token"]})
-    assert rotated.status_code == 200
-    old = api.post("/api/auth/refresh", json={"refresh_token": tokens["refresh_token"]})
-    assert old.status_code == 401
+def test_attempts_are_counted_per_visitor(api):
+    login = {"email": "admin@example.com", "password": "wrong-pass-123"}
+    for _ in range(6):
+        api.post("/api/auth/login", json=login)
+    other = TestClient(api.app, client=("192.168.1.7", 1234))
+    assert other.post("/api/auth/login", json={**login, "password": PASSWORD}).status_code == 200
+
+
+def test_sessions_end_on_logout_and_after_a_month(api):
+    phone = TestClient(api.app)
+    sign_in(phone, "admin@example.com")
+
+    def status(client: TestClient) -> int:
+        return client.get("/api/auth/me").status_code
 
     assert api.post("/api/auth/logout").status_code == 200
-    ended = api.post("/api/auth/refresh", json={"refresh_token": rotated.json()["refresh_token"]})
-    assert ended.status_code == 401
+    assert (status(api), status(phone)) == (401, 200)
+    assert api.post("/api/auth/logout").status_code == 200
+
+    query("UPDATE sessions SET expires_at = datetime('now', '+1 day')")
+    assert status(phone) == 200  # each visit makes it longer
+    assert query("SELECT expires_at > datetime('now', '+29 days') FROM sessions") == [(1,)]
+    query("UPDATE sessions SET expires_at = datetime('now', '-1 second')")
+    assert status(phone) == 401
 
 
 def test_change_account_and_password(api):
@@ -64,50 +103,73 @@ def test_change_account_and_password(api):
     changed = api.put("/api/settings/account", json={"name": "Boss", "email": "boss@example.com"})
     assert (changed.json()["name"], changed.json()["email"]) == ("Boss", "boss@example.com")
 
-    assert len(api.get("/api/settings/sessions").json()) == 1
     wrong = {"current_password": "wrong-pass-123", "new_password": "new-pass-1234"}
-    assert api.put("/api/settings/password", json=wrong).status_code == 401
+    assert api.put("/api/settings/password", json=wrong).status_code == 400
     right = {**wrong, "current_password": PASSWORD}
     assert api.put("/api/settings/password", json=right).status_code == 200
-    assert api.get("/api/settings/sessions").json() == []
-    login = {"email": "boss@example.com", "password": "new-pass-1234"}
-    assert api.post("/api/auth/login", json=login).status_code == 200
+    assert api.get("/api/auth/me").status_code == 401  # signed out everywhere
+    sign_in(api, "boss@example.com", "new-pass-1234")
 
 
 def test_admin_manages_users(api):
     viewer = add_viewer(api)
     me = api.get("/api/auth/me").json()["id"]
     assert [u["role"] for u in api.get("/api/admin/users").json()] == ["admin", "viewer"]
-    for method, path in (("PUT", "/role"), ("PUT", "/active"), ("DELETE", "")):
-        body = {"role": "viewer"} if path == "/role" else None
-        assert api.request(method, f"/api/admin/users/{me}{path}", json=body).status_code == 400
-        assert api.request(method, f"/api/admin/users/9999{path}", json=body).status_code == 404
+    for method in ("PUT", "DELETE"):
+        for user_id, status in ((me, 400), (9999, 404)):
+            res = api.request(method, f"/api/admin/users/{user_id}", json={"role": "viewer"})
+            assert res.status_code == status
 
-    assert api.put(f"/api/admin/users/{viewer}/role", json={"role": "admin"}).json()["role"] == "admin"
-    assert not api.put(f"/api/admin/users/{viewer}/active").json()["is_active"]
+    def change(**values) -> dict:
+        return api.put(f"/api/admin/users/{viewer}", json=values).json()
+
+    assert change(role="admin")["role"] == "admin"
+    phone = TestClient(api.app)
+    sign_in(phone, VIEWER["email"])
+    assert change(is_active=False)["is_active"] is False
+    assert phone.get("/api/auth/me").status_code == 401
     login = {"email": VIEWER["email"], "password": PASSWORD}
     assert api.post("/api/auth/login", json=login).status_code == 403
-    assert api.put(f"/api/admin/users/{viewer}/active").json()["is_active"]
+    assert change(is_active=True)["is_active"] is True
     assert api.delete(f"/api/admin/users/{viewer}").status_code == 200
     assert api.post("/api/auth/login", json=login).status_code == 401
 
 
-def test_viewer_cannot_use_admin_routes(api):
+def test_viewers_can_look_but_not_change(api):
+    url = "rtsp://user:p@ss@10.0.0.2/live"
+    cam = api.post("/api/cameras", json={"name": "Gate", "url": url}).json()["id"]
+    assert api.get(f"/api/cameras/{cam}").json()["url"] == url
     add_viewer(api)
     sign_in(api, VIEWER["email"])
-    assert api.get("/api/admin/users").status_code == 403
-    assert api.put("/api/admin/app-settings", json={"allow_signup": True}).status_code == 403
-    assert api.delete("/api/admin/media").status_code == 403
-    assert api.post("/api/auth/register", json={**VIEWER, "email": "x@example.com"}).status_code == 403
 
+    assert api.get(f"/api/cameras/{cam}").json()["url"] is None
+    assert api.get("/api/cameras").json()[0]["url"] is None
+    for path in (
+        "/api/models",
+        "/api/videos",
+        "/api/system/stats",
+        f"/api/livestream/{cam}/status",
+    ):
+        assert api.get(path).status_code == 200
 
-def test_cors_only_allows_known_origins(anonymous):
-    def preflight(origin: str):
-        headers = {"Origin": origin, "Access-Control-Request-Method": "GET"}
-        return anonymous.options("/api/cameras", headers=headers)
-
-    trusted = preflight("http://localhost:3000")
-    assert trusted.headers["access-control-allow-origin"] == "http://localhost:3000"
-    untrusted = preflight("https://attacker.example")
-    assert untrusted.status_code == 400
-    assert "access-control-allow-origin" not in untrusted.headers
+    # Every other route that changes something or opens an address
+    own = ("/api/settings/", "/api/auth/")
+    checked = 0
+    for path, methods in api.app.openapi()["paths"].items():
+        for method in methods:
+            admin_page = path.startswith("/api/admin/") or path in (
+                "/api/cameras/discover",
+                "/api/cameras/preview",
+                "/api/cameras/{camera_id}/preview-stream",
+            )
+            if path.startswith(own) or (method == "get" and not admin_page):
+                continue
+            res = api.request(
+                method.upper(), path.format(camera_id=cam, task_id="x", model_name="x", user_id=1)
+            )
+            assert res.status_code == 403, f"{method} {path}"
+            checked += 1
+    assert checked >= 15
+    assert (
+        api.post("/api/auth/register", json={**VIEWER, "email": "x@example.com"}).status_code == 403
+    )

@@ -1,326 +1,246 @@
 <script lang="ts">
-	import { page } from '$app/stores';
-	import { apiFetch } from '$lib/api';
-	import { goto } from '$app/navigation';
-	import { setVideoContext } from '$lib/stores/video-store.svelte';
-	import * as Card from '$lib/components/ui/card';
-	import VideoPreview from '$lib/components/create/video-preview.svelte';
-	import ToolsPanel from '$lib/components/create/tools-panel.svelte';
-	import type { Point, Zone } from '$lib/components/create/drawing-canvas.svelte';
-	import { pickZoneColor } from '$lib/zone-colors';
-	import { onMount, onDestroy } from 'svelte';
+	import { beforeNavigate, goto } from '$app/navigation';
+	import { page } from '$app/state';
+	import { Action } from '#lib/action.svelte.ts';
+	import { api, errorMessage, upload } from '#lib/api.ts';
+	import LivePicture from '#lib/components/cameras/live-picture.svelte';
+	import ClassPicker from '#lib/components/editor/class-picker.svelte';
+	import DetectionSettings from '#lib/components/editor/detection-settings.svelte';
+	import DrawingArea from '#lib/components/editor/drawing-area.svelte';
+	import { ZoneEditor } from '#lib/components/editor/editor.svelte.ts';
+	import VideoPreview from '#lib/components/editor/video-preview.svelte';
+	import ZoneList from '#lib/components/editor/zone-list.svelte';
+	import Empty from '#lib/components/empty.svelte';
+	import Page from '#lib/components/page.svelte';
+	import Progress from '#lib/components/progress.svelte';
+	import { plural } from '#lib/format.ts';
+	import { Models } from '#lib/models.svelte.ts';
+	import { chosen } from '#lib/chosen-videos.svelte.ts';
+	import type { Camera, VideoTask } from '#lib/types.ts';
+	import { onMount } from 'svelte';
 
-	import { videoStore } from '$lib/stores/video.svelte';
+	const VIDEO_FPS = 12;
 
-	// Get taskId from URL params
-	const taskId = $derived($page.params.taskId);
+	/** A camera, or "videos" for the files that were chosen on the page before */
+	const id = page.params.taskId!;
+	const isVideo = id === 'videos';
+	const models = new Models();
+	const editor = new ZoneEditor();
+	const save = new Action();
 
-	// Initialize Video Store (Context)
-	setVideoContext({
-		videoUrl: videoStore.videoUrl || null,
-		videoType: videoStore.videoType as 'file' | 'stream' | 'rtsp' | null,
-		videoStream: videoStore.videoStream || null,
-		videoConfig: videoStore.videoType === 'rtsp' ? { url: videoStore.videoUrl } : null
-	});
+	let camera = $state.raw<Camera>();
+	let loadError = $state('');
+	let width = $state(0);
+	let height = $state(0);
+	let model = $state('');
+	let fps = $state(VIDEO_FPS);
+	let confidence = $state(0.25);
+	/** Objects to count when there are no zones */
+	let pictureClasses = $state.raw<string[]>([]);
+	let classes = $state.raw<string[]>([]);
+	/** Name and progress of the file that is being sent */
+	let sending = $state<{ name: string; percent: number }>();
 
-	// State
-	let videoNaturalWidth = $state(1920);
-	let videoNaturalHeight = $state(1080);
+	const isInstalled = $derived(models.list.some((m) => m.name === model && m.installed));
+	const isActive = $derived(camera?.status === 'active');
+	const title = $derived(
+		isVideo
+			? 'Process videos'
+			: camera
+				? `${isActive ? 'Edit zones ·' : 'Set up'} ${camera.name}`
+				: 'Camera setup'
+	);
+	const back = $derived(
+		isVideo
+			? { href: '/video-analytics', label: 'Videos' }
+			: isActive
+				? { href: `/livestream/${id}`, label: 'Live camera' }
+				: { href: '/livestream', label: 'Cameras' }
+	);
+	const ready = $derived(isVideo ? chosen.files.length > 0 : Boolean(camera));
 
-	let zones = $state<Zone[]>([]);
-	let selectedZoneId = $state<string | null>(null);
-	let drawingMode = $state<'polygon' | 'line'>('polygon');
-	let fullFrameClasses = $state<string[]>([]);
-	let selectedModel = $state<string>('yolo11n');
-	let confidenceThreshold = $state<number>(0.25);
-
-	// Drawing state lifted from canvas (for keyboard coordination)
-	let currentPoints = $state<Point[]>([]);
-	let isDrawing = $state(false);
-
-	// Undo history for committed zones
-	const HISTORY_LIMIT = 50;
-	let history = $state<Zone[][]>([]);
-
-	function pushHistory() {
-		const snapshot = zones.map((z) => ({ ...z, points: z.points.map((p) => ({ ...p })) }));
-		history = [...history, snapshot];
-		if (history.length > HISTORY_LIMIT) history = history.slice(-HISTORY_LIMIT);
-	}
-
-	function undo() {
-		if (history.length === 0) return;
-		const prev = history[history.length - 1];
-		history = history.slice(0, -1);
-		zones = prev;
-		if (selectedZoneId && !prev.some((z) => z.id === selectedZoneId)) {
-			selectedZoneId = null;
-		}
-	}
-
-	// Installed models from registry API
-	let installedModels = $state<
-		{ name: string; label: string; fps_estimate?: number | null; active_format?: string | null }[]
-	>([]);
-
-	// FPS: default depends on flow type (12 = video analytics, 24 = livestream)
-	let fps = $state<number>(videoStore.videoType === 'file' ? 12 : 24);
-
-	onMount(() => {
-		fetchInstalledModels();
-	});
-
-	async function fetchInstalledModels() {
+	onMount(async () => {
+		if (isVideo) return;
 		try {
-			const res = await apiFetch('/api/models/registry');
-			if (res.ok) {
-				const data = await res.json();
-				installedModels = (data.models ?? []).filter((m: any) => m.installed);
-				// Use system default model, fall back to yolo11n, then first installed
-				const systemDefault = data.default_model || 'yolo11n';
-				selectedModel =
-					installedModels.find((m) => m.name === systemDefault)?.name ||
-					installedModels.find((m) => m.name === 'yolo11n')?.name ||
-					installedModels[0]?.name ||
-					'';
-			}
-		} catch (err) {
-			console.error('Failed to fetch models:', err);
+			camera = await api<Camera>(`/api/cameras/${id}`);
+			editor.zones = camera.zones;
+			pictureClasses = camera.classes;
+			model = camera.model_name;
+			fps = camera.fps;
+			confidence = camera.confidence_threshold;
+		} catch (error) {
+			loadError = errorMessage(error);
 		}
-	}
+	});
 
-	function handleZoneCreated(points: Point[]) {
-		pushHistory();
-		const newZone: Zone = {
-			id: crypto.randomUUID(),
-			points: points,
-			type: drawingMode,
-			name: `${drawingMode === 'line' ? 'Line' : 'Zone'} ${zones.length + 1}`,
-			classes: [],
-			color: pickZoneColor(zones.map((z) => z.color).filter((c): c is string => !!c)),
-			direction: 'both'
+	$effect(() => {
+		if (isVideo && !model) model = models.defaultName;
+	});
+
+	$effect(() => {
+		classes = [];
+		if (!isInstalled) return;
+		const name = model;
+		api<string[]>(`/api/models/${name}/classes`)
+			.then((names) => {
+				if (name === model) classes = names;
+			})
+			.catch(() => {});
+	});
+
+	const uploads = new AbortController();
+
+	beforeNavigate(({ willUnload, cancel }) => {
+		if (!sending) return;
+		if (willUnload || !confirm('The upload has not finished. Stop it?')) cancel();
+		else uploads.abort();
+	});
+
+	function settings() {
+		return {
+			zones: editor.zones,
+			// Zones have their own classes.
+			classes: editor.zones.length > 0 ? [] : pictureClasses,
+			model_name: model,
+			fps,
+			confidence_threshold: confidence
 		};
-		zones = [...zones, newZone];
-		selectedZoneId = newZone.id;
 	}
 
-	function handleZoneRenamed(id: string, name: string) {
-		pushHistory();
-		zones = zones.map((z) => (z.id === id ? { ...z, name: name } : z));
+	async function saveCamera() {
+		const json = { ...settings(), status: 'active' };
+		await api(`/api/cameras/${id}`, { method: 'PUT', json });
+		await goto(`/livestream/${id}`);
 	}
 
-	function handleZoneClassesChanged(id: string, classes: string[]) {
-		pushHistory();
-		zones = zones.map((z) => (z.id === id ? { ...z, classes: classes } : z));
-	}
-
-	function handleZoneDirectionChanged(id: string, direction: 'both' | 'in' | 'out') {
-		pushHistory();
-		zones = zones.map((z) => (z.id === id ? { ...z, direction } : z));
-	}
-
-	function handleZoneSelected(id: string | null) {
-		selectedZoneId = id;
-	}
-
-	// History snapshot is taken in the canvas via onBeforeEdit at drag/insert start,
-	// so per-frame point updates don't push history.
-	function handleZoneUpdated(id: string, newPoints: Point[]) {
-		zones = zones.map((z) => (z.id === id ? { ...z, points: newPoints } : z));
-	}
-
-	function deleteZoneById(id: string) {
-		pushHistory();
-		zones = zones.filter((z) => z.id !== id);
-		if (selectedZoneId === id) {
-			selectedZoneId = null;
+	async function sendVideo(file: File) {
+		sending = { name: file.name, percent: 0 };
+		try {
+			const json = { filename: file.name, ...settings() };
+			const task = await api<VideoTask>('/api/videos', { method: 'POST', json });
+			const onprogress = (percent: number) => (sending = { name: file.name, percent });
+			await upload(`/api/videos/${task.id}/file`, file, onprogress, uploads.signal);
+			return task.id;
+		} finally {
+			sending = undefined;
 		}
 	}
 
-	function handleDeleteZone(id: string, e: MouseEvent) {
-		e.stopPropagation();
-		deleteZoneById(id);
-	}
-
-	function handleKeydown(e: KeyboardEvent) {
-		const target = e.target as HTMLElement | null;
-		if (
-			target &&
-			(target.tagName === 'INPUT' ||
-				target.tagName === 'TEXTAREA' ||
-				target.tagName === 'SELECT' ||
-				target.isContentEditable)
-		) {
-			return;
+	/** Videos that were sent leave the list, so that trying again only sends the rest. */
+	async function sendVideos() {
+		const isSingle = chosen.files.length === 1;
+		let lastId = '';
+		while (chosen.files.length > 0) {
+			lastId = await sendVideo(chosen.files[0]);
+			// The page shows the last one until it is left.
+			if (chosen.files.length === 1) break;
+			chosen.files = chosen.files.slice(1);
 		}
-
-		// Cmd/Ctrl+Z → undo
-		if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z' && !e.shiftKey) {
-			e.preventDefault();
-			undo();
-			return;
-		}
-
-		// Esc → cancel in-progress drawing
-		if (e.key === 'Escape') {
-			if (currentPoints.length > 0 || isDrawing) {
-				e.preventDefault();
-				currentPoints = [];
-				isDrawing = false;
-			}
-			return;
-		}
-
-		// Backspace / Delete
-		if (e.key === 'Backspace' || e.key === 'Delete') {
-			if (currentPoints.length > 0) {
-				e.preventDefault();
-				currentPoints = currentPoints.slice(0, -1);
-				if (currentPoints.length === 0) isDrawing = false;
-			} else if (selectedZoneId) {
-				e.preventDefault();
-				deleteZoneById(selectedZoneId);
-			}
-		}
-	}
-
-	onMount(() => {
-		window.addEventListener('keydown', handleKeydown);
-	});
-
-	onDestroy(() => {
-		if (typeof window !== 'undefined') {
-			window.removeEventListener('keydown', handleKeydown);
-		}
-	});
-
-	async function handleProcess(mode: 'zone-based' | 'full-frame') {
-		if (!videoStore.videoUrl && videoStore.videoType !== 'stream') {
-			alert('No video or stream source available');
-			return;
-		}
-
-		const finalZones = mode === 'full-frame' ? [] : zones;
-		const finalGlobalClasses = mode === 'zone-based' ? [] : fullFrameClasses;
-
-		if (videoStore.videoType === 'file' && videoStore.videoUrl) {
-			// --- File Upload Flow ---
-			const response = await fetch(videoStore.videoUrl);
-			const blob = await response.blob();
-			const file = new File([blob], 'video.mp4', { type: 'video/mp4' });
-
-			const formData = new FormData();
-			formData.append('video', file);
-			const normalizedZones = finalZones.map((z) => ({
-				...z,
-				points: z.points.map((p) => ({
-					x: videoNaturalWidth ? p.x / videoNaturalWidth : 0,
-					y: videoNaturalHeight ? p.y / videoNaturalHeight : 0
-				}))
-			}));
-
-			formData.append('zones', JSON.stringify(normalizedZones));
-			formData.append('classes', JSON.stringify(finalGlobalClasses));
-			formData.append('model_name', selectedModel);
-			formData.append('fps', String(fps));
-			formData.append('confidence_threshold', String(confidenceThreshold));
-
-			apiFetch(`/api/video/${taskId}/process`, {
-				method: 'POST',
-				body: formData
-			}).catch((err) => console.error('Upload failed:', err));
-
-			goto(`/video-analytics/${taskId}`, { replaceState: true });
-		} else {
-			// --- Camera Analytics Flow ---
-			try {
-				const normalizedZones = finalZones.map((z) => ({
-					...z,
-					points: z.points.map((p) => ({
-						x: videoNaturalWidth ? p.x / videoNaturalWidth : 0,
-						y: videoNaturalHeight ? p.y / videoNaturalHeight : 0
-					}))
-				}));
-
-				const consolidatedClasses = Array.from(
-					new Set([...finalGlobalClasses, ...finalZones.flatMap((z) => z.classes || [])])
-				);
-
-				const response = await apiFetch(`/api/cameras/${taskId}`, {
-					method: 'PUT',
-					headers: { 'Content-Type': 'application/json' },
-					body: JSON.stringify({
-						zones: JSON.stringify(normalizedZones),
-						classes: JSON.stringify(consolidatedClasses),
-						model_name: selectedModel,
-						fps: fps,
-						confidence_threshold: confidenceThreshold,
-						status: 'active'
-					})
-				});
-
-				if (!response.ok) {
-					const errData = await response.json().catch(() => ({ detail: 'Unknown error' }));
-					throw new Error(errData.detail || 'Failed to save camera configuration');
-				}
-
-				goto(`/livestream/${taskId}`, { replaceState: true });
-			} catch (err) {
-				console.error(err);
-				alert('Camera configuration error: ' + String(err));
-			}
-		}
+		await goto(isSingle ? `/video-analytics/${lastId}` : '/video-analytics');
+		chosen.files = [];
 	}
 </script>
 
-<svelte:head>
-	<title>Create · Locus</title>
-</svelte:head>
+<Page {title} {back}>
+	{#snippet actions()}
+		{#if ready}
+			<button
+				class="btn btn-primary"
+				disabled={save.busy || !isInstalled || editor.draft.length > 0}
+				onclick={() => save.run(isVideo ? sendVideos : saveCamera)}
+			>
+				{sending
+					? `Uploading ${sending.percent}%`
+					: save.busy
+						? 'Saving…'
+						: isVideo
+							? `Process ${plural(chosen.files.length, 'video')}`
+							: isActive
+								? 'Save changes'
+								: 'Start counting'}
+			</button>
+		{/if}
+	{/snippet}
 
-<div class="flex h-[calc(100vh-4rem)] flex-1 flex-col gap-4 overflow-hidden p-4">
-	<!-- Main Content -->
-	<div class="flex min-h-0 flex-1 flex-col gap-4 lg:flex-row">
-		<!-- Left: Video Canvas -->
-		<Card.Root class="flex min-h-[250px] flex-col overflow-hidden p-0 lg:flex-[3]">
-			<VideoPreview
-				cameraId={taskId}
-				{zones}
-				{selectedZoneId}
-				{drawingMode}
-				onZoneCreated={handleZoneCreated}
-				onZoneSelected={handleZoneSelected}
-				onZoneUpdated={handleZoneUpdated}
-				onBeforeEdit={pushHistory}
-				bind:naturalWidth={videoNaturalWidth}
-				bind:naturalHeight={videoNaturalHeight}
-				bind:currentPoints
-				bind:isDrawing
-			/>
-		</Card.Root>
-
-		<!-- Right: Tools -->
-		<div class="flex min-h-0 flex-1 flex-col overflow-hidden lg:max-w-[400px]">
-			<ToolsPanel
-				{zones}
-				{selectedZoneId}
-				{drawingMode}
-				{fullFrameClasses}
-				{selectedModel}
-				{installedModels}
-				{fps}
-				onDrawingModeChange={(mode) => (drawingMode = mode)}
-				onZoneSelected={handleZoneSelected}
-				onDeleteZone={handleDeleteZone}
-				onProcess={handleProcess}
-				onZoneRenamed={handleZoneRenamed}
-				onZoneClassesChanged={handleZoneClassesChanged}
-				onZoneDirectionChanged={handleZoneDirectionChanged}
-				onFullFrameClassesChanged={(classes) => (fullFrameClasses = classes)}
-				onModelChange={(model) => (selectedModel = model)}
-				onFpsChange={(v) => (fps = v)}
-				{confidenceThreshold}
-				onConfidenceThresholdChange={(v) => (confidenceThreshold = v)}
-			/>
+	{#if save.error}<p class="notice notice-danger" role="alert">{save.error}</p>{/if}
+	{#if sending}
+		<div class="notice" role="status">
+			<p class="wrap-anywhere">Uploading {sending.name}</p>
+			<Progress class="mt-2" label="Upload" value={sending.percent} />
+			{#if chosen.files.length > 1}<p class="note mt-1">{chosen.files.length - 1} more</p>{/if}
 		</div>
-	</div>
-</div>
+	{/if}
+	{#if loadError}
+		<p class="notice notice-danger" role="alert">{loadError}</p>
+	{:else if isVideo && chosen.files.length === 0}
+		<Empty text="No videos chosen">
+			<p><a class="link" href="/video-analytics">Choose the videos</a> again to process them.</p>
+		</Empty>
+	{:else if !camera && !isVideo}
+		<p class="text-muted-foreground">Loading</p>
+	{:else}
+		<div class="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_19rem] xl:gap-8">
+			<DrawingArea {editor} {width} {height}>
+				{#if isVideo}
+					<VideoPreview file={chosen.files[0]} bind:width bind:height />
+				{:else if camera}
+					<LivePicture
+						path="/api/cameras/{id}/preview-stream"
+						alt="Picture of {camera.name}"
+						bind:width
+						bind:height
+					/>
+				{/if}
+			</DrawingArea>
+
+			<div class="grid min-w-0 content-start gap-5">
+				{#if chosen.files.length > 1}
+					<section>
+						<h2 class="section-title mb-2">
+							{plural(chosen.files.length, 'video')}, same settings
+						</h2>
+						<ul class="list max-h-40 overflow-y-auto">
+							{#each chosen.files as file (file)}
+								<li class="truncate px-3 py-2" title={file.name}>{file.name}</li>
+							{/each}
+						</ul>
+					</section>
+				{/if}
+
+				<section class="grid gap-2">
+					<h2 class="section-title">Zones</h2>
+					{#if editor.zones.length > 0}
+						<ZoneList
+							zones={editor.zones}
+							bind:selectedId={editor.selectedId}
+							{classes}
+							onchange={editor.change}
+							ondelete={editor.remove}
+						/>
+					{:else}
+						<p class="text-muted-foreground">Counting across the whole picture.</p>
+						<div class="field">
+							Objects to count
+							<ClassPicker
+								{classes}
+								selected={pictureClasses}
+								onchange={(names) => (pictureClasses = names)}
+							/>
+						</div>
+					{/if}
+				</section>
+
+				<section class="grid gap-3 border-t pt-4">
+					<h2 class="section-title">Detection</h2>
+					{#if models.loaded && model}
+						<DetectionSettings models={models.list} bind:model bind:fps bind:confidence />
+					{:else if models.error}
+						<p class="notice notice-danger" role="alert">{models.error}</p>
+					{:else}
+						<p class="text-muted-foreground">Loading</p>
+					{/if}
+				</section>
+			</div>
+		</div>
+	{/if}
+</Page>

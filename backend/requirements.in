@@ -1,0 +1,13 @@
+# Direct dependencies. After a change, update the lock file:
+# uv pip compile --universal --python-version 3.11 --no-annotate requirements.in -o requirements.txt
+argon2-cffi
+fastapi
+httptools
+imageio-ffmpeg
+numpy
+onnxruntime
+opencv-python-headless
+psutil
+pydantic-settings
+uvicorn
+uvloop

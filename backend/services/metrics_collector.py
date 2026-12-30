@@ -114,7 +114,7 @@ class MetricsCollector:
         }
 
     def _own_processes(self) -> list[dict]:
-        """The backend and the ffmpeg processes it started."""
+        """The server and the ffmpeg processes it started."""
         me = psutil.Process()
         current = {p.pid: p for p in [me, *me.children(recursive=True)]}
         # Keep the old objects, they remember the last CPU reading.
@@ -125,7 +125,7 @@ class MetricsCollector:
                 rows.append(
                     {
                         "pid": process.pid,
-                        "name": "backend" if process.pid == me.pid else process.name(),
+                        "name": process.name().split("-")[0],
                         "cpu_percent": process.cpu_percent(),
                         "memory_mb": round(process.memory_info().rss / 1024**2, 1),
                     }
@@ -137,7 +137,6 @@ class MetricsCollector:
     def storage(self) -> dict:
         disk = psutil.disk_usage(str(settings.data_dir))
         videos, video_files = _folder_size(settings.videos_dir)
-        archives, _ = _folder_size(settings.archives_dir)
         return {
             "total": {
                 "used_gb": round(disk.used / 1024**3, 1),
@@ -146,9 +145,7 @@ class MetricsCollector:
                 "percent": disk.percent,
             },
             "videos": {"size_gb": round(videos / 1024**3, 2), "file_count": video_files},
-            "database": {"size_mb": round(_file_size(Path(settings.database_path)) / 1024**2, 2)},
-            "duckdb": {"size_mb": round(_file_size(settings.telemetry_path) / 1024**2, 2)},
-            "archives": {"size_mb": round(archives / 1024**2, 2)},
+            "database": {"size_mb": round(_file_size(settings.database_path) / 1024**2, 2)},
         }
 
 
