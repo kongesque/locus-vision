@@ -11,7 +11,7 @@ Count people and track objects from your own cameras with YOLO models. It runs o
 
 ## Features
 
-- **Count:** draw zones and lines on the camera view to count people, vehicles and other objects.
+- **Count:** draw zones and lines on the camera view to count people, vehicles and other objects. An object counts when the center of its box enters the zone or crosses the line.
 - **Watch live:** RTSP and USB cameras, with detections, heatmaps and an event feed.
 - **Look back:** peak hours, time spent in a zone, heatmaps and CSV or JSON export.
 - **Process recordings:** upload videos and they run in a queue.

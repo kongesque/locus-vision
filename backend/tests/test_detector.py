@@ -29,6 +29,15 @@ def test_boxes_are_in_frame_pixels(tmp_path):
     assert detector.detect(frame, conf=0.95).shape == (0, 6)
 
 
+def test_nms_suppresses_an_overlapping_box_with_a_different_class():
+    rows = np.array(
+        [[40, 40, 22, 32, 0.95, 0.01], [41, 40, 22, 32, 0.01, 0.9], [85, 50, 12, 16, 0.01, 0.78]]
+    )
+    kept = OnnxDetector._decode(rows, 1, 0, 0, 0.1, None)
+    assert kept[:, 5].tolist() == [0, 1]
+    assert kept[:, 4].tolist() == [0.95, 0.78]
+
+
 def test_class_names(tmp_path):
     path = tmp_path / "m.onnx"
     assert OnnxDetector(make_model(path, names="{0: 'cat', 1: 'dog'}")).names == {
