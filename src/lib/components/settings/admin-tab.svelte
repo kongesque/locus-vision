@@ -75,7 +75,7 @@
 		<p class="notice notice-danger" role="alert">{userAction.error}</p>
 	{/if}
 	<div class="table-frame">
-		<table class="table">
+		<table class="table max-sm:[&_td]:px-1.5 max-sm:[&_th]:px-1.5">
 			<thead>
 				<tr>
 					<th>User</th>
@@ -88,7 +88,7 @@
 				{#each users as user (user.id)}
 					{const isSelf = $derived(user.id === userId)}
 					<tr>
-						<td class="min-w-28 wrap-anywhere">
+						<td class="wrap-anywhere">
 							{user.name}{isSelf ? ' (you)' : ''}
 							<span class="note block">{user.email}</span>
 						</td>

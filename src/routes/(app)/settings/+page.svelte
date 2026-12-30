@@ -25,7 +25,7 @@
 			<a
 				href="?tab={tab.id}"
 				class={[
-					'-mb-px inline-flex min-h-11 items-center border-b transition-colors',
+					'-mb-px inline-flex min-h-11 items-center border-b',
 					tab.id === current
 						? 'border-foreground font-semibold'
 						: 'border-transparent text-muted-foreground hover:text-foreground'

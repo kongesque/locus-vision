@@ -38,10 +38,10 @@
 					<a
 						{href}
 						class={[
-							'flex h-11 items-center gap-2.5 rounded-lg px-2.5 transition-colors md:h-9',
+							'flex h-11 items-center gap-2.5 rounded-md px-2.5 md:pointer-fine:h-8',
 							isCurrent(href)
-								? 'bg-muted font-medium text-foreground'
-								: 'text-muted-foreground hover:bg-muted hover:text-foreground'
+								? 'bg-muted font-semibold text-foreground'
+								: 'text-muted-foreground hover:bg-surface hover:text-foreground'
 						]}
 						aria-current={isCurrent(href) ? 'page' : undefined}
 						aria-label={withText ? undefined : label}
@@ -61,11 +61,11 @@
 
 <aside
 	class={[
-		'sticky top-0 hidden h-dvh w-14 shrink-0 flex-col gap-4 border-r bg-surface p-2 md:flex',
-		open && 'lg:w-48'
+		'sticky top-0 hidden h-dvh w-14 shrink-0 flex-col gap-3 border-r bg-background p-2 md:flex',
+		open && 'lg:w-44'
 	]}
 >
-	<div class="mt-1 flex h-9 items-center gap-2.5 px-2.5 font-semibold">
+	<div class="mt-0.5 flex h-9 items-center gap-2.5 px-2.5 font-semibold">
 		<Logo class="size-5 shrink-0" />
 		{#if open}<span class="hidden lg:inline">Locus</span>{/if}
 	</div>
@@ -81,7 +81,7 @@
 	</button>
 </aside>
 
-<div class="sticky top-0 z-10 flex h-14 items-center gap-2 border-b bg-surface px-2 md:hidden">
+<div class="sticky top-0 z-10 flex h-14 items-center gap-2 border-b bg-background px-2 md:hidden">
 	<button
 		class="btn btn-quiet btn-icon"
 		aria-label="Open the menu"
@@ -101,11 +101,11 @@
 	bind:this={menu}
 	id="main-menu"
 	onclose={() => (menuOpen = false)}
-	class="h-dvh max-h-none w-64 border-r bg-surface p-2 text-foreground md:hidden"
+	class="h-dvh max-h-none w-64 max-w-[calc(100%-2rem)] border-r bg-background p-2 text-foreground md:hidden"
 	aria-label="Menu"
 	onclick={(e) => e.target === menu && menu.close()}
 >
-	<div class="mb-3 flex h-9 items-center justify-between pl-2.5 font-medium">
+	<div class="mb-2 flex h-11 items-center justify-between pl-2.5 font-semibold">
 		Locus
 		<button
 			class="btn btn-quiet btn-icon"

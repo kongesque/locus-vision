@@ -20,11 +20,13 @@
 	<title>{title} · Locus</title>
 </svelte:head>
 
-<div class="mx-auto flex max-w-[90rem] min-w-0 flex-col gap-6 px-4 py-5 md:px-6 md:py-7 xl:px-8">
-	<header class="grid gap-3 border-b pb-4 sm:flex sm:flex-wrap sm:items-end sm:justify-between">
+<div
+	class="mx-auto flex max-w-[90rem] min-w-0 flex-col gap-5 px-4 py-5 md:gap-6 md:px-6 md:py-7 xl:px-8"
+>
+	<header class="grid gap-3 border-b pb-3 sm:flex sm:flex-wrap sm:items-end sm:justify-between">
 		<div class="min-w-0">
 			{#if back}
-				<a class="btn btn-quiet mb-1 -ml-2" href={back.href} aria-label="Back to {back.label}">
+				<a class="btn btn-quiet mb-0.5 -ml-2" href={back.href} aria-label="Back to {back.label}">
 					<Icon name="chevron-left" />
 					{back.label}
 				</a>

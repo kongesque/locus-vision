@@ -120,7 +120,7 @@
 		</Empty>
 	{:else if report}
 		{const { rows, peak, heatmap } = $derived(report)}
-		<dl class="grid grid-cols-3 gap-px overflow-hidden rounded-xl border bg-border">
+		<dl class="grid grid-cols-3 gap-px overflow-hidden rounded-lg border bg-border">
 			<Stat label="Busiest hour" value={peak.total_events ? formatHour(peak.peak_hour) : '—'} />
 			<Stat label="Visits and crossings" value={peak.total_events.toLocaleString()} />
 			<Stat
@@ -166,8 +166,8 @@
 								<tbody>
 									{#each rows.slice(0, MAX_ROWS) as row (`${row.bucket} ${row.zone_id} ${row.direction}`)}
 										<tr>
-											<td class="whitespace-nowrap">{formatDate(new Date(row.bucket))}</td>
-											<td class="min-w-28 wrap-anywhere">
+											<td>{formatDate(new Date(row.bucket))}</td>
+											<td class="wrap-anywhere">
 												{row.zone}{row.direction ? `, ${DIRECTIONS[row.direction]}` : ''}
 											</td>
 											<td class="number">{row.visits.toLocaleString()}</td>

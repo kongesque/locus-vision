@@ -35,7 +35,7 @@
 	}
 </script>
 
-<section class="overflow-hidden rounded-xl border bg-surface" aria-labelledby="events-heading">
+<section class="overflow-hidden rounded-lg border bg-surface" aria-labelledby="events-heading">
 	<div class="flex items-center justify-between gap-2 px-4 py-2">
 		<h2 id="events-heading" class="section-title">Events</h2>
 		{#if list.length > 0 || paused}

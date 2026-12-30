@@ -23,29 +23,29 @@
 /* src/app.html has the background colors too. */
 :root {
 	color-scheme: dark;
-	--background: #111110;
-	--surface: #191918;
-	--muted: #272726;
-	--foreground: #f0f0ed;
-	--muted-foreground: #ababaa;
-	--border: rgb(255 255 255 / 0.1);
-	--input: #626260;
-	--accent: #8db4e6;
-	--success: #6cc495;
+	--background: #181917;
+	--surface: #21221f;
+	--muted: #2c2d2a;
+	--foreground: #efefeb;
+	--muted-foreground: #b2b4ad;
+	--border: #383a35;
+	--input: #777a71;
+	--accent: #a5c4e3;
+	--success: #7fc5a1;
 	--warning: #dcae5f;
 	--danger: #f08a80;
 }
 :root.light {
 	color-scheme: light;
-	--background: #fafaf9;
+	--background: #f8f8f5;
 	--surface: #ffffff;
-	--muted: #eeefec;
-	--foreground: #171717;
-	--muted-foreground: #636363;
-	--border: rgb(0 0 0 / 0.1);
-	--input: #8a8a86;
-	--accent: #2f66a8;
-	--success: #1f7a4d;
+	--muted: #eceee8;
+	--foreground: #20211e;
+	--muted-foreground: #595d55;
+	--border: #d9dcd4;
+	--input: #7c8077;
+	--accent: #2f5f92;
+	--success: #206d46;
 	--warning: #8f5f0a;
 	--danger: #b93227;
 }
@@ -97,7 +97,7 @@
 
 @layer components {
 	.page-title {
-		@apply text-2xl leading-tight font-semibold tracking-tight;
+		@apply text-2xl leading-tight font-semibold tracking-tight md:text-[1.625rem];
 	}
 	.section-title {
 		@apply text-[0.9375rem] font-semibold;
@@ -106,11 +106,11 @@
 		@apply text-xs font-normal text-muted-foreground;
 	}
 	.link {
-		@apply underline decoration-input underline-offset-4 transition-colors hover:decoration-foreground;
+		@apply underline decoration-input underline-offset-4 hover:decoration-foreground;
 	}
 
 	.btn {
-		@apply inline-flex h-9 shrink-0 items-center justify-center gap-2 rounded-lg border px-3 font-medium whitespace-nowrap transition-colors hover:bg-muted md:h-8;
+		@apply inline-flex h-9 shrink-0 items-center justify-center gap-2 rounded-md border px-3 font-medium whitespace-nowrap hover:bg-muted md:h-8;
 		&:disabled {
 			@apply pointer-events-none opacity-45;
 		}
@@ -133,7 +133,7 @@
 
 	/* 16 px on phones, because Safari zooms in on smaller ones. */
 	.input {
-		@apply h-9 w-full min-w-0 rounded-lg border border-input bg-transparent px-3 text-base font-normal transition-colors placeholder:text-muted-foreground hover:border-muted-foreground sm:text-sm md:h-8;
+		@apply h-9 w-full min-w-0 rounded-md border border-input bg-transparent px-3 text-base font-normal placeholder:text-muted-foreground hover:border-muted-foreground sm:text-sm md:h-8;
 		&:disabled {
 			@apply pointer-events-none opacity-45;
 		}
@@ -174,9 +174,9 @@
 	}
 	/* Radio buttons side by side, one is selected */
 	.segments {
-		@apply inline-flex rounded-lg border p-0.5;
+		@apply inline-flex rounded-md border p-0.5;
 		& label {
-			@apply flex h-8 items-center rounded-md px-3 text-muted-foreground transition-colors hover:text-foreground;
+			@apply flex h-8 items-center rounded-md px-3 text-muted-foreground hover:text-foreground;
 			&:has(:checked) {
 				@apply bg-muted text-foreground;
 			}
@@ -190,7 +190,7 @@
 	}
 
 	.card {
-		@apply rounded-xl border p-4;
+		@apply rounded-lg border p-4;
 	}
 	/* One line with a text on the left and a control on the right */
 	.row {
@@ -198,10 +198,10 @@
 	}
 	/* A list with a line between the entries */
 	.list {
-		@apply divide-y overflow-hidden rounded-xl border;
+		@apply divide-y overflow-hidden rounded-lg border;
 	}
 	.table-frame {
-		@apply relative overflow-x-auto rounded-xl border;
+		@apply relative overflow-x-auto rounded-lg border;
 	}
 	.table {
 		@apply w-full text-left;
@@ -216,47 +216,36 @@
 		}
 	}
 	.notice {
-		@apply rounded-xl border px-4 py-3;
+		@apply rounded-lg border px-4 py-3;
 	}
 	.notice-danger {
 		@apply border-danger/40 text-danger;
 	}
 	/* Black area for a camera picture or a video */
 	.screen {
-		@apply overflow-hidden rounded-xl bg-black text-neutral-400 ring-1 ring-border;
+		@apply overflow-hidden rounded-lg bg-black text-neutral-400 ring-1 ring-border;
 	}
 
-	@media (pointer: coarse) {
+	@media (width < 48rem), (pointer: coarse) {
 		.btn,
 		.input,
 		.segments label,
-		.check {
+		.check,
+		summary {
 			min-height: 2.75rem;
 		}
 		.btn-icon {
 			min-width: 2.75rem;
+		}
+		summary {
+			align-content: center;
 		}
 		input[type='range'] {
 			height: 2.75rem;
 		}
 	}
 
-	dialog {
-		transition:
-			opacity 120ms,
-			transform 120ms,
-			display 120ms allow-discrete,
-			overlay 120ms allow-discrete;
-		opacity: 0;
-		&::backdrop {
-			background: rgb(0 0 0 / 0.6);
-		}
-		&[open] {
-			opacity: 1;
-			@starting-style {
-				opacity: 0;
-				transform: translateY(4px);
-			}
-		}
+	dialog::backdrop {
+		background: rgb(0 0 0 / 0.6);
 	}
 }
