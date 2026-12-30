@@ -161,6 +161,9 @@ def test_viewers_get_pictures_and_events(api, camera):
         assert not any(v.wanted_width for v in stream._viewers)
         for size in ("large", "small", "large"):
             socket.send_text(size)
+            (box,) = receive(socket, "boxes")["boxes"]
+            assert (box["label"], box["state"]) == ("car", "inside")
+            assert 0 < box["x"] < box["x"] + box["w"] < 1
             assert receive_picture(socket).startswith(b"\xff\xd8")
         # Without a new request there is no other picture.
         frames = stream.stats.total_frames

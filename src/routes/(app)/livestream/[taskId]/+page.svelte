@@ -87,7 +87,7 @@
 	{#if camera.data}
 		<div class="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_19rem] xl:gap-6">
 			<div class="grid content-start gap-2">
-				<LiveView {live} {name} {details} bind:width bind:height />
+				<LiveView {live} {name} {zones} {details} bind:width bind:height />
 				{#if hasOneWayLine && canNotify()}
 					<label class="check text-muted-foreground">
 						<input type="checkbox" checked={notifications} onchange={toggleNotifications} />

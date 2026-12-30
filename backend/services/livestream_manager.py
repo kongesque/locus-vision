@@ -135,11 +135,11 @@ class LiveStream:
                 self._publish(result, now)
                 waiting = [(v, v.wanted_width) for v in self._viewers if v.wanted_width]
                 if waiting:
-                    engine.draw_annotations(frame, result)
+                    boxes = self._boxes(result, frame)
                     widths = {width for _, width in waiting}
                     pictures = {w: encode_jpeg(shrink(frame, w)) for w in widths}
                     for viewer, width in waiting:
-                        viewer.send_picture(pictures[width])
+                        viewer.send_picture(pictures[width], boxes)
                 if started >= next_update:
                     next_update = started + UPDATE_SECONDS
                     self._counts = {
@@ -156,6 +156,31 @@ class LiveStream:
         finally:
             capture.release()
         return "Stopped."
+
+    @staticmethod
+    def _boxes(result, frame) -> dict:
+        """What the page draws on this picture. Positions are 0 to 1."""
+        h, w = frame.shape[:2]
+        return {
+            "type": "boxes",
+            "boxes": [
+                {
+                    "id": box["id"],
+                    "label": box["label"],
+                    "x": round(box["x"] / w, 4),
+                    "y": round(box["y"] / h, 4),
+                    "w": round(box["w"] / w, 4),
+                    "h": round(box["h"] / h, 4),
+                    "state": "inside"
+                    if box["in_zone"]
+                    else "counted"
+                    if box["is_counted"]
+                    else "seen",
+                    "seconds": int(box["dwell_time"]),
+                }
+                for box in result.boxes
+            ],
+        }
 
     def _publish(self, result, now: float) -> None:
         self._history.add(result)

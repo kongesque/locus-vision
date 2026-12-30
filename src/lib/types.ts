@@ -44,6 +44,20 @@ export interface Camera {
 	classes: string[];
 }
 
+/** An object in a live picture. Positions are 0 to 1. */
+export interface Box {
+	id: number;
+	label: string;
+	x: number;
+	y: number;
+	w: number;
+	h: number;
+	/** "inside" a zone or on a line now, "counted" before, or only "seen" */
+	state: 'seen' | 'counted' | 'inside';
+	/** Time in the zone */
+	seconds: number;
+}
+
 export interface VideoTask {
 	id: string;
 	filename: string;

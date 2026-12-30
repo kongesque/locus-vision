@@ -34,8 +34,11 @@ class Viewer:
         """Can be called from any thread, like the other methods below."""
         self._send(message)
 
-    def send_picture(self, jpeg: bytes) -> None:
+    def send_picture(self, jpeg: bytes, boxes: dict | None = None) -> None:
+        """The objects in a picture come right before it. The page draws them."""
         self.wanted_width = 0
+        if boxes:
+            self._send(boxes)
         self._send(jpeg)
 
     def close(self) -> None:

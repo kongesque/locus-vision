@@ -1,15 +1,28 @@
 <script lang="ts">
 	import type { Live } from '#lib/live.svelte.ts';
+	import type { Zone } from '#lib/types.ts';
+	import LiveBoxes from './live-boxes.svelte';
 
 	interface Props {
 		live: Live;
 		alt: string;
+		/** Drawn on the picture, together with the objects */
+		zones?: Zone[];
+		/** Without the names of the objects */
+		small?: boolean;
 		/** Size of the picture, 0 until it is known */
 		width?: number;
 		height?: number;
 	}
 
-	let { live, alt, width = $bindable(0), height = $bindable(0) }: Props = $props();
+	let {
+		live,
+		alt,
+		zones = [],
+		small,
+		width = $bindable(0),
+		height = $bindable(0)
+	}: Props = $props();
 
 	const playing = $derived(live.state === 'live' && live.picture);
 
@@ -36,6 +49,9 @@
 			{onload}
 			onerror={live.shown}
 		/>
+	{/if}
+	{#if playing && width}
+		<LiveBoxes boxes={live.boxes} {zones} {width} {height} {small} />
 	{/if}
 	{#if !playing}
 		<p

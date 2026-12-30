@@ -26,7 +26,7 @@
 	class="group grid min-w-0 overflow-hidden rounded-lg border bg-surface hover:border-input"
 >
 	<div class="relative aspect-video bg-black text-neutral-400">
-		<LivePicture {live} alt="" />
+		<LivePicture {live} alt="" zones={camera.zones} small />
 	</div>
 	<div class="flex items-baseline justify-between gap-2 border-t px-3 py-2.5">
 		<span class="min-w-0 truncate font-medium" title={camera.name}>
