@@ -12,8 +12,8 @@
 	let { label, value, note, percent }: Props = $props();
 </script>
 
-<div class="pane">
-	<dt class="text-muted-foreground">{label}</dt>
+<div class="pane flex flex-col">
+	<dt class={['text-muted-foreground', !note && percent === undefined && 'mb-auto']}>{label}</dt>
 	<dd
 		class="mt-2 text-xl leading-none font-medium tracking-tight wrap-anywhere proportional-nums sm:text-3xl sm:leading-none"
 	>

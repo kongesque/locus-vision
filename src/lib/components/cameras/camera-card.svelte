@@ -44,7 +44,7 @@
 				<span class="min-w-0 flex-1 truncate font-medium group-hover:underline" title={camera.name}>
 					{camera.name}
 				</span>
-				<span class="total text-muted-foreground" title="Counted since the camera was started">
+				<span class="total ml-1 text-muted-foreground" title="Counted since the camera was started">
 					<span class="font-semibold text-foreground">{live.total?.toLocaleString() ?? '–'}</span>
 					counted
 				</span>

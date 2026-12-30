@@ -2,12 +2,12 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { api } from '#lib/api.ts';
+	import LiveBoxes from '#lib/components/cameras/live-boxes.svelte';
 	import ConfirmDialog from '#lib/components/confirm-dialog.svelte';
 	import MoreMenu from '#lib/components/more-menu.svelte';
 	import Page from '#lib/components/page.svelte';
 	import Progress from '#lib/components/progress.svelte';
 	import RenameDialog from '#lib/components/rename-dialog.svelte';
-	import VideoResult from '#lib/components/videos/video-result.svelte';
 	import VideoStatus from '#lib/components/videos/video-status.svelte';
 	import ZoneCounts from '#lib/components/zone-counts.svelte';
 	import { formatDate, parseUtc } from '#lib/format.ts';
@@ -18,11 +18,14 @@
 	let { data } = $props();
 
 	const path = `/api/videos/${page.params.taskId}`;
+	const back = { href: '/video-analytics', label: 'Videos' };
 	const polled = new Polled(
 		() => api<VideoTask>(path),
 		2000,
 		({ status }) => status === 'completed' || status === 'failed'
 	);
+	let width = $state(0);
+	let height = $state(0);
 	let renaming = $state(false);
 	let deleting = $state(false);
 
@@ -64,28 +67,13 @@
 	</div>
 	{#if task?.status === 'completed'}
 		<div class="flex items-center border-t py-1 pr-2 pl-4 md:pr-3 md:pl-5">
-			<span class="note flex-1">Download</span>
-			<a
-				class="btn btn-quiet"
-				href="{path}/result"
-				download="{name}.mp4"
-				aria-label="Download the video"
-			>
-				Video
-			</a>
-			<a
-				class="btn btn-quiet"
-				href="{path}/data"
-				download="{name}.json"
-				aria-label="Download the data"
-			>
-				Data
-			</a>
+			<span class="note flex-1">Boxes and counts of each picture</span>
+			<a class="btn btn-quiet" href="{path}/data" download="{name}.json">Download</a>
 		</div>
 	{/if}
 {/snippet}
 
-<Page title={name} back={{ href: '/video-analytics', label: 'Videos' }} full side={task && side}>
+<Page title={name} {back} full side={task && side} error={polled.error} loading={!task}>
 	{#snippet status()}
 		{#if task}<VideoStatus {task} />{/if}
 	{/snippet}
@@ -98,11 +86,18 @@
 		{/if}
 	{/snippet}
 
-	{#if polled.error}<p class="notice notice-danger m-4" role="alert">{polled.error}</p>{/if}
-
 	{#if task}
 		{#if task.status === 'completed'}
-			<VideoResult {task} />
+			<div class="relative aspect-video min-h-0 bg-black">
+				<img
+					bind:naturalWidth={width}
+					bind:naturalHeight={height}
+					class="absolute inset-0 size-full object-contain"
+					src="{path}/thumbnail"
+					alt="The middle of the video"
+				/>
+				{#if width}<LiveBoxes boxes={[]} zones={task.zones} {width} {height} />{/if}
+			</div>
 		{:else if task.status === 'failed'}
 			<div class="notice notice-danger m-auto max-w-md" role="alert">
 				<p class="font-medium">The video could not be processed.</p>
@@ -116,12 +111,12 @@
 				<p class="text-center text-muted-foreground">
 					{task.status === 'uploading'
 						? 'Processing starts after the upload finishes.'
-						: 'You can leave this page while the video is in the queue.'}
+						: task.status === 'processing'
+							? 'You can leave this page while the video is processed.'
+							: 'You can leave this page while the video is in the queue.'}
 				</p>
 			</div>
 		{/if}
-	{:else if !polled.error}
-		<p class="m-auto text-muted-foreground">Loading</p>
 	{/if}
 </Page>
 

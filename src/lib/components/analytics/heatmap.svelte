@@ -33,10 +33,10 @@
 			<canvas bind:this={canvas} class="absolute inset-0 size-full"></canvas>
 			<svg viewBox="0 0 1 1" preserveAspectRatio="none" class="absolute inset-0 size-full">
 				{#each zones as zone (zone.id)}
-					{const points = $derived(zone.points.map((p) => `${p.x},${p.y}`).join(' '))}
-					<svelte:element
-						this={zone.type === 'line' ? 'polyline' : 'polygon'}
-						{points}
+					<path
+						d="M{zone.points.map((p) => `${p.x} ${p.y}`).join('L')}{zone.type === 'line'
+							? ''
+							: 'z'}"
 						fill="none"
 						stroke={zone.color}
 						stroke-width="2"
@@ -47,6 +47,6 @@
 		</div>
 		<p class="note mt-3">Brighter areas had more detections.</p>
 	{:else}
-		<p class="text-muted-foreground">No objects in this period</p>
+		<p class="text-muted-foreground">No objects in this period.</p>
 	{/if}
 </section>

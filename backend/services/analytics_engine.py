@@ -18,18 +18,12 @@ WAIT_DISTANCE = 0.4  # or until an object moved by this part of its size
 BOUNDARY_FRACTION = 0.05
 VEHICLES = {"car", "truck", "bus", "train"}
 
-# Colors are in the BGR order of OpenCV.
-WHITE, BLACK = (255, 255, 255), (0, 0, 0)
-SEEN, COUNTED, INSIDE = (200, 200, 200), (150, 200, 110), (90, 175, 235)
-FONT = cv2.FONT_HERSHEY_SIMPLEX
-
 
 @dataclass
 class Zone:
     id: str
     name: str
     points: np.ndarray  # relative to the frame, 0 to 1
-    color: tuple[int, int, int]
     classes: list[int]  # empty: all classes
     is_line: bool
     direction: str  # lines only: "both", "in" or "out"
@@ -88,21 +82,6 @@ def crossing_direction(start, end, line_a, line_b) -> str | None:
     return "in" if after > before else "out"
 
 
-def _parse_color(hex_color: str) -> tuple[int, int, int]:
-    """#rrggbb to the BGR order OpenCV uses."""
-    try:
-        value = bytes.fromhex(hex_color.lstrip("#"))
-        return value[2], value[1], value[0]
-    except (ValueError, IndexError):
-        return 0, 255, 0
-
-
-def _drawing_size(frame: np.ndarray) -> tuple[float, int]:
-    """Text size and line width, so that drawings look the same at each resolution."""
-    size = max(frame.shape[0] / 720, 0.5)
-    return size, max(1, round(size))
-
-
 class AnalyticsEngine:
     """Keeps the state of one video or camera from frame to frame. Not thread-safe."""
 
@@ -152,7 +131,6 @@ class AnalyticsEngine:
             id=zone_id,
             name=zone.get("name") or zone_id[:8],
             points=np.array(points, dtype=np.float32),
-            color=_parse_color(zone.get("color") or ""),
             classes=self._class_ids(zone.get("classes")),
             is_line=is_line,
             direction=zone.get("direction") or "both",
@@ -404,42 +382,3 @@ class AnalyticsEngine:
             self._add_zone_event(
                 result, zone_id, "exit", track_id, label, obj.timestamp, obj.clock - entered
             )
-
-    # ── Drawing ──────────────────────────────────────────────────
-
-    def draw_annotations(self, frame: np.ndarray, result: FrameResult) -> None:
-        """Draw zones and boxes on the frame."""
-        h, w = frame.shape[:2]
-        size, line = _drawing_size(frame)
-        shapes = [(zone, (zone.points * [w, h]).astype(np.int32)) for zone in self.zones]
-        if any(not zone.is_line for zone in self.zones):
-            overlay = frame.copy()
-            for zone, points in shapes:
-                if not zone.is_line:
-                    cv2.fillPoly(overlay, [points], zone.color)
-            cv2.addWeighted(overlay, 0.1, frame, 0.9, 0, frame)
-        for zone, points in shapes:
-            cv2.polylines(frame, [points], not zone.is_line, zone.color, line + 1, cv2.LINE_AA)
-
-        pad = round(4 * size)
-        for box in result.boxes:
-            x1, y1 = int(box["x"]), int(box["y"])
-            x2, y2 = int(box["x"] + box["w"]), int(box["y"] + box["h"])
-            color = INSIDE if box["in_zone"] else COUNTED if box["is_counted"] else SEEN
-            text = f"{box['label']} {box['id']}"
-            if box["dwell_time"] > 0:
-                text += f", {box['dwell_time']:.0f}s"
-            (tw, th), _ = cv2.getTextSize(text, FONT, 0.5 * size, line)
-            cv2.rectangle(frame, (x1, y1), (x2, y2), color, line + 1)
-            cv2.rectangle(frame, (x1, y1 - th - 2 * pad), (x1 + tw + 2 * pad, y1), color, -1)
-            cv2.putText(
-                frame, text, (x1 + pad, y1 - pad), FONT, 0.5 * size, BLACK, line, cv2.LINE_AA
-            )
-
-    def draw_counts(self, frame: np.ndarray, result: FrameResult) -> None:
-        size, line = _drawing_size(frame)
-        lines = [f"{z.name}: {result.zone_counts.get(z.id, 0)}" for z in self.zones]
-        for i, text in enumerate(lines or [f"Count: {result.total_count}"], start=1):
-            position = (round(20 * size), round(36 * size * i))
-            for color, thickness in ((BLACK, 4 * line), (WHITE, 2 * line)):
-                cv2.putText(frame, text, position, FONT, size, color, thickness, cv2.LINE_AA)

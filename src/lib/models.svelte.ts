@@ -21,7 +21,7 @@ export class Models {
 
 	#downloading = $derived(Object.values(this.downloads).some((d) => d.status === 'downloading'));
 
-	/** Only admins may see the downloads. */
+	/** Leave out the downloads if nobody sees them. Only admins may. */
 	constructor(withDownloads = true) {
 		$effect(() => {
 			// Again when the settings close, where models are added and deleted.

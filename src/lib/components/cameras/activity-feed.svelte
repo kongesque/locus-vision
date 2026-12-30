@@ -70,7 +70,7 @@
 		</button>
 	</div>
 {:else}
-	<p class="px-4 py-3.5 text-muted-foreground md:pl-5">
+	<p class="px-4 py-5 text-muted-foreground md:px-5">
 		{filter ? 'No events match this filter.' : 'No events yet'}
 	</p>
 {/if}

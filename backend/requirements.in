@@ -3,7 +3,6 @@
 argon2-cffi
 fastapi
 httptools
-imageio-ffmpeg
 numpy
 onnxruntime
 opencv-python-headless

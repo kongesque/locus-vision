@@ -62,7 +62,7 @@
 	}
 </script>
 
-<div>
+<div class="settings">
 	<form onsubmit={saveProfile}>
 		<label class="setting">
 			Name
@@ -75,7 +75,7 @@
 		{#if isChanged}
 			<div class="setting">
 				<p class="text-danger" role="alert">{profile.error}</p>
-				<button class="btn" disabled={profile.busy}>Save</button>
+				<button class="btn btn-primary" disabled={profile.busy}>Save</button>
 			</div>
 		{/if}
 	</form>
@@ -142,7 +142,7 @@
 					<button type="button" class="btn" onclick={() => (changingPassword = false)}>
 						Cancel
 					</button>
-					<button class="btn" disabled={password.busy}>Change password</button>
+					<button class="btn btn-primary" disabled={password.busy}>Change password</button>
 				</div>
 			</div>
 		</form>
@@ -162,7 +162,7 @@
 				<button class="btn" onclick={() => (signingOut = true)}>All devices</button>
 			</div>
 		</div>
-		<div class="setting border-b-0">
+		<div class="setting">
 			<div>Delete account <span class="note">Cameras, videos and results stay.</span></div>
 			<button class="btn text-danger!" onclick={() => (deleting = true)}>Delete</button>
 		</div>

@@ -14,10 +14,12 @@
 		full?: boolean;
 		/** A second pane on the right. Then the page is as high as the window. */
 		side?: Snippet;
+		error?: string;
+		loading?: boolean;
 		children: Snippet;
 	}
 
-	let { title, back, status, actions, full = false, side, children }: Props = $props();
+	let { title, back, status, actions, full, side, error, loading, children }: Props = $props();
 </script>
 
 <svelte:head>
@@ -43,6 +45,12 @@
 			{@render actions?.()}
 		</header>
 		<div class={['flex min-w-0 flex-1 flex-col', full ? 'min-h-0' : 'gap-5 p-4 md:gap-6 md:p-5']}>
+			{#if error}
+				<p class={['notice notice-danger', full && 'm-4 md:mx-5']} role="alert">{error}</p>
+			{/if}
+			{#if loading && !error}
+				<p class="m-auto text-muted-foreground" role="status">Loading</p>
+			{/if}
 			{@render children()}
 		</div>
 	</div>

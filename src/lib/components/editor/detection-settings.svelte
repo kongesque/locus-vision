@@ -44,8 +44,10 @@
 		Frames per second <span>{fps}</span>
 	</span>
 	<input type="range" min="1" max="60" bind:value={fps} aria-describedby="fps-note" />
+	<span id="fps-note" class="note">
+		Smaller models and lower frame rates use less processing power.
+	</span>
 </label>
-<p id="fps-note" class="note">Smaller models and lower frame rates use less processing power.</p>
 <label class="field">
 	<span class="flex justify-between">
 		Minimum confidence <span>{Math.round(confidence * 100)}%</span>

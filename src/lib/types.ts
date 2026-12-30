@@ -68,8 +68,8 @@ export interface VideoTask {
 	progress: number;
 	created_at: string;
 	duration: string | null;
-	model_name: string | null;
-	fps: number | null;
+	model_name: string;
+	fps: number;
 	total_count: number | null;
 	/** By zone ID */
 	zone_counts: Record<string, number>;
@@ -82,7 +82,6 @@ export interface Model {
 	label: string;
 	size_mb: number;
 	installed: boolean;
-	custom: boolean;
 }
 
 export interface ModelList {
@@ -104,12 +103,10 @@ export interface SystemStats {
 		memory_used_mb: number;
 		memory_total_mb: number;
 	};
-	disk: { used_gb: number; free_gb: number; total_gb: number; percent: number };
+	disk: { free_gb: number; total_gb: number; percent: number };
 	detector: {
-		model_name: string | null;
-		inference_ms: { p50: number; p90: number; p99: number };
+		inference_ms: { p50: number; p90: number };
 		inferences: number;
-		avg_detections: number;
 	};
 	/** Only the cameras that are running. */
 	cameras: { id: string; name: string; fps: number }[];

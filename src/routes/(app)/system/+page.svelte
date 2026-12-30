@@ -9,9 +9,7 @@
 	const polled = new Polled(() => api<SystemStats>('/api/system/stats'), 5000);
 </script>
 
-<Page title="System" full>
-	{#if polled.error}<p class="notice notice-danger m-4" role="alert">{polled.error}</p>{/if}
-
+<Page title="System" full error={polled.error} loading={!polled.data}>
 	{#if polled.data}
 		{const { system, disk, detector, cameras } = $derived(polled.data)}
 		<dl class="panes grid-cols-2 border-b lg:grid-cols-4">
@@ -42,7 +40,7 @@
 		</dl>
 
 		<section class="pane">
-			<h2 class="section-title mb-2">Running cameras</h2>
+			<h2 class="section-title mb-3">Running cameras</h2>
 			{#if cameras.length > 0}
 				<!-- svelte-ignore a11y_no_noninteractive_tabindex (Keyboard users need to focus this scroll region.) -->
 				<div
@@ -73,11 +71,9 @@
 			{:else}
 				<p class="text-muted-foreground">No cameras running</p>
 			{/if}
-			<p class="note mt-2">
+			<p class="note mt-3">
 				Prometheus metrics are at <a class="link" href="/api/metrics">/api/metrics</a>.
 			</p>
 		</section>
-	{:else if !polled.error}
-		<p class="m-auto text-muted-foreground">Loading</p>
 	{/if}
 </Page>

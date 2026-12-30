@@ -30,7 +30,12 @@
 		style:width="min(100cqw, {width / height} * 100cqh)"
 		style:aspect-ratio={width / height}
 	>
-		<svg class="absolute size-full" viewBox="0 0 1 1" preserveAspectRatio="none" fill="none">
+		<svg
+			class="absolute size-full [&_path]:[stroke-linejoin:round] [&_path]:[vector-effect:non-scaling-stroke]"
+			viewBox="0 0 1 1"
+			preserveAspectRatio="none"
+			fill="none"
+		>
 			{#each zones as zone (zone.id)}
 				<path
 					d="M{zone.points.map((p) => `${p.x} ${p.y}`).join('L')}{zone.type === 'line' ? '' : 'z'}"
@@ -52,29 +57,14 @@
 		</svg>
 		{#if !small}
 			{#each boxes as box (box.id)}
-				<span style:left={percent(box.x)} style:top={percent(Math.max(box.y, 0.04))}>
+				<span
+					class="absolute -mt-5 -ml-0.5 rounded-xs bg-black/66 px-1 text-[11px] leading-4 font-medium whitespace-nowrap text-white"
+					style:left={percent(box.x)}
+					style:top={percent(Math.max(box.y, 0.04))}
+				>
 					{box.label}{box.seconds > 0 ? ` ${box.seconds}s` : ''}
 				</span>
 			{/each}
 		{/if}
 	</div>
 </div>
-
-<style>
-	path {
-		vector-effect: non-scaling-stroke;
-		stroke-linejoin: round;
-	}
-	span {
-		position: absolute;
-		margin: -20px 0 0 -2px;
-		border-radius: 2px;
-		background: rgb(0 0 0 / 0.66);
-		padding: 0 4px;
-		color: #fff;
-		font-size: 11px;
-		font-weight: 500;
-		line-height: 16px;
-		white-space: nowrap;
-	}
-</style>

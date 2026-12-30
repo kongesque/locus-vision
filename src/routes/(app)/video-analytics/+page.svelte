@@ -32,11 +32,11 @@
 	}
 </script>
 
-<Page title="Videos">
+<Page title="Videos" {error} loading={!history.data}>
 	{#snippet actions()}
 		{#if tasks.length > 0}
 			<input
-				class="input input-quiet w-28 px-2! md:w-48"
+				class="input w-32 border-border md:w-48"
 				type="search"
 				placeholder="Search"
 				aria-label="Search videos"
@@ -45,8 +45,6 @@
 		{/if}
 		{#if editable}<UploadButton onerror={(message) => (uploadError = message)} />{/if}
 	{/snippet}
-
-	{#if error}<p class="notice notice-danger" role="alert">{error}</p>{/if}
 
 	{#if tasks.length > 0}
 		{#if found.length > 0}
@@ -66,8 +64,6 @@
 		<Empty text="No videos yet">
 			{#if editable}<p>Upload videos, or drop them on this page.</p>{/if}
 		</Empty>
-	{:else if !error}
-		<p class="m-auto text-muted-foreground">Loading</p>
 	{/if}
 </Page>
 

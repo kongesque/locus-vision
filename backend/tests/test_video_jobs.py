@@ -1,4 +1,3 @@
-import cv2
 import pytest
 from conftest import make_video, query
 
@@ -23,8 +22,8 @@ def run_next(api, task_id: str) -> dict:
 
 
 def test_process_a_video(api, fake_model, tmp_path):
-    # An odd size, and 30 fps in but 12 fps out
-    video = make_video(tmp_path / "v.mp4", frames=60, fps=30, size=(161, 121))
+    # 30 fps in, but 12 fps out
+    video = make_video(tmp_path / "v.mp4", frames=60, fps=30)
     square = [{"x": x, "y": y} for x, y in ((0.2, 0), (0.8, 0), (0.8, 1), (0.2, 1))]
     zones = [{"id": "z", "name": "All", "points": square}]
     task_id = upload(api, video, fps=12, zones=zones)
@@ -34,15 +33,8 @@ def test_process_a_video(api, fake_model, tmp_path):
     assert (task["duration"], task["total_count"]) == ("00:00:02", 1)
     assert task["zone_counts"] == {"z": 1}
 
-    result = tmp_path / "result.mp4"
-    result.write_bytes(api.get(f"/api/videos/{task_id}/result").content)
-    capture = cv2.VideoCapture(str(result))
-    frames, fps = capture.get(cv2.CAP_PROP_FRAME_COUNT), capture.get(cv2.CAP_PROP_FPS)
-    assert fps == 12
-    assert frames / fps == pytest.approx(2, abs=0.1)  # as long as the original
-
     data = api.get(f"/api/videos/{task_id}/data").json()
-    assert len(data["frames"]) == frames and data["fps"] == 12
+    assert len(data["frames"]) == pytest.approx(24, abs=1) and data["fps"] == 12
     assert data["frames"][1]["timestamp"] == pytest.approx(1 / 12, abs=0.04)
     assert data["frames"][0]["boxes"][0]["label"] == "car"
     assert api.get(f"/api/videos/{task_id}/thumbnail").headers["content-type"] == "image/jpeg"
@@ -59,7 +51,7 @@ def test_unreadable_video(api, fake_model, tmp_path):
     task = run_next(api, task_id)
     assert task["status"] == "failed"
     assert task["error_message"] == "Cannot read this video file"
-    assert api.get(f"/api/videos/{task_id}/result").status_code == 404
+    assert api.get(f"/api/videos/{task_id}/data").status_code == 404
     assert [p.name for p in settings.videos_dir.iterdir()] == []
 
 

@@ -59,6 +59,7 @@
 				: { href: '/livestream', label: 'Cameras' }
 	);
 	const ready = $derived(isVideo ? chosen.files.length > 0 : Boolean(camera));
+	const error = $derived(save.error || loadError);
 
 	onMount(async () => {
 		if (isVideo) return;
@@ -143,7 +144,7 @@
 	}
 </script>
 
-<Page {title} {back} full side={ready ? side : undefined}>
+<Page {title} {back} full side={ready ? side : undefined} {error} loading={!camera && !isVideo}>
 	{#snippet actions()}
 		{#if ready}
 			<button
@@ -164,23 +165,18 @@
 		{/if}
 	{/snippet}
 
-	{#if save.error}<p class="notice notice-danger m-4" role="alert">{save.error}</p>{/if}
 	{#if sending}
-		<div class="notice m-4" role="status">
+		<div class="notice m-4 md:mx-5" role="status">
 			<p class="wrap-anywhere">Uploading {sending.name}</p>
 			<Progress class="mt-2" label="Upload" value={sending.percent} />
 			{#if chosen.files.length > 1}<p class="note mt-1">{chosen.files.length - 1} more</p>{/if}
 		</div>
 	{/if}
-	{#if loadError}
-		<p class="notice notice-danger m-4" role="alert">{loadError}</p>
-	{:else if isVideo && chosen.files.length === 0}
+	{#if isVideo && chosen.files.length === 0}
 		<Empty text="No videos chosen">
 			<p><a class="link" href="/video-analytics">Choose the videos</a> again to process them.</p>
 		</Empty>
-	{:else if !camera && !isVideo}
-		<p class="m-auto text-muted-foreground">Loading</p>
-	{:else}
+	{:else if ready}
 		<DrawingArea {editor} {width} {height}>
 			{#if isVideo}
 				<VideoPreview file={chosen.files[0]} bind:width bind:height />

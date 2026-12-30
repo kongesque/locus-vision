@@ -33,5 +33,6 @@ Run the ones for the part you changed. CI runs all of them, on x64 and ARM.
 
 - Work in the camera thread costs FPS on every picture. Measure on a Pi before and after.
 - An SD card wears out: do not write or log for every frame or request.
+- Nobody depends on an older version yet: no migrations, no code for old data.
 - After a change of `backend/requirements.in`, update the lock file with the command at its top.
 - Keep texts in the app and the docs short and plain. Fix the docs in the same change.

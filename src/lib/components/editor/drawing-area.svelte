@@ -62,7 +62,7 @@
 				</label>
 			{/each}
 		</div>
-		<div class="flex">
+		<div class="-mr-2 flex">
 			<button class="btn btn-quiet" disabled={!editor.canUndo} onclick={editor.undo}>Undo</button>
 			<button
 				class="btn btn-quiet"
