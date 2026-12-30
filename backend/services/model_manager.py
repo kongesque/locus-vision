@@ -11,13 +11,13 @@ from services.onnx_detector import OnnxDetector, model_path
 
 logger = logging.getLogger(__name__)
 
-RELEASE_URL = "https://github.com/kongesque/locus-vision/releases/download/models-v2"
+RELEASE_URL = "https://github.com/kongesque/locus-vision/releases/download/yolo26-small"
 # Files for ARM have the same content, in the form that is fast there.
 FILE_ENDING = "-arm.onnx" if platform.machine() in ("aarch64", "arm64") else ".onnx"
 
 # name -> (label, size in MB)
 CATALOG: dict[str, tuple[str, float]] = {
-    "yolo26s-int8": ("YOLO26 Small", 10.2),
+    "yolo26-small": ("YOLO26 Small", 10.2),
 }
 
 
