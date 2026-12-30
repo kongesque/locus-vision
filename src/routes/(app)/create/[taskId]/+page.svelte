@@ -18,6 +18,7 @@
 	import { Models } from '#lib/models.svelte.ts';
 	import { chosen } from '#lib/chosen-videos.svelte.ts';
 	import type { Camera, VideoTask } from '#lib/types.ts';
+	import { USUAL_CLASSES } from '#lib/zones.ts';
 	import { onMount } from 'svelte';
 
 	const VIDEO_FPS = 12;
@@ -38,8 +39,8 @@
 	let fps = $state(VIDEO_FPS);
 	let confidence = $state(0.25);
 	let smallObjects = $state(false);
-	/** Objects to count when there are no zones */
-	let pictureClasses = $state.raw<string[]>([]);
+	/** Objects to count when there are no zones, once they are chosen */
+	let pictureClasses = $state.raw<string[]>();
 	let classes = $state.raw<string[]>([]);
 	/** Name and progress of the file that is being sent */
 	let sending = $state<{ name: string; percent: number }>();
@@ -69,7 +70,7 @@
 		try {
 			camera = await api<Camera>(`/api/cameras/${id}`);
 			editor.zones = camera.zones;
-			pictureClasses = camera.classes;
+			if (isActive && camera.zones.length === 0) pictureClasses = camera.classes;
 			model = camera.model_name;
 			fps = camera.fps;
 			confidence = camera.confidence_threshold;
@@ -89,7 +90,10 @@
 		const name = model;
 		api<string[]>(`/api/models/${name}/classes`)
 			.then((names) => {
-				if (name === model) classes = names;
+				if (name !== model) return;
+				classes = names;
+				// A model that knows none of them counts all it finds.
+				editor.classes = USUAL_CLASSES.filter((usual) => names.includes(usual));
 			})
 			.catch(() => {});
 	});
@@ -106,7 +110,7 @@
 		return {
 			zones: editor.zones,
 			// Zones have their own classes.
-			classes: editor.zones.length > 0 ? [] : pictureClasses,
+			classes: editor.zones.length > 0 ? [] : (pictureClasses ?? editor.classes),
 			model_name: model,
 			fps,
 			confidence_threshold: confidence,
@@ -232,7 +236,7 @@
 					Objects to count
 					<ClassPicker
 						{classes}
-						selected={pictureClasses}
+						selected={pictureClasses ?? editor.classes}
 						onchange={(names) => (pictureClasses = names)}
 					/>
 				</div>

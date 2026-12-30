@@ -3,7 +3,7 @@ import { averageDwell, usualText, type Usual } from './analytics.ts';
 import { errorDetail } from './api.ts';
 import { canEdit } from './permissions.ts';
 import type { Zone } from './types.ts';
-import { nextColor } from './zones.ts';
+import { countsOf, nextColor } from './zones.ts';
 
 it('canEdit only allows admins', () => {
 	expect(canEdit({ role: 'admin' })).toBe(true);
@@ -35,6 +35,13 @@ it('nextColor takes the first color that is free', () => {
 	const zone = { id: 'a', name: 'A', type: 'polygon', points: [], classes: [], direction: 'both' };
 	const first = { ...zone, color: nextColor([]) } as Zone;
 	expect(nextColor([first])).not.toBe(first.color);
+});
+
+it('countsOf keeps in and out of a line apart', () => {
+	const zone = { id: 'a', name: 'Hall', type: 'polygon' } as Zone;
+	const ids = (zones: Zone[]) => countsOf(zones).map((count) => count.id);
+	expect(ids([zone, { ...zone, id: 'b', type: 'line' }])).toEqual(['a', 'b:in', 'b:out']);
+	expect(ids([])).toEqual(['view']);
 });
 
 it('usualText', () => {

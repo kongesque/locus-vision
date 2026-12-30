@@ -11,14 +11,14 @@ Locus Vision turns your own cameras into sensors. It tells you how many people o
 
 ## Features
 
-- **Count:** draw zones and lines on the camera view to count people, vehicles and other objects. An object counts when the center of its box enters the zone or crosses the line.
+- **Count:** draw zones and lines on the camera view to count people, vehicles and other objects. An object counts when the center of its box enters the zone or crosses the line, and again when it comes back. Each zone and line has its own count, with in and out apart.
 - **Know now:** see how many are in each zone at the moment.
 - **Get told:** an alert when a zone has more objects than you allow, in the app and to a [webhook](docs/WEBHOOK.md).
 - **Watch live:** RTSP and USB cameras, with detections, counts and an event feed.
 - **Normal or not:** today compared with the same weekday in past weeks.
 - **Look back:** peak hours, time spent in a zone, heatmaps and CSV or JSON export.
 - **Process recordings:** upload videos and they run in a queue.
-- **Monitor:** Prometheus metrics at `/api/metrics`.
+- **Monitor:** counts and system metrics for Prometheus at `/api/metrics`.
 
 ## Why Locus Vision
 

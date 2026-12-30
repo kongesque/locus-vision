@@ -54,7 +54,7 @@
 	<div class="bar"><h2 class="font-semibold">Results</h2></div>
 	<div class="@container grid flex-1 content-start gap-8 overflow-y-auto px-4 py-5 md:px-5">
 		{#if task?.status === 'completed'}
-			<ZoneCounts total={task.total_count ?? 0} zones={task.zones} counts={task.zone_counts} />
+			<ZoneCounts zones={task.zones} counts={task.zone_counts} />
 		{/if}
 		<dl class="grid gap-2">
 			{#each facts as [label, value] (label)}

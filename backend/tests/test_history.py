@@ -12,6 +12,7 @@ from services.analytics_engine import FrameResult
 from services.history import COLUMNS, ROWS, CameraHistory
 
 DAY = datetime(2026, 3, 1)
+ZONES = [{"id": "z"}, {"id": "l", "type": "line"}]
 
 
 def add_visits(when: datetime, count: int, camera="cam1", zone="z1", seconds=5.0, direction=None):
@@ -34,7 +35,7 @@ def zone_event(kind: str, when: float, dwell: float = 0) -> dict:
 
 
 def test_saves_each_visit_and_crossing_once():
-    camera = CameraHistory("cam1")
+    camera = CameraHistory("cam1", ZONES)
     camera.add(FrameResult(zone_events=[zone_event("enter", 10)]), 10)
     camera.save()
     camera.add(
@@ -52,8 +53,28 @@ def test_saves_each_visit_and_crossing_once():
     ]
 
 
+def test_today_is_counted_like_the_history():
+    """Each visit and each direction, also after a restart, and again from zero on a new day."""
+    noon = DAY.replace(hour=12).timestamp()
+    add_visits(DAY - timedelta(seconds=1), 5, zone="z")
+    add_visits(DAY, 2, zone="z")
+    add_visits(DAY, 3, zone="l", direction="out")
+    add_visits(DAY, 4, zone="deleted")
+    camera = CameraHistory("cam1", ZONES)
+    assert camera.today(noon) == {"z": 2, "l:in": 0, "l:out": 3}
+    cross = {"timestamp": noon, "line_id": "l", "direction": "in"}
+    enter, leave = zone_event("enter", noon), zone_event("exit", noon + 4, 4)
+    camera.add(FrameResult(zone_events=[enter, enter], line_events=[cross]), noon)
+    camera.add(FrameResult(zone_events=[leave, leave]), noon + 4)
+    counts = {"z": 4, "l:in": 1, "l:out": 3}
+    assert camera.today(noon + 5) == counts
+    camera.save()
+    assert CameraHistory("cam1", ZONES).today(noon) == counts
+    assert set(camera.today(noon + 86400).values()) == {0}
+
+
 def test_nothing_is_lost_when_saving_fails(monkeypatch):
-    camera = CameraHistory("cam1")
+    camera = CameraHistory("cam1", ZONES)
     camera.add(FrameResult(zone_events=[zone_event("exit", 14, 4)]), 14)
     with monkeypatch.context() as patch:
         patch.setattr(history, "connect", lambda: 1 / 0)
@@ -65,7 +86,7 @@ def test_nothing_is_lost_when_saving_fails(monkeypatch):
 
 def test_time_without_the_camera(api):
     """It watches from 9:00 to 10:30, with a break of 15 minutes and a short one."""
-    camera = CameraHistory("cam1")
+    camera = CameraHistory("cam1", ZONES)
     day = datetime.combine(datetime.now().date() - timedelta(days=2), datetime.min.time())
     nine = day.replace(hour=9).timestamp()
     end = day + timedelta(days=1)
@@ -74,7 +95,7 @@ def test_time_without_the_camera(api):
             camera.add(FrameResult(), nine + second)
     camera.save()
     period = {"start_time": day.isoformat(), "end_time": end.isoformat()}
-    result = get(api, "peak-hours", camera_id="cam1", **period)
+    result = get(api, "peak-hours", camera_id="cam1", zone_id="z1", **period)
     missing = [h["missing"] for h in result["hours"][8:12]]
     assert missing == pytest.approx([1, 0.25, 0.5, 1], abs=0.005)
     assert result["missing"] == pytest.approx(1 - 1.25 / 24, abs=0.001)
@@ -91,14 +112,14 @@ def test_time_without_the_camera(api):
 
 def test_the_newest_minutes_are_not_missing(api):
     """They are not saved yet."""
-    camera = CameraHistory("cam1")
+    camera = CameraHistory("cam1", ZONES)
     now = time.time()
     for second in range(7200, 400, -2):
         camera.add(FrameResult(), now - second)
     camera.save()
     period = {"start_time": now - 7000, "end_time": now}
     period = {k: datetime.fromtimestamp(v).isoformat() for k, v in period.items()}
-    assert get(api, "peak-hours", camera_id="cam1", **period)["missing"] == 0
+    assert get(api, "peak-hours", camera_id="cam1", zone_id="z1", **period)["missing"] == 0
 
 
 def add_watched(day: datetime, hours: int = 24, camera="cam1"):
@@ -120,6 +141,7 @@ def usual_camera(api):
         add_visits(day.replace(hour=8), count // 2, camera)
         add_visits(day.replace(hour=20), count // 2, camera)
         add_watched(day, 24 if count else 20, camera)
+        add_visits(day.replace(hour=9), 50, camera, zone="z2")
     add_watched(yesterday, 24, camera)
     return camera, yesterday
 
@@ -128,7 +150,7 @@ def test_usual(api, usual_camera):
     camera, day = usual_camera
 
     def usual(day=day):
-        params = {"camera_id": camera, "day": day.date().isoformat()}
+        params = {"camera_id": camera, "zone_id": "z1", "day": day.date().isoformat()}
         return api.get("/api/analytics/usual", params=params).json()
 
     result = usual()
@@ -144,7 +166,7 @@ def test_usual(api, usual_camera):
     assert (result["complete"], result["weeks"], result["usual"]) == (True, 2, None)
     result = usual(day - timedelta(weeks=3))
     assert (result["complete"], result["usual"]) == (False, None)
-    assert api.get("/api/analytics/usual?camera_id=x&day=2026-01-01").status_code == 404
+    assert api.get("/api/analytics/usual?camera_id=x&zone_id=z1&day=2026-01-01").status_code == 404
 
 
 def test_today_is_compared_up_to_this_time(api, usual_camera, monkeypatch):
@@ -159,7 +181,7 @@ def test_today_is_compared_up_to_this_time(api, usual_camera, monkeypatch):
     for week in (1, 2, 4):
         add_visits((yesterday - timedelta(weeks=week)).replace(hour=20, minute=45), 50, camera)
         add_visits((yesterday - timedelta(weeks=week)).replace(hour=22), 7, camera)
-    params = {"camera_id": camera, "day": yesterday.date().isoformat()}
+    params = {"camera_id": camera, "zone_id": "z1", "day": yesterday.date().isoformat()}
     result = api.get("/api/analytics/usual", params=params).json()
     assert (result["usual"], result["until_hour"]) == (21, 20)
     assert (result["hours"][20], result["hours"][22]) == (10.5, 7)
@@ -181,7 +203,7 @@ def test_comparison_starts_again_when_counting_changes(api):
 
 
 def test_heatmap(api):
-    camera = CameraHistory("cam1")
+    camera = CameraHistory("cam1", ZONES)
     now = DAY.timestamp()
     for i, position in enumerate(((0, 0), (0.5, 0.5), (0.5, 0.5), (1, 1), (1.2, -0.1))):
         for part in (0, 0.3, 0.6):  # one point in a second, also with more pictures
@@ -204,7 +226,8 @@ def test_peak_hours(api):
     add_visits(DAY.replace(hour=14), 5, seconds=4)
     add_visits(DAY.replace(hour=9), 2)
     add_visits(DAY.replace(hour=9), 9, camera="cam2")
-    result = get(api, "peak-hours", camera_id="cam1")
+    add_visits(DAY.replace(hour=9), 9, zone="z2")
+    result = get(api, "peak-hours", camera_id="cam1", zone_id="z1")
     assert (result["peak_hour"], result["peak_count"], result["total_events"]) == (14, 5, 7)
     assert [h["hour"] for h in result["hours"]] == list(range(24))
     assert result["hours"][14] == {
@@ -213,7 +236,12 @@ def test_peak_hours(api):
         "avg_dwell": 4.0,
         "missing": 0,
     }
-    assert get(api, "peak-hours", camera_id="other")["total_events"] == 0
+    add_visits(DAY.replace(hour=9), 3, zone="l", direction="in")
+    add_visits(DAY.replace(hour=9), 4, zone="l", direction="out")
+    line = {"camera_id": "cam1", "zone_id": "l"}
+    assert get(api, "peak-hours", **line, direction="in")["total_events"] == 3
+    assert [r["visits"] for r in get(api, "export", **line, direction="out")["data"]] == [4]
+    assert get(api, "peak-hours", camera_id="other", zone_id="z1")["total_events"] == 0
 
 
 def test_export(api):
@@ -244,7 +272,7 @@ def test_times_with_a_time_zone(api):
     utc = datetime.now(timezone.utc)
     period = {"start_time": utc - timedelta(minutes=10), "end_time": utc}
     period = {k: v.isoformat().replace("+00:00", "Z") for k, v in period.items()}
-    assert get(api, "peak-hours", camera_id="cam1", **period)["total_events"] == 1
+    assert get(api, "peak-hours", camera_id="cam1", zone_id="z1", **period)["total_events"] == 1
 
 
 def test_old_history_is_deleted():

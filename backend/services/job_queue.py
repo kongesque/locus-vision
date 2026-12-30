@@ -11,6 +11,7 @@ import cv2
 from config import settings
 from database import connect, update
 from services.analytics_engine import AnalyticsEngine
+from services.counts import add_counts, no_counts
 from services.video_capture import encode_jpeg, shrink
 
 logger = logging.getLogger(__name__)
@@ -103,6 +104,7 @@ class VideoJobQueue:
             small_objects=task["small_objects"],
         )
 
+        counts = no_counts(task["zones"])
         capture = cv2.VideoCapture(str(task_file("input", task_id)))
         data_path, thumbnail = task_file("data", task_id), task_file("thumbnail", task_id)
         try:
@@ -137,11 +139,11 @@ class VideoJobQueue:
                         thumbnail.write_bytes(encode_jpeg(shrink(frame)))
 
                     result = engine.process_frame(frame, now=seconds)
+                    add_counts(counts, result)
                     entry = {
                         "timestamp": round(seconds, 2),
                         "boxes": result.boxes,
-                        "current_total_count": result.total_count,
-                        "current_zone_counts": result.zone_counts,
+                        "counts": counts,
                     }
                     data.write((", " if written else "") + json.dumps(entry))
                     written += 1
@@ -163,8 +165,7 @@ class VideoJobQueue:
             progress=100,
             completed_at=time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime()),
             duration=time.strftime("%H:%M:%S", time.gmtime(index / video_fps)),
-            total_count=engine.total_count,
-            zone_counts=engine.zone_counts,
+            zone_counts=counts,
         )
         return True
 

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { Live } from '#lib/live.svelte.ts';
 	import type { Camera } from '#lib/types.ts';
+	import { countsOf } from '#lib/zones.ts';
 	import ZoneCounts from '../zone-counts.svelte';
 	import LivePicture from './live-picture.svelte';
 
@@ -16,6 +17,9 @@
 		},
 		showPicture: () => visible
 	});
+
+	/** Where there is no room for all counts */
+	const first = $derived(countsOf(camera.zones)[0]);
 
 	$effect(() => {
 		const observer = new IntersectionObserver(([entry]) => (visible = entry.isIntersecting));
@@ -44,13 +48,16 @@
 				<span class="min-w-0 flex-1 truncate font-medium group-hover:underline" title={camera.name}>
 					{camera.name}
 				</span>
-				<span class="total ml-1 text-muted-foreground" title="Counted since the camera was started">
-					<span class="font-semibold text-foreground">{live.total?.toLocaleString() ?? '–'}</span>
-					counted
+				<span class="first ml-1 max-w-1/2 truncate text-muted-foreground" title={first.name}>
+					{camera.zones.length > 0 ? first.name : ''}
+					<span class="font-semibold text-foreground">
+						{(first.direction ? live.today : live.now)[first.id]?.toLocaleString() ?? '–'}
+					</span>
+					{first.direction ? `${first.direction} today` : 'now'}
 				</span>
 			</div>
 			<div class="counts hidden min-h-0 flex-1 overflow-hidden px-5 pt-2 pb-3">
-				<ZoneCounts total={live.total} zones={camera.zones} counts={live.counts} now={live.now} />
+				<ZoneCounts zones={camera.zones} counts={live.today} now={live.now} />
 			</div>
 		</div>
 	</div>
@@ -76,7 +83,7 @@
 			}
 		}
 		@container (height > 8rem) {
-			.total {
+			.first {
 				display: none;
 			}
 			.counts {

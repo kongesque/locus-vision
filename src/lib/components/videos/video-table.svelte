@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { formatDate, parseUtc, plural } from '#lib/format.ts';
+	import { formatDate, parseUtc } from '#lib/format.ts';
 	import type { VideoTask } from '#lib/types.ts';
 	import VideoStatus from './video-status.svelte';
 
@@ -18,7 +18,6 @@
 			<th>Video</th>
 			<th class="hidden sm:table-cell">Status</th>
 			<th class="number hidden md:table-cell">Length</th>
-			<th class="number hidden sm:table-cell">Objects</th>
 			<th class="hidden md:table-cell">Added</th>
 			{#if ondelete}<th><span class="sr-only">Actions</span></th>{/if}
 		</tr>
@@ -50,16 +49,12 @@
 							<span class="block truncate font-medium group-hover:underline">{name}</span>
 							<div class="mt-0.5 flex flex-wrap items-center gap-x-2 sm:hidden">
 								<VideoStatus {task} />
-								{#if task.total_count != null}<span class="note">
-										{plural(task.total_count, 'object')}
-									</span>{/if}
 							</div>
 						</a>
 					</div>
 				</td>
 				<td class="hidden sm:table-cell"><VideoStatus {task} /></td>
 				<td class="number hidden md:table-cell">{task.duration ?? ''}</td>
-				<td class="number hidden sm:table-cell">{task.total_count?.toLocaleString() ?? ''}</td>
 				<td class="hidden whitespace-nowrap md:table-cell">
 					{formatDate(parseUtc(task.created_at))}
 				</td>

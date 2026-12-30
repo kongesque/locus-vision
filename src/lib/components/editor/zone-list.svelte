@@ -73,11 +73,11 @@
 									onchange(zone.id, { direction: e.currentTarget.value as Direction })}
 							>
 								<option value="both">Both</option>
-								<option value="in">A to B</option>
-								<option value="out">B to A</option>
+								<option value="in">Only in</option>
+								<option value="out">Only out</option>
 							</select>
 							<span class="note">
-								All crossings are counted.{zone.direction === 'both'
+								In and out are counted apart.{zone.direction === 'both'
 									? ''
 									: ' The other direction is reported as wrong way.'}
 							</span>

@@ -15,7 +15,7 @@ export interface Point {
 	y: number;
 }
 
-/** Lines count crossings from side A to side B ("in") or back ("out"). */
+/** Lines that allow one direction report the other one as wrong way. */
 export type Direction = 'both' | 'in' | 'out';
 
 export interface Zone {
@@ -71,8 +71,7 @@ export interface VideoTask {
 	duration: string | null;
 	model_name: string;
 	fps: number;
-	total_count: number | null;
-	/** By zone ID */
+	/** By the ID of a `Count` */
 	zone_counts: Record<string, number>;
 	zones: Zone[];
 	error_message: string | null;

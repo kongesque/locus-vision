@@ -160,13 +160,35 @@ def test_live_camera(api, camera):
     assert ActivityFeed(camera).events[-1]["message"] == "Car entered Door"
 
 
+def test_counts_for_prometheus(api, camera):
+    line = {"id": "l", "name": 'Way "A"', "type": "line", "points": SQUARE[:2]}
+    api.put(f"/api/cameras/{camera}", json={"zones": [{"id": "z", "points": SQUARE}, line]})
+    stream = start(api, camera)
+
+    def counts() -> dict[str, str]:
+        lines = api.get("/api/metrics").text.replace(camera, "cam").splitlines()
+        return dict(
+            s.rsplit(" ", 1)
+            for s in lines
+            if s.startswith(("locusvision_zone", "locusvision_line"))
+        )
+
+    area, way = '{camera="cam",zone="z",name=""}', 'camera="cam",zone="l",name="Way \\"A\\""'
+    wait_until(lambda: counts()[f"locusvision_zone_visits_total{area}"] == "1")
+    assert counts()[f"locusvision_zone_objects{area}"] in ("0", "1")
+    for direction in ("in", "out"):
+        assert f'locusvision_line_crossings_total{{{way},direction="{direction}"}}' in counts()
+    stream._set_status("offline")
+    assert not any("zone_objects" in name for name in counts())
+
+
 def test_viewers_get_pictures_and_events(api, camera):
     stream = start(api, camera)
     wait_until(lambda: stream.feed.events)
     with api.websocket_connect(f"/api/livestream/{camera}") as socket:
         assert receive(socket, "events")["events"][-1]["message"] == "Car entered Door"
-        update = receive(socket, "update")
-        assert update["zone_counts"] == update["zone_now"] == {"z": 1}
+        update = receive(socket, "counts")
+        assert update["today"] == update["now"] == {"z": 1}
         assert not any(v.wanted_width for v in stream._viewers)
         for size in ("large", "small", "large"):
             socket.send_text(size)
@@ -210,7 +232,8 @@ def test_unreachable_camera_says_why(api, fake_model, monkeypatch, caplog):
             "message": message,
             "since": since,
         }
-        assert receive(socket, "update")["total_count"] is None
+        update = receive(socket, "counts")
+        assert (update["today"], update["now"]) == ({"view": 0}, {})
     started = time.monotonic()
     livestream_manager.stop(stream.id)
     assert time.monotonic() - started < 2
@@ -221,12 +244,12 @@ def test_camera_comes_back(api, camera, monkeypatch):
     monkeypatch.setattr("services.video_capture.STALL_SECONDS", 0.3)
     stream = start(api, camera)
     for problem in ("off", "hung"):
-        wait_until(lambda: stream._counts["zone_now"] == {"z": 1})
+        wait_until(lambda: stream.counts["now"] == {"z": 1})
         monkeypatch.setattr(HttpCamera, "problem", problem)
         lost = time.time()
         wait_until(lambda: stream.status["message"] == "Connection lost.")
         assert abs(stream.status["since"] - lost) < 0.2
-        assert (stream._counts["zone_now"], stream._counts["zone_counts"]["z"]) == ({}, 1)
+        assert (stream.counts["now"], stream.counts["today"]["z"]) == ({}, 1)
         monkeypatch.setattr(HttpCamera, "problem", None)
     wait_until(lambda: stream.status["state"] == "live")
 
@@ -304,7 +327,7 @@ def test_preview_says_what_is_wrong(api, source, message):
 
 def test_two_objects_that_enter_together_are_two_events():
     enter = {"event_type": "enter", "label": "person", "zone": "Door", "dwell_time": 0}
-    events = ActivityFeed("cam", has_zones=True).add(FrameResult(zone_events=[enter, enter]), 5.0)
+    events = ActivityFeed("cam").add(FrameResult(zone_events=[enter, enter]), 5.0)
     assert len({(e["timestamp"], e["message"]) for e in events}) == 2
 
 
@@ -315,15 +338,14 @@ def test_feed_messages():
     leave = {**enter, "event_type": "exit", "dwell_time": 90}
     cross = {"track_id": 1, "label": "car", "zone": "Gate", "direction": "in", "wrong_way": False}
     steps = [
-        (FrameResult(boxes=[box]), "Car entered the view"),
         (FrameResult(boxes=[box]), None),
         (FrameResult(zone_events=[enter]), "Car entered Door"),
         (FrameResult(zone_events=[leave]), "Car left Door after 1.5m"),
         (FrameResult(zone_events=[{**leave, "dwell_time": 0.2}]), None),
-        (FrameResult(line_events=[cross]), "Car crossed Gate (A → B)"),
+        (FrameResult(line_events=[cross]), "Car crossed Gate (in)"),
         (
             FrameResult(line_events=[{**cross, "wrong_way": True}]),
-            "Car crossed Gate (wrong way, A → B)",
+            "Car crossed Gate (wrong way, in)",
         ),
     ]
     for result, message in steps:
@@ -331,12 +353,7 @@ def test_feed_messages():
     feed.save()
     feed.save()
     assert list(ActivityFeed("cam").events) == list(feed.events)
-    assert len(feed.events) == 5
-
-
-def test_feed_with_zones_skips_objects_outside():
-    feed = ActivityFeed("cam", has_zones=True)
-    assert feed.add(FrameResult(boxes=[{"id": 1, "label": "car"}]), 5.0) == []
+    assert len(feed.events) == 4
 
 
 def test_zone_over_its_limit(api, camera, monkeypatch):

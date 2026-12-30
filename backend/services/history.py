@@ -3,9 +3,11 @@
 import logging
 import time
 from collections import Counter, deque
+from datetime import date, datetime, timedelta
 
 from database import connect
 from services.analytics_engine import FrameResult
+from services.counts import add_counts, count_name, no_counts
 
 logger = logging.getLogger(__name__)
 
@@ -21,8 +23,11 @@ SAVE_WATCHED_SECONDS = 300  # rarely, an empty street should not wear out the SD
 class CameraHistory:
     """Collects the results of one camera until they are saved."""
 
-    def __init__(self, camera_id: str):
+    def __init__(self, camera_id: str, zones: list[dict]):
         self.camera_id = camera_id
+        self._zones = zones
+        self._day = (0.0, 0.0)  # start and end
+        self._today: dict[str, int] = {}
         # The limit only matters when saving fails for a long time.
         self._visits: deque[tuple] = deque(maxlen=50_000)
         self._heatmap: Counter[tuple[int, int]] = Counter()
@@ -31,7 +36,29 @@ class CameraHistory:
         self._last_look = 0.0
         self._save_watched_at = 0.0
 
+    def today(self, now: float) -> dict[str, int]:
+        """The counts of this day, also from before the camera was started again."""
+        if not self._day[0] <= now < self._day[1]:
+            day = date.fromtimestamp(now)
+            start, end = (
+                datetime.combine(d, datetime.min.time()).timestamp()
+                for d in (day, day + timedelta(days=1))
+            )
+            with connect() as conn:
+                rows = conn.execute(
+                    "SELECT zone_id, direction, count(*) AS count FROM visits "
+                    "WHERE time >= ? AND time < ? AND camera_id = ? GROUP BY zone_id, direction",
+                    (start, end, self.camera_id),
+                ).fetchall()
+            saved = {count_name(r["zone_id"], r["direction"]): r["count"] for r in rows}
+            self._today = {name: saved.get(name, 0) for name in no_counts(self._zones)}
+            self._day = (start, end)
+        return dict(self._today)
+
     def add(self, result: FrameResult, now: float) -> None:
+        if result.zone_events or result.line_events:
+            self.today(now)  # on a new day it starts again
+            add_counts(self._today, result)
         if 0 < now - self._last_look <= MAX_GAP_SECONDS:
             self._watched[int(now // QUARTER)] += now - self._last_look
         self._last_look = now

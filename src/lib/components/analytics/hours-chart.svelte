@@ -4,13 +4,15 @@
 
 	interface Props {
 		peak: PeakHours;
+		/** What is counted */
+		what: 'visit' | 'crossing';
 		/** For a single day: how many come at other times */
 		usual?: Usual;
 		/** What `usual` means, in words */
 		text?: string;
 	}
 
-	let { peak, usual, text }: Props = $props();
+	let { peak, what, usual, text }: Props = $props();
 
 	const max = $derived(Math.max(...peak.hours.map((h) => h.count), ...(usual?.hours ?? []), 1));
 	const missing = $derived(Math.round(peak.missing * 100));
@@ -29,7 +31,7 @@
 			{#if missing === 100}
 				The camera was not watching in this period.
 			{:else}
-				No visits or crossings in this period.
+				No {what}s in this period.
 				{#if missing > 0}The camera was not watching {missing}% of the time.{/if}
 			{/if}
 		</p>
@@ -39,14 +41,14 @@
 				<span>{max.toLocaleString()}</span>
 				<span>0</span>
 			</div>
-			<ol class="flex h-48 gap-0.5 border-y sm:gap-1" aria-label="Visits and crossings by hour">
+			<ol class="flex h-48 gap-0.5 border-y sm:gap-1" aria-label="{what}s by hour">
 				{#each peak.hours as { hour, count, missing } (hour)}
 					{const gap = $derived(Math.round(missing * 100))}
 					{const normal = $derived(usual?.hours?.[hour])}
 					{const label = $derived(
 						[
 							formatHour(hour),
-							hour <= (usual?.until_hour ?? 23) && plural(count, 'event'),
+							hour <= (usual?.until_hour ?? 23) && plural(count, what),
 							normal !== undefined && `usually ${Math.round(normal)}`,
 							gap > 0 && `not watching ${gap}% of the time`
 						]

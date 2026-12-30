@@ -75,12 +75,15 @@ class Found:
         return np.array(rows, dtype=float).reshape(-1, 6)[np.array(inside, dtype=bool)]
 
 
-def test_without_zones_every_object_counts_once(engine):
+def test_without_zones_the_picture_is_one_area(engine):
     walk = engine()
-    for x in range(40, 100, 10):
+    events = []
+    for x in range(20, 100, 10):  # one of them comes from the edge
         result = walk.see((x, 1), (x + 60, 0))
-    assert result.total_count == 2
+        events += result.zone_events
+    assert [(e["zone_id"], e["event_type"]) for e in events] == [("view", "enter")] * 2
     assert [b["label"] for b in result.boxes] == ["car", "person"]
+    assert result.zone_now == {"view": 2}
 
 
 def test_zone_visit_has_one_enter_and_one_exit(engine):
@@ -92,7 +95,6 @@ def test_zone_visit_has_one_enter_and_one_exit(engine):
     enter, leave = events
     assert leave["zone"] == "Door" and leave["label"] == "car"
     assert leave["dwell_time"] == leave["timestamp"] - enter["timestamp"] == 4
-    assert walk.engine.zone_counts == {"z": 1} and walk.engine.total_count == 1
 
 
 def test_nothing_new_happens_without_motion(engine):
@@ -102,7 +104,6 @@ def test_nothing_new_happens_without_motion(engine):
     result = walk.see(dt=0.5)
     assert result.zone_events == [] and result.line_events == []
     assert result.boxes[0]["dwell_time"] == 0.5
-    assert result.zone_counts == {"z": 1}
 
 
 def test_an_object_that_disappears_leaves_its_zone(engine):
@@ -125,10 +126,8 @@ def test_line_direction_and_wrong_way(engine):
     walk = engine([{"id": "l", "name": "Gate", "type": "line", "points": LINE, "direction": "in"}])
     events = []
     for x in [*range(60, 150, 10), *range(130, 60, -10)]:
-        result = walk.see((x, 1))
-        events += result.line_events
+        events += walk.see((x, 1)).line_events
     assert [(e["direction"], e["wrong_way"]) for e in events] == [("in", False), ("out", True)]
-    assert result.zone_counts == {"l": 1}  # one object
 
 
 @pytest.mark.parametrize(
@@ -171,7 +170,6 @@ def test_weak_detections_continue_only_confirmed_objects(engine):
     (box,) = walk.see((100, 1), dt=0.1).boxes
     result = walk.see((103, 1, 0.18), (30, 1, 0.18), dt=0.1)
     assert [(b["id"], b["conf"]) for b in result.boxes] == [(box["id"], 0.18)]
-    assert result.total_count == 1
 
 
 def test_small_fast_object_crosses_a_line_on_confirmation(engine):
@@ -180,7 +178,6 @@ def test_small_fast_object_crosses_a_line_on_confirmation(engine):
     assert walk.see((92, 1, 0.95), dt=0.13, width=14).boxes == []
     result = walk.see((108, 1, 0.95), dt=0.13, width=14)
     assert [e["direction"] for e in result.line_events] == ["in"]
-    assert result.total_count == 1
 
 
 def test_boundary_jitter_does_not_repeat_a_crossing_or_visit(engine):
@@ -233,7 +230,7 @@ def test_only_the_changed_part_is_analysed_and_the_rest_stays(engine):
         walk.engine._last_whole = 0.1 * i  # not yet time for the whole picture
         results.append(walk.engine.process_frame(moved, 0.1 * i))
     assert {b["id"] for r in results for b in r.boxes} == {1, 2}
-    assert results[-1].total_count == 0  # one object, in no zone
+    assert not any(b["is_counted"] for b in results[-1].boxes)  # in no zone
     assert all(r.boxes[1]["w"] > 60 for r in results[1:])
 
 
@@ -286,4 +283,4 @@ def test_how_many_are_in_a_zone_now(engine):
     assert walk.see((90, 0), dt=0.1).zone_now == {"z": 2}
     for _ in range(15):
         result = walk.see((90, 0), dt=0.1)
-    assert result.zone_now == {"z": 1} and result.zone_counts["z"] == 2
+    assert result.zone_now == {"z": 1}

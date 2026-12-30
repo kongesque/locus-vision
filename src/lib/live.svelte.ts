@@ -17,11 +17,9 @@ type Message =
 			since: number | null;
 	  }
 	| {
-			type: 'update';
-			/** Null until the first picture */
-			total_count: number | null;
-			zone_counts: Record<string, number>;
-			zone_now: Record<string, number>;
+			type: 'counts';
+			today: Record<string, number>;
+			now: Record<string, number>;
 	  }
 	| { type: 'events'; events: CameraEvent[] }
 	| { type: 'boxes'; boxes: Box[] };
@@ -51,9 +49,8 @@ export class Live {
 	picture = $state('');
 	/** Objects in the picture on the screen */
 	boxes = $state.raw<Box[]>([]);
-	/** Undefined until it is known */
-	total = $state<number>();
-	counts = $state.raw<Record<string, number>>({});
+	/** Counts of this day, by the ID of a `Count`. Empty until they are known. */
+	today = $state.raw<Record<string, number>>({});
 	/** How many objects are in each zone at the moment, not for lines. Empty when nobody knows. */
 	now = $state.raw<Record<string, number>>({});
 	/** Newest first */
@@ -166,11 +163,10 @@ export class Live {
 			this.message = message.message;
 			this.since = message.since ? message.since * 1000 : undefined;
 			if (message.state !== 'live') this.now = {};
-		} else if (message.type === 'update') {
+		} else if (message.type === 'counts') {
 			this.#failures = 0;
-			this.total = message.total_count ?? undefined;
-			this.counts = message.zone_counts;
-			this.now = message.zone_now;
+			this.today = message.today;
+			this.now = message.now;
 		} else if (message.type === 'boxes') {
 			this.#nextBoxes = message.boxes;
 		} else if (message.type === 'events') {
