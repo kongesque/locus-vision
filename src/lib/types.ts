@@ -68,8 +68,8 @@ export interface VideoTask {
 	progress: number;
 	created_at: string;
 	duration: string | null;
-	model_name: string | null;
-	fps: number | null;
+	model_name: string;
+	fps: number;
 	total_count: number | null;
 	/** By zone ID */
 	zone_counts: Record<string, number>;

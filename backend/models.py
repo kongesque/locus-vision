@@ -128,9 +128,9 @@ class VideoResponse(BaseModel):
     created_at: str
     completed_at: str | None
     duration: str | None
-    model_name: str | None
-    fps: int | None
-    confidence_threshold: float | None
+    model_name: str
+    fps: int
+    confidence_threshold: float
     zones: list[dict]
     classes: list[str]
     zone_counts: dict[str, int]
