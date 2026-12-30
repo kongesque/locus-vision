@@ -220,7 +220,10 @@
 					withLimits={!isVideo}
 				/>
 			{:else}
-				<p class="text-muted-foreground">Counting across the whole picture.</p>
+				<p class="text-muted-foreground">
+					Counting across the whole picture.
+					{#if !isVideo}Draw a zone to see how many are inside now and how long they stay.{/if}
+				</p>
 				<div class="field">
 					Objects to count
 					<ClassPicker

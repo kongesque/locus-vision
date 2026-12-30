@@ -17,8 +17,11 @@
 	import Stat from '#lib/components/stat.svelte';
 	import { downloadText } from '#lib/download.ts';
 	import { formatDate, formatDuration } from '#lib/format.ts';
+	import { canEdit } from '#lib/permissions.ts';
 	import type { Camera } from '#lib/types.ts';
 	import { onMount } from 'svelte';
+
+	let { data } = $props();
 
 	const PERIODS = [
 		{ hours: 24, label: 'Last 24 hours' },
@@ -113,6 +116,22 @@
 		<Empty text="No cameras yet">
 			<p>Set up a <a class="link" href="/livestream">camera</a> to see its activity.</p>
 		</Empty>
+	{:else if report && camera && !camera.zones.length && !report.peak.total_events}
+		<div class="panes lg:grid-cols-2">
+			<section class="pane">
+				<h2 class="section-title mb-2">No zones or lines set up</h2>
+				<p class="max-w-sm text-muted-foreground">
+					This camera counts across the whole picture. A zone measures visits and time inside. A
+					line counts crossings.
+				</p>
+				{#if canEdit(data.user)}
+					<a class="link mt-3 inline-flex min-h-11 items-center" href="/create/{camera.id}">
+						Edit zones
+					</a>
+				{/if}
+			</section>
+			<Heatmap grid={report.heatmap} zones={[]} />
+		</div>
 	{:else if report}
 		{const { rows, peak, heatmap } = $derived(report)}
 		<dl class="panes grid-cols-3 border-b">
