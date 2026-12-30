@@ -15,7 +15,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
         with:
           version: 10.28.2
       - uses: actions/setup-node@v5
@@ -87,7 +87,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - run: grep "VERSION = \"${GITHUB_REF_NAME#v}\"" backend/config.py
-      - run: docker run --privileged --rm tonistiigi/binfmt --install arm64
+      - run: docker run --privileged --rm tonistiigi/binfmt@sha256:400a4873b838d1b89194d982c45e5fb3cda4593fbfd7e08a02e76b03b21166f0 --install arm64
       - run: docker login ghcr.io -u ${{ github.actor }} --password-stdin <<< "${{ github.token }}"
       - run: docker buildx create --use
       - run: >

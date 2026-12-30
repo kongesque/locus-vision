@@ -1,3 +1,4 @@
+import hashlib
 import io
 import time
 from email.message import Message
@@ -86,6 +87,8 @@ def release(monkeypatch, tmp_path):
         return response
 
     monkeypatch.setattr(mm, "urlopen", urlopen)
+    entry = (*mm.CATALOG[DEFAULT_MODEL][:2], hashlib.sha256(body).hexdigest())
+    monkeypatch.setitem(mm.CATALOG, DEFAULT_MODEL, entry)
     return answer
 
 
@@ -136,4 +139,12 @@ def test_failed_download_leaves_no_file(api, release, change):
     api.post("/api/models/yolo26s-int8/download")
     job = wait_for_download(api)
     assert job["status"] == "error" and job["error"]
+    assert list(settings.models_dir.iterdir()) == []
+
+
+def test_only_the_released_model_is_installed(api, release, tmp_path):
+    release["body"] = make_model(tmp_path / "other.onnx", classes=3).read_bytes()
+    release["length"] = len(release["body"])
+    api.post("/api/models/yolo26s-int8/download")
+    assert "released" in wait_for_download(api)["error"]
     assert list(settings.models_dir.iterdir()) == []

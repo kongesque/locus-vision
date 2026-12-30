@@ -53,6 +53,16 @@ class ZoneLimits:
         return changes
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """A redirect would lose the message, and still look like a success."""
+
+    def redirect_request(self, *args):
+        return None
+
+
+_opener = urllib.request.build_opener(_NoRedirect)
+
+
 def post(url: str, message: dict) -> None:
     """Raises OSError if the address does not take the message."""
     request = urllib.request.Request(
@@ -61,7 +71,7 @@ def post(url: str, message: dict) -> None:
         {"Content-Type": "application/json", "User-Agent": "Locus Vision"},
     )
     try:
-        urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS).close()
+        _opener.open(request, timeout=TIMEOUT_SECONDS).close()
     except (http.client.HTTPException, ValueError) as e:
         raise OSError(f"Unusable address or answer: {e!r}") from e
 

@@ -9,7 +9,8 @@ from urllib.parse import quote
 import cv2
 import numpy as np
 import pytest
-from conftest import query
+from conftest import query, sign_in
+from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
 from config import DEFAULT_MODEL
@@ -204,6 +205,23 @@ def test_viewers_get_pictures_and_events(api, camera):
         with pytest.raises(WebSocketDisconnect):
             receive(socket, "none")
     wait_until(lambda: not stream._viewers)
+
+
+def test_connections_close_when_a_session_ends(api, camera):
+    start(api, camera)
+    user = {"name": "Viewer", "email": "viewer@example.com", "password": "beta-pass-123"}
+    user_id = api.post("/api/auth/register", json=user).json()["id"]
+    viewer = TestClient(api.app)
+    for end in (
+        lambda: viewer.post("/api/auth/logout"),
+        lambda: api.put(f"/api/admin/users/{user_id}", json={"is_active": False}),
+    ):
+        sign_in(viewer, user["email"])
+        with viewer.websocket_connect(f"/api/livestream/{camera}") as socket:
+            receive(socket, "status")
+            assert end().status_code == 200
+            with pytest.raises(WebSocketDisconnect):
+                receive(socket, "none")
 
 
 def test_quiet_connections_get_pings(api, fake_model, monkeypatch):

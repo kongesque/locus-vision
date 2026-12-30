@@ -35,7 +35,10 @@ def _update_user(user_id: int, sign_out: bool = False, **values) -> dict:
             raise HTTPException(status_code=404, detail="User not found")
         if sign_out:
             conn.execute("DELETE FROM sessions WHERE user_id = ?", (user_id,))
-        return conn.execute(f"SELECT {USER_COLUMNS} FROM users WHERE id = ?", (user_id,)).fetchone()
+        user = conn.execute(f"SELECT {USER_COLUMNS} FROM users WHERE id = ?", (user_id,)).fetchone()
+    if sign_out:
+        livestream_manager.disconnect_viewers()
+    return user
 
 
 def _delete_user(user_id: int) -> None:
@@ -43,6 +46,10 @@ def _delete_user(user_id: int) -> None:
     with connect() as conn:
         if not conn.execute("DELETE FROM users WHERE id = ?", (user_id,)).rowcount:
             raise HTTPException(status_code=404, detail="User not found")
+        # Without an admin, the next visitor would become one.
+        if not conn.execute("SELECT 1 FROM users WHERE role = 'admin' AND is_active").fetchone():
+            raise HTTPException(status_code=400, detail="The last admin cannot be deleted")
+    livestream_manager.disconnect_viewers()
 
 
 # ── Own account ──────────────────────────────────────────────────
@@ -71,6 +78,7 @@ def change_password(data: PasswordChange, user: dict = Depends(get_current_user)
 def sign_out_everywhere(user: dict = Depends(get_current_user)):
     with connect() as conn:
         conn.execute("DELETE FROM sessions WHERE user_id = ?", (user["id"],))
+    livestream_manager.disconnect_viewers()
     return {"message": "All sessions ended"}
 
 

@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.1.1
+
+Safer and more stable.
+
+- Stricter limits for sign-in and for large requests
+- Live pages close when a session ends
+- The model file is checked after the download
+- An upload that does not fit on the disk is refused
+- The last admin cannot be deleted
+- The container runs with fewer rights
+
 ## 1.1
 
 Clear numbers.

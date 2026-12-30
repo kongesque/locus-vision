@@ -37,7 +37,7 @@ curl -O https://raw.githubusercontent.com/kongesque/locus-vision/main/docker-com
 docker compose up -d
 ```
 
-1. Open <http://localhost:3000>, or port 3000 at the address of your Raspberry Pi, and create the admin account.
+1. Open <http://localhost:3000>, or port 3000 at the address of your Raspberry Pi, and create the admin account. Do this at once: the first visitor becomes the admin.
 2. Add a camera or upload a video. The first start downloads the detection model (10 MB) from GitHub.
 
 To update, run `docker compose pull && docker compose up -d` in the same folder.

@@ -22,6 +22,11 @@ def receiver():
                 server.fail -= 1
                 self.send_error(500)
                 return
+            if self.path.startswith("/moved"):
+                self.send_response(302)
+                self.send_header("Location", "/")
+                self.end_headers()
+                return
             server.messages.append(json.loads(body))
             self.send_response(204)
             self.end_headers()
@@ -83,6 +88,8 @@ def test_webhook_settings(api, receiver):
     receiver.fail = 1
     res = api.post("/api/admin/webhook/test")
     assert res.status_code == 502 and "500" in res.json()["detail"]
+    assert save(receiver.url.replace("/hook", "/moved")) == 200
+    assert api.post("/api/admin/webhook/test").status_code == 502
     assert save("") == 200
 
 

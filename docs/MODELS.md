@@ -35,6 +35,7 @@ For maintainers. The list of models is `CATALOG` in [model_manager.py](../backen
 yolo export model=yolo26s.pt format=onnx imgsz=288,480 end2end=False dynamic=True
 python scripts/quantize_model.py yolo26s.onnx photos/ yolo26s-int8.onnx
 gh release upload yolo26s-int8 yolo26s-int8.onnx yolo26s-int8-arm.onnx
+sha256sum yolo26s-int8*.onnx  # for CATALOG
 ```
 
 The photos are 200 pictures of COCO train2017.

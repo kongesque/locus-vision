@@ -135,6 +135,7 @@ def connect() -> Iterator[sqlite3.Connection]:
 
 def init_db() -> None:
     """Create the tables and settings that are missing."""
+    settings.database_path.touch(mode=0o600)  # it has the camera passwords
     with connect() as conn:
         conn.execute("PRAGMA journal_mode = WAL")
         conn.executescript(SCHEMA)
