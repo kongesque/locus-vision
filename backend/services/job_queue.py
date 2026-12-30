@@ -215,7 +215,8 @@ class VideoJobQueue:
         duration = time.strftime("%H:%M:%S", time.gmtime(index / video_fps))
         self._execute(
             "UPDATE video_tasks SET status = 'completed', progress = 100, "
-            "completed_at = datetime('now'), duration = ?, format = 'mp4', total_count = ?, zone_counts = ? WHERE id = ?",
+            "completed_at = datetime('now'), duration = ?, format = 'mp4', "
+            "total_count = ?, zone_counts = ? WHERE id = ?",
             (duration, engine.total_count, json.dumps(engine.zone_counts), task_id),
         )
         return True
