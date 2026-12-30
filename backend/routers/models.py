@@ -146,7 +146,7 @@ router = APIRouter(prefix="/api/models", tags=["Models"])
 
 class DownloadRequest(BaseModel):
     model_name: str        # e.g., 'yolo11s'
-    precision: str | None = None  # Optional — auto-resolved from hardware if omitted
+    precision: str = "fp32"
 
 
 @router.get("/registry")
@@ -177,26 +177,13 @@ async def get_model_registry_legacy():
 
 
 @router.post("/download")
-async def trigger_download(req: DownloadRequest, request: Request):
+async def trigger_download(req: DownloadRequest):
     """
-    Trigger an async download/export for a model.
+    Start downloading a model in the background.
 
-    If precision is omitted, auto-selects the best precision based on
-    detected hardware backends (prefers int8 > fp16 > fp32).
+    Defaults to FP32, because the released INT8 files detect nothing (#8).
     """
-    precision = req.precision
-    if precision is None:
-        # Auto-resolve: pick best precision from detected backends
-        backends = getattr(request.app.state, "backends", [])
-        if "onnx_int8" in backends:
-            precision = "int8"
-        elif "onnx_fp16" in backends:
-            precision = "fp16"
-        else:
-            precision = "fp32"
-
-    job = await model_manager.start_download(req.model_name, precision)
-    return job
+    return await model_manager.start_download(req.model_name, req.precision)
 
 
 @router.get("/download/status")
