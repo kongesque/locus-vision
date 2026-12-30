@@ -1,106 +1,55 @@
-"""Pydantic models for request/response validation."""
+"""Request and response bodies."""
 
-import re
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, StringConstraints
+
+Email = Annotated[
+    str,
+    StringConstraints(
+        strip_whitespace=True,
+        to_lower=True,
+        pattern=r"^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$",
+    ),
+]
+Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+Password = Annotated[str, StringConstraints(min_length=8)]
+Fps = Annotated[int, Field(ge=1, le=60)]
+Confidence = Annotated[float, Field(gt=0, lt=1)]
 
 
-# ── Request Models ───────────────────────────────────────
+# ── Users and settings ───────────────────────────────────────────
+
 
 class UserCreate(BaseModel):
-    email: str
-    name: str
-    password: str
-
-    @field_validator("email")
-    @classmethod
-    def validate_email(cls, v: str) -> str:
-        v = v.strip().lower()
-        if not re.match(r"^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$", v):
-            raise ValueError("Invalid email address")
-        return v
-
-    @field_validator("password")
-    @classmethod
-    def validate_password(cls, v: str) -> str:
-        if len(v) < 8:
-            raise ValueError("Password must be at least 8 characters")
-        return v
-
-    @field_validator("name")
-    @classmethod
-    def validate_name(cls, v: str) -> str:
-        v = v.strip()
-        if len(v) < 1:
-            raise ValueError("Name cannot be empty")
-        return v
+    email: Email
+    name: Name
+    password: Password
 
 
 class UserLogin(BaseModel):
     email: str
     password: str
 
-    @field_validator("email")
-    @classmethod
-    def normalize_email(cls, v: str) -> str:
-        return v.strip().lower()
-
 
 class AccountUpdate(BaseModel):
-    name: str | None = None
-    email: str | None = None
-
-    @field_validator("email")
-    @classmethod
-    def validate_email(cls, v: str | None) -> str | None:
-        if v is None:
-            return v
-        v = v.strip().lower()
-        if not re.match(r"^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$", v):
-            raise ValueError("Invalid email address")
-        return v
-
-    @field_validator("name")
-    @classmethod
-    def validate_name(cls, v: str | None) -> str | None:
-        if v is None:
-            return v
-        v = v.strip()
-        if len(v) < 1:
-            raise ValueError("Name cannot be empty")
-        return v
+    name: Name | None = None
+    email: Email | None = None
 
 
 class PasswordChange(BaseModel):
     current_password: str
-    new_password: str
-
-    @field_validator("new_password")
-    @classmethod
-    def validate_password(cls, v: str) -> str:
-        if len(v) < 8:
-            raise ValueError("New password must be at least 8 characters")
-        return v
+    new_password: Password
 
 
 class RoleUpdate(BaseModel):
-    role: str
-
-    @field_validator("role")
-    @classmethod
-    def validate_role(cls, v: str) -> str:
-        if v not in ("admin", "viewer"):
-            raise ValueError("Role must be 'admin' or 'viewer'")
-        return v
+    role: Literal["admin", "viewer"]
 
 
 class AppSettingsUpdate(BaseModel):
     allow_signup: bool | None = None
     default_model: str | None = None
 
-
-# ── Response Models ──────────────────────────────────────
 
 class UserResponse(BaseModel):
     id: int
@@ -133,6 +82,9 @@ class AppSettingsResponse(BaseModel):
     default_model: str
 
 
+# ── Videos and cameras ───────────────────────────────────────────
+
+
 class VideoTask(BaseModel):
     id: str
     filename: str
@@ -144,8 +96,8 @@ class VideoTask(BaseModel):
     duration: str | None = None
     format: str | None = None
     model_name: str | None = None
-    fps: int | None = 12
-    confidence_threshold: float | None = 0.25
+    fps: int | None = None
+    confidence_threshold: float | None = None
     total_count: int | None = None
     zone_counts: str | None = None
     zones: str | None = None
@@ -159,25 +111,25 @@ class VideoTaskUpdate(BaseModel):
 
 class CameraCreate(BaseModel):
     id: str | None = None
-    name: str
+    name: Name
     type: str = "rtsp"
     url: str | None = None
     device_id: str | None = None
     model_name: str | None = None
-    fps: int = Field(10, ge=1, le=60)
-    confidence_threshold: float = Field(0.25, gt=0, lt=1)
+    fps: Fps = 10
+    confidence_threshold: Confidence = 0.25
     zones: str | None = None
     classes: str | None = None
 
 
 class CameraUpdate(BaseModel):
-    name: str | None = None
+    name: Name | None = None
     type: str | None = None
     url: str | None = None
     device_id: str | None = None
     model_name: str | None = None
-    fps: int | None = Field(None, ge=1, le=60)
-    confidence_threshold: float | None = Field(None, gt=0, lt=1)
+    fps: Fps | None = None
+    confidence_threshold: Confidence | None = None
     status: Literal["draft", "active"] | None = None
     zones: str | None = None
     classes: str | None = None

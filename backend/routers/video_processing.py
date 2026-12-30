@@ -67,11 +67,14 @@ async def process_video(
                 while chunk := await video.read(1024 * 1024):
                     size += len(chunk)
                     if size > settings.max_video_upload_bytes:
-                        raise HTTPException(status_code=413, detail="Video exceeds the upload size limit")
+                        raise HTTPException(
+                            status_code=413, detail="Video exceeds the upload size limit"
+                        )
                     f.write(chunk)
             await db.execute(
                 """INSERT INTO video_tasks
-                   (id, filename, status, progress, model_name, fps, confidence_threshold, zones, classes)
+                   (id, filename, status, progress, model_name, fps,
+                    confidence_threshold, zones, classes)
                    VALUES (?, ?, 'pending', 0, ?, ?, ?, ?, ?)""",
                 (task_id, video.filename, model_name, fps, confidence_threshold, zones, classes),
             )
@@ -92,7 +95,9 @@ def _send(kind: str, task_id: str, media_type: str, filename: str | None = None)
     path = _file(kind, task_id)
     if not path.exists():
         raise HTTPException(status_code=404, detail="File not found")
-    return FileResponse(path, media_type=media_type, filename=filename, content_disposition_type="inline")
+    return FileResponse(
+        path, media_type=media_type, filename=filename, content_disposition_type="inline"
+    )
 
 
 @router.get("/{task_id}/thumbnail")
@@ -124,7 +129,9 @@ async def delete_task(task_id: str):
     async with get_db() as db:
         await _get_task(db, task_id)
         if job_queue.current_task_id == task_id:
-            raise HTTPException(status_code=409, detail="Cannot delete a task that is being processed")
+            raise HTTPException(
+                status_code=409, detail="Cannot delete a task that is being processed"
+            )
         await db.execute("DELETE FROM video_tasks WHERE id = ?", (task_id,))
         await db.commit()
     delete_task_files(task_id)

@@ -46,7 +46,9 @@ class Archiver:
                 logger.exception("Could not archive %s", table)
         try:
             with sqlite3.connect(settings.database_path) as conn:
-                conn.execute("DELETE FROM livestream_events WHERE timestamp < ?", (cutoff.timestamp(),))
+                conn.execute(
+                    "DELETE FROM livestream_events WHERE timestamp < ?", (cutoff.timestamp(),)
+                )
             conn.close()
         except sqlite3.Error:
             logger.exception("Could not remove old activity feed events")
@@ -61,9 +63,13 @@ class Archiver:
         path = settings.archives_dir / f"{table}_{now:%Y-%m-%d_%H%M%S_%f}.parquet"
         with self.store.cursor() as cursor:
             cursor.execute(f"COPY (SELECT * {old}) TO '{path}' (FORMAT PARQUET)", [cutoff])
-            saved = cursor.execute("SELECT count(*) FROM read_parquet(?)", [str(path)]).fetchone()[0]
+            saved = cursor.execute("SELECT count(*) FROM read_parquet(?)", [str(path)]).fetchone()[
+                0
+            ]
             if saved != count:
-                raise RuntimeError(f"{path.name} has {saved} rows instead of {count}, nothing deleted")
+                raise RuntimeError(
+                    f"{path.name} has {saved} rows instead of {count}, nothing deleted"
+                )
             cursor.execute(f"DELETE {old}", [cutoff])
         logger.info("Archived %d rows to %s", count, path.name)
 

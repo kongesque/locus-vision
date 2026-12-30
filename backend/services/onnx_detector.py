@@ -63,7 +63,9 @@ class OnnxDetector:
         inputs = self.session.get_inputs()
         shape = inputs[0].shape
         if len(inputs) != 1 or len(shape) != 4 or shape[1] != 3 or "float16" in inputs[0].type:
-            raise ValueError(f"Cannot read model input {shape} {inputs[0].type}. {SUPPORTED_MODELS}")
+            raise ValueError(
+                f"Cannot read model input {shape} {inputs[0].type}. {SUPPORTED_MODELS}"
+            )
         self.input_name = inputs[0].name
         self.input_h = shape[2] if isinstance(shape[2], int) else 640
         self.input_w = shape[3] if isinstance(shape[3], int) else 640

@@ -52,6 +52,7 @@ jobs:
         run: >
           curl --fail --location --retry 3 --create-dirs --output data/models/yolo11n.onnx
           https://github.com/kongesque/locus-vision/releases/download/models-v1/yolo11n.onnx
+      - run: ruff check . && ruff format --check .
       - run: python -m pytest -q
 
   docker:

@@ -44,7 +44,8 @@ class Mp4Writer:
         self._partial = path.with_suffix(".part.mp4")
         command = [
             get_ffmpeg_exe(), "-y", "-loglevel", "error",
-            "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{width}x{height}", "-r", f"{fps:g}", "-i", "pipe:0",
+            "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{width}x{height}", "-r", f"{fps:g}",
+            "-i", "pipe:0",
             # H.264 needs an even width and height
             "-vf", "pad=ceil(iw/2)*2:ceil(ih/2)*2", "-c:v", "libx264", "-preset", "veryfast",
             "-crf", "23", "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(self._partial),
@@ -76,7 +77,9 @@ class VideoJobQueue:
 
     def start(self) -> None:
         # Jobs that were running when the app stopped start again.
-        self._execute("UPDATE video_tasks SET status = 'pending', progress = 0 WHERE status = 'processing'")
+        self._execute(
+            "UPDATE video_tasks SET status = 'pending', progress = 0 WHERE status = 'processing'"
+        )
         self._stop.clear()
         self._thread = threading.Thread(target=self._loop, name="video-jobs", daemon=True)
         self._thread.start()
@@ -95,7 +98,8 @@ class VideoJobQueue:
         while not self._stop.is_set():
             try:
                 rows = self._execute(
-                    "SELECT * FROM video_tasks WHERE status = 'pending' ORDER BY created_at, rowid LIMIT 1"
+                    "SELECT * FROM video_tasks WHERE status = 'pending' "
+                    "ORDER BY created_at, rowid LIMIT 1"
                 )
                 if rows:
                     self.run_task(dict(rows[0]))
@@ -107,7 +111,9 @@ class VideoJobQueue:
     def run_task(self, task: dict) -> None:
         task_id = task["id"]
         self.current_task_id = task_id
-        self._execute("UPDATE video_tasks SET status = 'processing', progress = 0 WHERE id = ?", (task_id,))
+        self._execute(
+            "UPDATE video_tasks SET status = 'processing', progress = 0 WHERE id = ?", (task_id,)
+        )
         started = time.monotonic()
         try:
             finished = self._process(task)
@@ -115,14 +121,18 @@ class VideoJobQueue:
             known = isinstance(e, (FileNotFoundError, ValueError, RuntimeError))
             logger.error("Video %s failed: %s", task_id, e, exc_info=not known)
             self._execute(
-                "UPDATE video_tasks SET status = 'failed', error_message = ? WHERE id = ?", (str(e), task_id)
+                "UPDATE video_tasks SET status = 'failed', error_message = ? WHERE id = ?",
+                (str(e), task_id),
             )
         else:
             if finished:
                 logger.info("Video %s done in %.0f s", task_id, time.monotonic() - started)
                 task_file("input", task_id).unlink(missing_ok=True)
             else:
-                self._execute("UPDATE video_tasks SET status = 'pending', progress = 0 WHERE id = ?", (task_id,))
+                self._execute(
+                    "UPDATE video_tasks SET status = 'pending', progress = 0 WHERE id = ?",
+                    (task_id,),
+                )
         finally:
             self.current_task_id = None
 
@@ -188,7 +198,9 @@ class VideoJobQueue:
 
                     if (percent := min(99, index * 100 // total_frames)) > progress:
                         progress = percent
-                        self._execute("UPDATE video_tasks SET progress = ? WHERE id = ?", (progress, task_id))
+                        self._execute(
+                            "UPDATE video_tasks SET progress = ? WHERE id = ?", (progress, task_id)
+                        )
                 data.write("]}")
             if self._stop.is_set():
                 return False
@@ -202,8 +214,8 @@ class VideoJobQueue:
 
         duration = time.strftime("%H:%M:%S", time.gmtime(index / video_fps))
         self._execute(
-            "UPDATE video_tasks SET status = 'completed', progress = 100, completed_at = datetime('now'), "
-            "duration = ?, format = 'mp4', total_count = ?, zone_counts = ? WHERE id = ?",
+            "UPDATE video_tasks SET status = 'completed', progress = 100, "
+            "completed_at = datetime('now'), duration = ?, format = 'mp4', total_count = ?, zone_counts = ? WHERE id = ?",
             (duration, engine.total_count, json.dumps(engine.zone_counts), task_id),
         )
         return True

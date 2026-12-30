@@ -63,7 +63,8 @@ async def upload_model(file: UploadFile = File(...)):
     target = model_path(name)
     if target.exists():
         raise HTTPException(
-            status_code=409, detail=f"Model '{name}' already exists. Delete it first or rename your file."
+            status_code=409,
+            detail=f"Model '{name}' already exists. Delete it first or rename your file.",
         )
 
     partial = target.with_suffix(".part")

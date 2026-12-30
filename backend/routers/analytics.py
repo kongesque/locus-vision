@@ -42,7 +42,9 @@ def _where(start: datetime | None, end: datetime | None, **columns: str | None) 
 def _zone_names() -> dict[str, str]:
     with closing(sqlite3.connect(settings.database_path)) as conn:
         rows = conn.execute("SELECT zones FROM cameras WHERE zones IS NOT NULL").fetchall()
-    return {z["id"]: z.get("name") or z["id"] for (zones,) in rows for z in json.loads(zones or "[]")}
+    return {
+        z["id"]: z.get("name") or z["id"] for (zones,) in rows for z in json.loads(zones or "[]")
+    }
 
 
 @router.get("/export")
@@ -114,7 +116,9 @@ def get_peak_hours(
 
 
 @router.get("/heatmap")
-def get_heatmap(camera_id: str, start_time: datetime | None = None, end_time: datetime | None = None):
+def get_heatmap(
+    camera_id: str, start_time: datetime | None = None, end_time: datetime | None = None
+):
     """Object positions relative to the picture, 0 to 1. A random sample if there are many."""
     where, params = _where(start_time, end_time, camera_id=camera_id)
     rows = telemetry.query(
