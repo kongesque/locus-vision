@@ -1,50 +1,54 @@
 """Model list, download, upload and delete."""
 
-import asyncio
-import re
-from pathlib import Path
-
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.concurrency import run_in_threadpool
 
 from database import get_app_setting
+from models import MessageResponse
 from routers.auth import require_admin
 from services.model_manager import list_models, model_manager
 from services.onnx_detector import OnnxDetector, forget_detector, get_detector, model_path
+from services.uploads import save_body
 
-MAX_UPLOAD_SIZE = 500 * 1024 * 1024
+MAX_UPLOAD_SIZE = 500 * 1024**2
 
 router = APIRouter(prefix="/api/models", tags=["models"])
+admin_only = [Depends(require_admin)]
+
+
+def _path(model_name: str):
+    try:
+        return model_path(model_name)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
 
 
 @router.get("")
-async def get_models():
+def get_models():
     """All models, installed or not, and the default one."""
-    return {
-        "models": list_models(),
-        "default_model": await get_app_setting("default_model"),
-    }
+    return {"models": list_models(), "default_model": get_app_setting("default_model")}
 
 
-@router.get("/downloads", dependencies=[Depends(require_admin)])
-async def get_downloads():
+@router.get("/downloads", dependencies=admin_only)
+def get_downloads():
     """State of recent downloads by model name."""
     return model_manager.jobs
 
 
-@router.post("/{model_name}/download", dependencies=[Depends(require_admin)])
-async def download_model(model_name: str):
+@router.post("/{model_name}/download", dependencies=admin_only)
+def download_model(model_name: str):
     """Start a download in the background."""
     try:
-        return await model_manager.start_download(model_name)
+        return model_manager.start_download(model_name)
     except ValueError as e:
         raise HTTPException(status_code=404, detail=str(e))
 
 
 @router.get("/{model_name}/classes")
-async def get_classes(model_name: str) -> list[str]:
+def get_classes(model_name: str) -> list[str]:
     """Names of the classes an installed model can find."""
     try:
-        detector = await asyncio.to_thread(get_detector, model_name)
+        detector = get_detector(model_name)
     except FileNotFoundError as e:
         raise HTTPException(status_code=404, detail=str(e))
     except ValueError as e:
@@ -52,51 +56,31 @@ async def get_classes(model_name: str) -> list[str]:
     return [detector.names[i] for i in sorted(detector.names)]
 
 
-@router.post("/upload", dependencies=[Depends(require_admin)])
-async def upload_model(file: UploadFile = File(...)):
-    """Save an ONNX model, if the app can read its output."""
-    filename = Path(file.filename or "")
-    if filename.suffix.lower() != ".onnx":
-        raise HTTPException(status_code=400, detail="Only .onnx files are accepted")
-
-    name = re.sub(r"[^A-Za-z0-9_-]", "_", filename.stem).lstrip("-") or "model"
-    target = model_path(name)
+@router.put("/{model_name}", status_code=201, dependencies=admin_only)
+async def upload_model(model_name: str, request: Request):
+    """Save the request body as an ONNX model, if the app can read its output."""
+    target = _path(model_name)
     if target.exists():
         raise HTTPException(
             status_code=409,
-            detail=f"Model '{name}' already exists. Delete it first or rename your file.",
+            detail=f"Model '{model_name}' already exists. Delete it first or rename your file.",
         )
-
-    partial = target.with_suffix(".part")
+    upload = target.with_suffix(".upload.part")
     try:
-        size = 0
-        with open(partial, "wb") as f:
-            while chunk := await file.read(1024 * 1024):
-                size += len(chunk)
-                if size > MAX_UPLOAD_SIZE:
-                    raise HTTPException(
-                        status_code=413,
-                        detail=f"File too large. The limit is {MAX_UPLOAD_SIZE // 1024**2} MB",
-                    )
-                f.write(chunk)
-        try:
-            detector = await asyncio.to_thread(OnnxDetector, partial)
-        except ValueError as e:
-            raise HTTPException(status_code=400, detail=str(e))
-        partial.replace(target)
-    finally:
-        partial.unlink(missing_ok=True)
-
-    return {"name": name, "size_mb": round(size / 1e6, 1), "classes": len(detector.names)}
-
-
-@router.delete("/{model_name}", dependencies=[Depends(require_admin)])
-async def delete_model(model_name: str):
-    """Delete a model file."""
-    try:
-        path = model_path(model_name)
+        await save_body(request, upload, MAX_UPLOAD_SIZE)
+        detector = await run_in_threadpool(OnnxDetector, upload)
+        size = upload.stat().st_size
+        upload.replace(target)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
+    finally:
+        upload.unlink(missing_ok=True)
+    return {"name": model_name, "size_mb": round(size / 1e6, 1), "classes": len(detector.names)}
+
+
+@router.delete("/{model_name}", response_model=MessageResponse, dependencies=admin_only)
+def delete_model(model_name: str):
+    path = _path(model_name)
     if not path.exists():
         raise HTTPException(status_code=404, detail=f"Model '{model_name}' is not installed")
     path.unlink()

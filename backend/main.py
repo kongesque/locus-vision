@@ -1,4 +1,4 @@
-"""LocusVision API server."""
+"""LocusVision: one server for the web app and its API."""
 
 import asyncio
 import logging
@@ -6,54 +6,93 @@ from contextlib import asynccontextmanager
 
 import uvicorn
 from fastapi import Depends, FastAPI
+from fastapi.staticfiles import StaticFiles
+from starlette.exceptions import HTTPException
 
-from config import settings
-from database import get_db, init_db
-from routers import analytics, auth, cameras, livestream, models, system, video_processing
+from config import BASE_DIR, settings
+from database import connect, init_db
+from routers import analytics, auth, cameras, livestream, models, system, videos
 from routers import settings as settings_routes
-from services.archiver import archiver
+from services import history
 from services.job_queue import job_queue
 from services.livestream_manager import livestream_manager
 
+WEB_APP = BASE_DIR.parent / "build"  # made by "pnpm build"
+
 logging.basicConfig(level=logging.INFO, format="%(levelname)s:     %(name)s: %(message)s")
-logging.getLogger("httpx").setLevel(logging.WARNING)
+logger = logging.getLogger(__name__)
+
+
+async def _delete_old_history() -> None:
+    while True:
+        try:
+            await asyncio.to_thread(history.delete_old)
+        except Exception:
+            logger.exception("Could not delete old events")
+        await asyncio.sleep(86400)
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    await init_db()
+    init_db()
+    for folder in (settings.models_dir, settings.videos_dir):
+        for path in folder.glob("*.part"):
+            path.unlink()  # left behind when the app was stopped
     job_queue.start()
-    archiver.start()
-    async with get_db() as db:
-        cursor = await db.execute("SELECT * FROM cameras WHERE status = 'active'")
-        for camera in await cursor.fetchall():
-            livestream_manager.get_or_start(dict(camera))
+    with connect() as conn:
+        active = conn.execute("SELECT * FROM cameras WHERE status = 'active'").fetchall()
+    for camera in active:
+        livestream_manager.get_or_start(camera)
+    cleaner = asyncio.create_task(_delete_old_history())
     yield
-    for stop in (livestream_manager.stop_all, job_queue.stop, archiver.stop):
-        await asyncio.to_thread(stop)
+    cleaner.cancel()
+    await asyncio.to_thread(livestream_manager.stop_all)
+    await asyncio.to_thread(job_queue.stop)
+
+
+class WebApp(StaticFiles):
+    """The built web app. Its pages have no files of their own and get index.html."""
+
+    async def get_response(self, path: str, scope):
+        try:
+            response = await super().get_response(path, scope)
+        except HTTPException as e:
+            if e.status_code != 404 or path.startswith(("api/", "_app/")):
+                raise
+            response = await super().get_response("index.html", scope)
+        # The names of these files change with their content.
+        keep = path.startswith("_app/immutable/")
+        response.headers["Cache-Control"] = (
+            "public, max-age=31536000, immutable" if keep else "no-cache"
+        )
+        return response
 
 
 app = FastAPI(
     title="LocusVision",
     version="0.1.0-beta.1",
     lifespan=lifespan,
+    dependencies=[Depends(auth.check_origin)],
     docs_url="/api/docs",
-    redoc_url="/api/redoc",
+    redoc_url=None,
     openapi_url="/api/openapi.json",
 )
+
+
+@app.get("/api/health")
+def health_check():
+    return {"status": "ok"}
+
 
 # These check the user in each route.
 for module in (auth, settings_routes, system):
     app.include_router(module.router)
-for module in (video_processing, livestream, cameras, analytics, models):
+for module in (videos, livestream, cameras, analytics, models):
     app.include_router(module.router, dependencies=[Depends(auth.get_current_user)])
-
-
-@app.get("/api/health")
-async def health_check():
-    return {"status": "ok"}
+if WEB_APP.exists():
+    app.mount("/", WebApp(directory=WEB_APP, html=True))
 
 
 if __name__ == "__main__":
     # The timeout ends open live streams, which would block the shutdown.
-    uvicorn.run(app, host=settings.host, port=8000, timeout_graceful_shutdown=1)
+    uvicorn.run(app, host=settings.host, port=settings.port, timeout_graceful_shutdown=1)

@@ -191,8 +191,6 @@ class AnalyticsEngine:
         result.track_events.append(
             {
                 "timestamp": now,
-                "track_id": track_id,
-                "class_id": class_id,
                 "x": center[0] / size[0],  # relative to the frame, 0 to 1
                 "y": center[1] / size[1],
             }
@@ -229,10 +227,10 @@ class AnalyticsEngine:
         result.boxes.append(
             {
                 "id": track_id,
-                "x": x1,
-                "y": y1,
-                "w": x2 - x1,
-                "h": y2 - y1,
+                "x": round(x1, 1),
+                "y": round(y1, 1),
+                "w": round(x2 - x1, 1),
+                "h": round(y2 - y1, 1),
                 "class": class_id,
                 "conf": round(conf, 2),
                 "label": label,

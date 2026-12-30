@@ -42,8 +42,9 @@ class PasswordChange(BaseModel):
     new_password: Password
 
 
-class RoleUpdate(BaseModel):
-    role: Literal["admin", "viewer"]
+class UserUpdate(BaseModel):
+    role: Literal["admin", "viewer"] | None = None
+    is_active: bool | None = None  # others are signed out and cannot sign in
 
 
 class AppSettingsUpdate(BaseModel):
@@ -58,11 +59,6 @@ class UserResponse(BaseModel):
     role: str
     is_active: bool
     created_at: str
-
-
-class TokenResponse(BaseModel):
-    access_token: str
-    token_type: str = "bearer"
 
 
 class SignupStatusResponse(BaseModel):
@@ -82,70 +78,93 @@ class AppSettingsResponse(BaseModel):
     default_model: str
 
 
-# ── Videos and cameras ───────────────────────────────────────────
+# ── Zones, videos and cameras ────────────────────────────────────
 
 
-class VideoTask(BaseModel):
+class Point(BaseModel):
+    """Relative to the picture, 0 to 1."""
+
+    x: float
+    y: float
+
+
+class Zone(BaseModel):
+    """An area to count in, or a line from A to B to count crossings."""
+
+    id: str
+    name: str = ""
+    type: Literal["polygon", "line"] = "polygon"
+    points: list[Point]
+    color: str = "#00ff00"
+    classes: list[str] = []  # empty: all
+    direction: Literal["both", "in", "out"] = "both"  # lines only, "in" is from A to B
+
+
+class VideoCreate(BaseModel):
+    filename: str
+    model_name: str | None = None
+    fps: Fps = 12
+    confidence_threshold: Confidence = 0.25
+    zones: list[Zone] = []
+    classes: list[str] = []
+
+
+class VideoUpdate(BaseModel):
+    name: Name
+
+
+class VideoResponse(BaseModel):
     id: str
     filename: str
-    name: str | None = None
-    status: str
-    progress: int = 0
+    name: str | None
+    status: str  # uploading, pending, processing, completed or failed
+    progress: int
     created_at: str
-    completed_at: str | None = None
-    duration: str | None = None
-    format: str | None = None
-    model_name: str | None = None
-    fps: int | None = None
-    confidence_threshold: float | None = None
-    total_count: int | None = None
-    zone_counts: str | None = None
-    zones: str | None = None
-    classes: str | None = None
-    error_message: str | None = None
-
-
-class VideoTaskUpdate(BaseModel):
-    name: str | None = None
+    completed_at: str | None
+    duration: str | None
+    model_name: str | None
+    fps: int | None
+    confidence_threshold: float | None
+    zones: list[dict]
+    classes: list[str]
+    zone_counts: dict[str, int]
+    total_count: int | None
+    error_message: str | None
 
 
 class CameraCreate(BaseModel):
-    id: str | None = None
     name: Name
-    type: str = "rtsp"
     url: str | None = None
     device_id: str | None = None
     model_name: str | None = None
     fps: Fps = 10
     confidence_threshold: Confidence = 0.25
-    zones: str | None = None
-    classes: str | None = None
+    status: Literal["draft", "active"] = "draft"
+    zones: list[Zone] = []
+    classes: list[str] = []
 
 
 class CameraUpdate(BaseModel):
     name: Name | None = None
-    type: str | None = None
     url: str | None = None
     device_id: str | None = None
     model_name: str | None = None
     fps: Fps | None = None
     confidence_threshold: Confidence | None = None
     status: Literal["draft", "active"] | None = None
-    zones: str | None = None
-    classes: str | None = None
+    zones: list[Zone] | None = None
+    classes: list[str] | None = None
 
 
 class CameraResponse(BaseModel):
     id: str
     name: str
-    type: str
-    url: str | None = None
-    device_id: str | None = None
+    url: str | None
+    device_id: str | None
     model_name: str
     fps: int
-    confidence_threshold: float = 0.25
+    confidence_threshold: float
     status: str
-    zones: str | None = None
-    classes: str | None = None
+    zones: list[dict]
+    classes: list[str]
     created_at: str
-    updated_at: str | None = None

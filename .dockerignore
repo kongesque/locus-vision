@@ -2,11 +2,8 @@
 !package.json
 !pnpm-lock.yaml
 !pnpm-workspace.yaml
-!svelte.config.js
 !vite.config.ts
 !tsconfig.json
-!server.js
-!start.sh
 !src
 !static
 !backend
