@@ -35,8 +35,8 @@
 
 {#snippet nav(withText: boolean, desktop = false)}
 	{const inList = $derived(withText && running.some((c) => c.id === page.params.taskId))}
-	<nav class="grid gap-5 overflow-y-auto px-2 pb-2" aria-label="Main">
-		<ul class="grid gap-0.5">
+	<nav class="grid grid-cols-1 gap-5 overflow-y-auto px-2 pb-2" aria-label="Main">
+		<ul class="grid grid-cols-1 gap-0.5">
 			{#each links as { href, label, icon } (href)}
 				<li>
 					<a
@@ -62,7 +62,7 @@
 		{#if withText && running.length > 0}
 			<section class={desktop ? 'max-lg:hidden' : undefined}>
 				<h2 class="note px-2.5 pb-1.5">Live</h2>
-				<ul class="grid gap-0.5">
+				<ul class="grid grid-cols-1 gap-0.5">
 					{#each running as { id, name } (id)}
 						{const current = $derived(page.params.taskId === id)}
 						<li>
@@ -93,7 +93,7 @@
 			class={['btn btn-quiet btn-icon max-lg:hidden', !open && '-ml-2.5']}
 			onclick={toggle}
 			aria-expanded={open}
-			aria-label={open ? 'Collapse the sidebar' : 'Expand the sidebar'}
+			aria-label="Sidebar"
 			title={open ? 'Collapse' : 'Expand'}
 		>
 			<Icon name="panel-left" />

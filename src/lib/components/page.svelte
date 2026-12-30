@@ -33,7 +33,6 @@
 						class="btn btn-quiet btn-icon -ml-2"
 						href={back.href}
 						aria-label="Back to {back.label}"
-						title={back.label}
 					>
 						<Icon name="chevron-left" />
 					</a>

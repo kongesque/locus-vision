@@ -2,7 +2,7 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { api } from '#lib/api.ts';
-	import { loadCameras } from '#lib/cameras.svelte.ts';
+	import { refreshCameras } from '#lib/cameras.svelte.ts';
 	import ActivityFeed from '#lib/components/cameras/activity-feed.svelte';
 	import LiveStatus from '#lib/components/cameras/live-status.svelte';
 	import LiveHeatmap from '#lib/components/cameras/live-heatmap.svelte';
@@ -71,7 +71,7 @@
 
 	async function rename(newName: string) {
 		camera.data = await api<Camera>(path, { method: 'PUT', json: { name: newName } });
-		await loadCameras();
+		refreshCameras();
 	}
 
 	async function remove() {
@@ -105,10 +105,7 @@
 	{#if camera.error}<p class="notice notice-danger m-4" role="alert">{camera.error}</p>{/if}
 
 	{#if camera.data}
-		<div
-			bind:this={screen}
-			class="relative aspect-video min-h-0 shrink bg-black text-neutral-400 lg:shrink-[999]"
-		>
+		<div bind:this={screen} class="relative aspect-video min-h-0 bg-black text-neutral-400">
 			<LivePicture {live} alt="Live picture of {name}" {zones} bind:width bind:height />
 			{#if showHeatmap && width}
 				<LiveHeatmap points={live.points} {width} {height} />
