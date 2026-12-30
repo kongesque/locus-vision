@@ -80,7 +80,7 @@
 				<tr>
 					<th>User</th>
 					<th>Role</th>
-					<th>Can sign in</th>
+					<th>Active</th>
 					<th><span class="sr-only">Actions</span></th>
 				</tr>
 			</thead>
@@ -88,7 +88,7 @@
 				{#each users as user (user.id)}
 					{const isSelf = $derived(user.id === userId)}
 					<tr>
-						<td class="min-w-36 wrap-anywhere">
+						<td class="min-w-28 wrap-anywhere">
 							{user.name}{isSelf ? ' (you)' : ''}
 							<span class="note block">{user.email}</span>
 						</td>
@@ -110,7 +110,7 @@
 						<td>
 							<input
 								type="checkbox"
-								aria-label="{user.name} can sign in"
+								aria-label="{user.name} is active"
 								checked={user.is_active}
 								disabled={isSelf || userAction.busy}
 								onchange={() =>
@@ -120,7 +120,7 @@
 						<td class="number">
 							{#if !isSelf}
 								<button
-									class="btn btn-quiet"
+									class="btn btn-quiet px-0 sm:px-3"
 									aria-label="Delete {user.name}"
 									onclick={() => {
 										selected = user;
