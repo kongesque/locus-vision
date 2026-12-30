@@ -13,7 +13,8 @@ export default defineConfig({
 		})
 	],
 	server: {
-		proxy: { '/api': 'http://127.0.0.1:3000' }
+		// Keep the Host header: the server only accepts changes from its own address.
+		proxy: { '/api': { target: 'http://127.0.0.1:3000', changeOrigin: false } }
 	},
 	test: {
 		include: ['src/**/*.test.ts']
