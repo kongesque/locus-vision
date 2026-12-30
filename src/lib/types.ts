@@ -27,6 +27,8 @@ export interface Zone {
 	/** Names of the objects to count. Empty: all. */
 	classes: string[];
 	direction: Direction;
+	/** More than this in an area is an alert. Null: no limit. */
+	max_objects?: number | null;
 }
 
 export interface Camera {
@@ -91,6 +93,8 @@ export interface ModelList {
 export interface AppSettings {
 	allow_signup: boolean;
 	default_model: string;
+	/** Empty: off */
+	webhook_url: string;
 }
 
 export interface SystemStats {

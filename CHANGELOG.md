@@ -18,6 +18,7 @@ This version is smaller, faster and more stable, above all on a Raspberry Pi. Af
 - Sessions last 30 days. Before, a page that stayed open stopped working after 15 minutes.
 - Live pictures are faster and more reliable. All cameras play at the same time, where a browser stopped after a few before. A slow network gets fewer pictures instead of late ones, and the page connects again by itself after a power cut.
 - See how many objects are in each zone at the moment, next to the counts.
+- Zones can have a limit. When more objects are inside for 5 seconds, there is an alert in the events, and a message to a webhook if you set one. See `docs/WEBHOOK.md`.
 - A new, calmer look. The pictures are as large as the window allows, the counts are next to them, your cameras are in the sidebar, and the settings open on top of the page.
 - The browser draws the boxes and names on a live picture, so they are sharp on every screen.
 - The app opens on your cameras, with the count of each one. The overview page only repeated other pages and is gone.
@@ -45,7 +46,7 @@ This version is smaller, faster and more stable, above all on a Raspberry Pi. Af
 
 - Hailo, CoreML (Mac), CUDA, FP16, TFLite and `.pt` support. Hailo never worked. Models now run with ONNX Runtime on the CPU.
 - ONVIF discovery, which found cameras but gave no video. USB cameras are still found.
-- Zone capacity alerts and "still in zone" events.
+- "Still in zone" events. The old zone capacity alerts are replaced by the new limits.
 - Small things in the web app: the menu for camera columns, the pause button of the event feed, and the lists of processes and folder sizes on the System page.
 - The settings `LOCUS_JWT_SECRET`, `LOCUS_CORS_*` and `ORIGIN`, which are no longer needed.
 - The API has changed: sign-in uses a cookie only, live cameras use a WebSocket, videos moved to `/api/videos`, and zones and classes are normal JSON. See `/api/docs`.

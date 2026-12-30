@@ -51,6 +51,12 @@ class ActivityFeed:
         self._unsaved.extend(new)
         return new
 
+    def add_event(self, kind: str, message: str, zone: str | None, now: float) -> dict:
+        event = self._event(kind, message, zone, now)
+        self.events.append(event)
+        self._unsaved.append(event)
+        return event
+
     @staticmethod
     def _event(kind: str, message: str, zone: str | None, now: float) -> dict:
         message = message[:1].upper() + message[1:]

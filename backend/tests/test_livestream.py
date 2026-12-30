@@ -13,6 +13,7 @@ from conftest import query
 from starlette.websockets import WebSocketDisconnect
 
 from config import DEFAULT_MODEL
+from services import zone_limits
 from services.activity_feed import ActivityFeed
 from services.analytics_engine import FrameResult
 from services.livestream_manager import livestream_manager
@@ -313,3 +314,16 @@ def test_feed_messages():
 def test_feed_with_zones_skips_objects_outside():
     feed = ActivityFeed("cam", has_zones=True)
     assert feed.add(FrameResult(boxes=[{"id": 1, "label": "car"}]), 5.0) == []
+
+
+def test_zone_over_its_limit(api, camera, monkeypatch):
+    sent = []
+    monkeypatch.setattr(zone_limits, "HOLD_SECONDS", 0)
+    monkeypatch.setattr(zone_limits, "send", sent.append)
+    zone = {"id": "z", "name": "Door", "points": SQUARE, "max_objects": 0}
+    assert api.put(f"/api/cameras/{camera}", json={"zones": [zone]}).status_code == 200
+    stream = start(api, camera)
+    wait_until(lambda: sent)
+    assert sent[0]["text"] == "Gate: Door has 1, more than 0"
+    assert (sent[0]["camera"], sent[0]["zone_id"], sent[0]["over"]) == ("Gate", "z", True)
+    assert "over_limit" in [e["type"] for e in stream.feed.events]

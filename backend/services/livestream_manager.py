@@ -3,7 +3,9 @@
 import logging
 import threading
 import time
+from datetime import UTC, datetime
 
+from services import zone_limits
 from services.activity_feed import ActivityFeed
 from services.analytics_engine import AnalyticsEngine
 from services.history import CameraHistory
@@ -38,6 +40,7 @@ class LiveStream:
         self._counts = {"zone_counts": {}, "zone_now": {}, "total_count": 0, "points": []}
         self.feed = ActivityFeed(self.id, has_zones=bool(camera["zones"]))
         self._history = CameraHistory(self.id)
+        self._limits = zone_limits.ZoneLimits(camera["zones"])
         self.stats = metrics_collector.add_camera(self.id, camera["name"])
         self._stop = threading.Event()
         self._thread = threading.Thread(target=self._run, name=f"camera-{self.id}", daemon=True)
@@ -148,6 +151,8 @@ class LiveStream:
                     }
                     if self._viewers:
                         self._send(self._update())
+                    for change in self._limits.check(result.zone_now, started):
+                        self._tell(change, now)
                 if started >= next_save:
                     next_save = started + SAVE_SECONDS
                     self._save()
@@ -186,6 +191,21 @@ class LiveStream:
         events = self.feed.add(result, now)
         if events:
             self._send({"type": "events", "events": events})
+
+    def _tell(self, change: dict, now: float) -> None:
+        """A zone went over its limit, or came back."""
+        kind = "over_limit" if change["over"] else "within_limit"
+        event = self.feed.add_event(kind, change["text"], change["zone"], now)
+        self._send({"type": "events", "events": [event]})
+        zone_limits.send(
+            {
+                "camera_id": self.id,
+                "camera": self.stats.name,
+                **change,
+                "text": f"{self.stats.name}: {change['text']}",
+                "time": datetime.fromtimestamp(now, UTC).isoformat(timespec="seconds"),
+            }
+        )
 
     def _save(self) -> None:
         try:

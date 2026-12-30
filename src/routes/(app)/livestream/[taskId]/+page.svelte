@@ -41,7 +41,9 @@
 
 	const zones = $derived(camera.data?.zones ?? []);
 	const name = $derived(camera.data?.name ?? 'Camera');
-	const hasOneWayLine = $derived(zones.some((z) => z.type === 'line' && z.direction !== 'both'));
+	const hasAlerts = $derived(
+		zones.some((z) => (z.type === 'line' ? z.direction !== 'both' : z.max_objects != null))
+	);
 	function onevents(events: CameraEvent[]) {
 		if (!notifications || !document.hidden) return;
 		for (const event of events.filter(isAlert)) notify(name, event);
@@ -122,10 +124,10 @@
 
 {#snippet side()}
 	<ActivityFeed events={live.events} />
-	{#if hasOneWayLine && canNotify()}
+	{#if hasAlerts && canNotify()}
 		<label class="check shrink-0 border-t px-4 py-3 text-muted-foreground">
 			<input type="checkbox" checked={notifications} onchange={toggleNotifications} />
-			Wrong-way alerts while this tab is in the background
+			Alerts while this tab is in the background
 		</label>
 	{/if}
 {/snippet}

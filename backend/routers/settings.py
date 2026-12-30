@@ -17,6 +17,7 @@ from models import (
     UserUpdate,
 )
 from routers.auth import get_current_user, require_admin
+from services import zone_limits
 from services.job_queue import job_queue
 from services.livestream_manager import livestream_manager
 
@@ -114,6 +115,7 @@ def get_app_settings():
     return {
         "allow_signup": get_app_setting("allow_signup") == "true",
         "default_model": get_app_setting("default_model"),
+        "webhook_url": get_app_setting("webhook_url"),
     }
 
 
@@ -123,7 +125,22 @@ def update_app_settings(data: AppSettingsUpdate):
         set_app_setting("allow_signup", "true" if data.allow_signup else "false")
     if data.default_model is not None:
         set_app_setting("default_model", data.default_model)
+    if data.webhook_url is not None:
+        set_app_setting("webhook_url", data.webhook_url)
     return get_app_settings()
+
+
+@router.post("/api/admin/webhook/test", response_model=MessageResponse, dependencies=admin_only)
+def send_test_message():
+    """Send a message to the webhook address, to see if it works."""
+    url = get_app_setting("webhook_url")
+    if not url:
+        raise HTTPException(status_code=400, detail="There is no address")
+    try:
+        zone_limits.post(url, {"text": "Test from Locus Vision", "test": True})
+    except OSError as e:
+        raise HTTPException(status_code=502, detail=f"The address did not take the test: {e}")
+    return {"message": "Test sent"}
 
 
 @router.delete("/api/admin/media", response_model=MessageResponse, dependencies=admin_only)
