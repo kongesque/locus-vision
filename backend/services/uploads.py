@@ -1,12 +1,14 @@
 """Saves request bodies to disk while they arrive."""
 
 import asyncio
+import shutil
 from pathlib import Path
 
 from fastapi import HTTPException, Request
 from starlette.requests import ClientDisconnect
 
 BUFFER_SIZE = 1024 * 1024
+KEEP_FREE_BYTES = 500 * 1024**2  # a full disk would stop the counting
 
 
 async def save_body(request: Request, path: Path, limit: int) -> None:
@@ -14,6 +16,10 @@ async def save_body(request: Request, path: Path, limit: int) -> None:
     Write the body to `path`, without a copy in memory or /tmp.
     Leaves no file behind when the upload is stopped or too large.
     """
+    request.scope["upload"] = True  # see LimitBody
+    free = shutil.disk_usage(path.parent).free - KEEP_FREE_BYTES
+    if int(request.headers.get("content-length", 0)) > free:
+        raise HTTPException(status_code=507, detail="There is not enough space on the disk")
     partial = path.with_name(path.name + ".part")
     size = 0
     buffer = bytearray()

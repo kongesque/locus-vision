@@ -81,8 +81,9 @@ class VideoJobQueue:
             finished = self._process(task)
         except Exception as e:
             known = isinstance(e, (FileNotFoundError, ValueError, RuntimeError))
+            message = str(e) if known else "Unexpected error. The log of the server has more."
             logger.error("Video %s failed: %s", task_id, e, exc_info=not known)
-            self._update(task_id, status="failed", error_message=str(e))
+            self._update(task_id, status="failed", error_message=message)
             task_file("input", task_id).unlink(missing_ok=True)
         else:
             if finished:
@@ -110,7 +111,9 @@ class VideoJobQueue:
         try:
             if not capture.isOpened():
                 raise RuntimeError("Cannot read this video file")
-            video_fps = capture.get(cv2.CAP_PROP_FPS) or 25.0
+            video_fps = capture.get(cv2.CAP_PROP_FPS)
+            if not 0.1 <= video_fps <= 1000:  # broken files
+                video_fps = 25.0
             total_frames = max(int(capture.get(cv2.CAP_PROP_FRAME_COUNT)), 1)
             fps = min(video_fps, task["fps"])
 

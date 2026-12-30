@@ -1,5 +1,6 @@
 """The model list, and downloads from the GitHub release."""
 
+import hashlib
 import logging
 import platform
 import threading
@@ -14,13 +15,20 @@ logger = logging.getLogger(__name__)
 
 RELEASE_URL = "https://github.com/kongesque/locus-vision/releases/download/yolo26s-int8"
 # Files for ARM have the same content, in the form that is fast there.
-FILE_ENDING = "-arm.onnx" if platform.machine() in ("aarch64", "arm64") else ".onnx"
+ARM = platform.machine() in ("aarch64", "arm64")
+FILE_ENDING = "-arm.onnx" if ARM else ".onnx"
 
 RETRY_SECONDS = 60
 
-# name -> (label, size in MB)
-CATALOG: dict[str, tuple[str, float]] = {
-    "yolo26s-int8": ("YOLO26 Small", 10.2),
+# name -> (label, size in MB, SHA-256 of the file)
+CATALOG: dict[str, tuple[str, float, str]] = {
+    "yolo26s-int8": (
+        "YOLO26 Small",
+        10.2,
+        "9fb97fe18a53db45ccb683975a2d6833514c9522e9955ac92fe0296aec887eca"
+        if ARM
+        else "768f2c68121934190659e79e933657857a10950aa5ca6b6782a1d998986230f1",
+    ),
 }
 
 
@@ -35,7 +43,7 @@ def list_models() -> list[dict[str, Any]]:
             "installed": name in installed,
             "custom": False,
         }
-        for name, (label, size_mb) in CATALOG.items()
+        for name, (label, size_mb, _) in CATALOG.items()
     ]
     models += [
         {
@@ -93,6 +101,9 @@ class ModelManager:
                             job["progress"] = round(done / total * 100)
             if done < total:
                 raise OSError("The connection was lost")
+            with open(partial, "rb") as f:
+                if hashlib.file_digest(f, "sha256").hexdigest() != CATALOG[name][2]:
+                    raise OSError("The file is not the released model")
             OnnxDetector(partial)  # checks the file
             partial.replace(target)
             job.update(status="done", progress=100)

@@ -215,7 +215,7 @@ _load_lock = threading.Lock()
 
 def model_path(model_name: str) -> Path:
     """Path of a model file. Raises ValueError for names that could leave the folder."""
-    if not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]*", model_name):
+    if not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,99}", model_name):
         raise ValueError(f"Invalid model name: {model_name!r}")
     return settings.models_dir / f"{model_name}.onnx"
 

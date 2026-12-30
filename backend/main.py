@@ -18,6 +18,7 @@ from services.job_queue import job_queue
 from services.livestream_manager import livestream_manager
 from services.model_manager import model_manager
 
+MAX_BODY_BYTES = 1024**2  # uploads have their own limit
 WEB_APP = BASE_DIR.parent / "build"  # made by "pnpm build"
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s:     %(name)s: %(message)s")
@@ -67,7 +68,28 @@ class WebApp(StaticFiles):
         response.headers["Cache-Control"] = (
             "public, max-age=31536000, immutable" if keep else "no-cache"
         )
+        response.headers["X-Frame-Options"] = "DENY"  # not inside of other websites
         return response
+
+
+class LimitBody:
+    """Stops large requests. FastAPI reads them into memory, before it checks the user."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        size = 0
+
+        async def limited():
+            nonlocal size
+            message = await receive()
+            size += len(message.get("body", b""))
+            if size > MAX_BODY_BYTES and "upload" not in scope:
+                raise HTTPException(status_code=413, detail="The request is too large")
+            return message
+
+        await self.app(scope, limited, send)
 
 
 app = FastAPI(
@@ -79,6 +101,7 @@ app = FastAPI(
     redoc_url=None,
     openapi_url="/api/openapi.json",
 )
+app.add_middleware(LimitBody)
 
 
 @app.get("/api/health")

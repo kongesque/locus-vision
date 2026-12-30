@@ -18,6 +18,7 @@ from models import (
     UserLogin,
     UserResponse,
 )
+from services.livestream_manager import livestream_manager
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
@@ -102,17 +103,16 @@ def register(data: UserCreate, session: SessionCookie = None):
             raise HTTPException(status_code=403, detail="Public registration is disabled")
         require_admin(get_current_user(session))
 
+    password_hash = hash_password(data.password)
     with connect() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        if first and conn.execute("SELECT 1 FROM users").fetchone():
+            raise HTTPException(status_code=403, detail="There is an admin already")
         try:
             (user,) = conn.execute(
                 "INSERT INTO users (email, name, password_hash, role) VALUES (?, ?, ?, ?) "
                 f"RETURNING {USER_COLUMNS}",
-                (
-                    data.email,
-                    data.name,
-                    hash_password(data.password),
-                    "admin" if first else "viewer",
-                ),
+                (data.email, data.name, password_hash, "admin" if first else "viewer"),
             ).fetchall()
             return user
         except sqlite3.IntegrityError:
@@ -129,14 +129,16 @@ def login(data: UserLogin, request: Request, response: Response):
         raise HTTPException(
             status_code=429, detail="Too many login attempts. Please try again later."
         )
+    _failed_logins[visitor] = [*failed, time.monotonic()]  # until the password is right
 
     with connect() as conn:
         user = conn.execute(
             f"SELECT {USER_COLUMNS}, password_hash FROM users WHERE email = ?",
             (data.email.strip(),),
         ).fetchone()
+        if not user:
+            hash_password(data.password)  # takes as long as a wrong password
         if not user or not verify_password(data.password, user["password_hash"]):
-            _failed_logins[visitor] = [*failed, time.monotonic()]
             raise HTTPException(status_code=401, detail="Invalid email or password")
         if not user["is_active"]:
             raise HTTPException(status_code=403, detail="Account is deactivated")
@@ -154,7 +156,9 @@ def login(data: UserLogin, request: Request, response: Response):
         max_age=400 * 86400,  # the longest browsers allow, the server ends the session
         httponly=True,
         samesite="strict",
-        secure=request.url.scheme == "https",
+        # A proxy does not always say that the visitor uses HTTPS, but the browser does.
+        secure=request.url.scheme == "https"
+        or request.headers.get("origin", "").startswith("https:"),
     )
     return user
 
@@ -164,6 +168,7 @@ def logout(response: Response, session: SessionCookie = None):
     """End this session. Other devices stay signed in."""
     with connect() as conn:
         conn.execute("DELETE FROM sessions WHERE token_hash = ?", (hash_token(session or ""),))
+    livestream_manager.disconnect_viewers()
     response.delete_cookie(COOKIE)
     return {"message": "Signed out"}
 

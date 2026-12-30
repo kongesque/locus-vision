@@ -122,10 +122,10 @@ class LiveStream:
                     wait = 1  # it worked until now
             except (FileNotFoundError, ValueError) as e:
                 message = str(e)  # the model is missing or not usable
-            except Exception as e:
+            except Exception:
                 logger.exception("Camera %s failed", self.id)
                 wait = RETRY_SECONDS
-                message = f"Error: {e}. The log of the server has more."
+                message = "Unexpected error. The log of the server has more."
             if not self._stop.is_set():
                 self._set_status("offline", message)
                 self._save_sometimes()
@@ -258,6 +258,12 @@ class LivestreamManager:
                 stream.start()
             stream.stats.name = camera["name"]  # it can change while the camera runs
             return stream
+
+    def disconnect_viewers(self) -> None:
+        """After a session ended. Open pages connect again if they still may."""
+        for stream in self.all():
+            for viewer in stream._viewers:
+                viewer.close()
 
     def stop(self, camera_id: str) -> None:
         with self._lock:

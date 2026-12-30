@@ -2,21 +2,25 @@
 
 import hashlib
 import secrets
+import threading
 
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError
 
 # OWASP minimum, so sign-in stays fast on a Raspberry Pi
 _hasher = PasswordHasher(time_cost=2, memory_cost=19_456, parallelism=1)
+_two_at_once = threading.Semaphore(2)  # each needs 19 MB
 
 
 def hash_password(password: str) -> str:
-    return _hasher.hash(password)
+    with _two_at_once:
+        return _hasher.hash(password)
 
 
 def verify_password(password: str, password_hash: str) -> bool:
     try:
-        return _hasher.verify(password_hash, password)
+        with _two_at_once:
+            return _hasher.verify(password_hash, password)
     except (VerificationError, InvalidHashError):
         return False
 

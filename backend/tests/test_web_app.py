@@ -23,6 +23,7 @@ def test_files_and_pages(web):
     for path in ("/", "/livestream/abc", "/login"):
         page = web.get(path)
         assert (page.text, page.headers["cache-control"]) == ("the app", "no-cache")
+        assert page.headers["x-frame-options"] == "DENY"
     assert web.get("/icon.svg").text == "icon"
     assert "immutable" in web.get("/_app/immutable/a.js").headers["cache-control"]
 

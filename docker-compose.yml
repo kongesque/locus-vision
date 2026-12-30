@@ -10,6 +10,8 @@ services:
       - /dev:/dev # USB cameras, also when they are plugged in later
     device_cgroup_rules:
       - 'c 81:* rmw' # video4linux devices
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
     env_file:
       - path: .env
         required: false

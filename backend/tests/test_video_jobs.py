@@ -1,7 +1,9 @@
+import cv2
 import pytest
 from conftest import make_video, query
 
 from config import settings
+from services import uploads
 from services.job_queue import VideoJobQueue, task_file
 
 
@@ -116,3 +118,30 @@ def test_delete_all_media(api, tmp_path):
         job_queue.stop()
     assert api.get("/api/videos").json() == api.get("/api/cameras").json() == []
     assert list(settings.videos_dir.iterdir()) == []
+
+
+def test_unexpected_errors_have_no_details(api, fake_model, tmp_path, monkeypatch):
+    def fail(self, task):
+        raise OSError("/a/path")
+
+    monkeypatch.setattr(VideoJobQueue, "_process", fail)
+    task = run_next(api, upload(api, make_video(tmp_path / "v.mp4")))
+    assert task["status"] == "failed" and "/a/path" not in task["error_message"]
+
+
+def test_no_upload_without_enough_space(api, monkeypatch):
+    monkeypatch.setattr(uploads, "KEEP_FREE_BYTES", 10**18)
+    task_id = api.post("/api/videos", json={"filename": "a.mp4"}).json()["id"]
+    assert api.put(f"/api/videos/{task_id}/file", content=b"data").status_code == 507
+    assert api.get("/api/videos").json() == []
+
+
+def test_video_with_a_broken_speed(api, fake_model, tmp_path, monkeypatch):
+    get = cv2.VideoCapture.get
+    monkeypatch.setattr(
+        cv2.VideoCapture,
+        "get",
+        lambda self, p: float("nan") if p == cv2.CAP_PROP_FPS else get(self, p),
+    )
+    task_id = upload(api, make_video(tmp_path / "v.mp4"))
+    assert run_next(api, task_id)["status"] == "completed"

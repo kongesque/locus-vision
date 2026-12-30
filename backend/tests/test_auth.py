@@ -1,5 +1,7 @@
 """Sign up, sign in, sessions, user management and access."""
 
+from concurrent.futures import ThreadPoolExecutor
+
 import pytest
 from conftest import query, sign_in
 from fastapi.testclient import TestClient
@@ -46,6 +48,9 @@ def test_session_cookie(api):
     assert "token" not in res.text
     cookie = res.headers["set-cookie"].lower()
     assert "httponly" in cookie and "samesite=strict" in cookie and "secure" not in cookie
+    proxy = {"Origin": "https://testserver"}
+    cookie = api.post("/api/auth/login", json=login, headers=proxy).headers["set-cookie"]
+    assert "secure" in cookie.lower()
     https = TestClient(api.app, base_url="https://testserver")
     assert "secure" in https.post("/api/auth/login", json=login).headers["set-cookie"].lower()
 
@@ -70,6 +75,35 @@ def test_wrong_password_is_limited(api):
     login = {"email": "admin@example.com", "password": "wrong-pass-123"}
     codes = [api.post("/api/auth/login", json=login).status_code for _ in range(6)]
     assert codes == [401] * 5 + [429]
+
+
+def test_requests_at_the_same_time(anonymous):
+    """Only one of them becomes the admin, and the sign-in limit counts all of them."""
+
+    def post(path: str, i: int, password: str) -> int:
+        data = {**VIEWER, "email": f"{i}@example.com", "password": password}
+        return TestClient(anonymous.app).post(f"/api/auth/{path}", json=data).status_code
+
+    with ThreadPoolExecutor(10) as pool:
+        codes = list(pool.map(lambda i: post("register", i, PASSWORD), range(4)))
+        assert sorted(codes) == [201, 403, 403, 403]
+        codes = list(pool.map(lambda i: post("login", i, "wrong-pass-123"), range(10)))
+        assert sorted(codes) == [401] * 5 + [429] * 5
+    assert query("SELECT role FROM users") == [("admin",)]
+
+
+def test_large_requests_are_stopped(anonymous):
+    body = b" " * (1024**2 + 1)
+    for content in (body, iter([body])):
+        assert anonymous.post("/api/auth/login", content=content).status_code == 413
+
+
+def test_the_last_admin_stays(api):
+    assert api.delete("/api/settings/account").status_code == 400
+    assert api.get("/api/auth/me").status_code == 200
+    user_id = add_viewer(api)
+    assert api.put(f"/api/admin/users/{user_id}", json={"role": "admin"}).status_code == 200
+    assert api.delete("/api/settings/account").status_code == 200
 
 
 def test_attempts_are_counted_per_visitor(api):
