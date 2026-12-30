@@ -47,7 +47,7 @@
 {#if shown.length > 0}
 	<!-- svelte-ignore a11y_no_noninteractive_tabindex (Keyboard users need to focus this scroll region.) -->
 	<div
-		class="flex-1 overflow-y-auto py-2 focus-visible:-outline-offset-2 max-lg:max-h-96"
+		class="flex-1 [scrollbar-gutter:stable] overflow-y-auto py-2 focus-visible:-outline-offset-2 max-lg:max-h-96"
 		role="region"
 		aria-label="Recent events"
 		tabindex="0"
@@ -55,7 +55,7 @@
 		<ul class="text-[0.8125rem]">
 			{#each shown as event (eventKey(event))}
 				{const date = $derived(new Date(event.timestamp * 1000))}
-				<li class="flex gap-3 px-4 py-1.5 md:px-5">
+				<li class="flex gap-3 py-1.5 pr-2 pl-4 md:pr-3 md:pl-5">
 					<span class={['min-w-0 flex-1 wrap-anywhere', isAlert(event) && 'text-danger']}>
 						{event.message}
 					</span>

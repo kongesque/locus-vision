@@ -34,7 +34,7 @@
 	class={[
 		'm-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] rounded-lg border text-foreground',
 		large
-			? 'h-160 max-w-3xl overflow-hidden bg-background'
+			? 'h-160 max-w-3xl overflow-hidden bg-background md:h-128'
 			: 'max-w-md overflow-y-auto bg-surface p-5'
 	]}
 	aria-label={title}

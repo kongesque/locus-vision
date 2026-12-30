@@ -32,7 +32,7 @@
 		}
 	}
 >
-	<div class="flex h-full flex-col md:flex-row">
+	<div class="flex h-full flex-col bg-background md:flex-row">
 		<div class="flex shrink-0 flex-col gap-x-2 px-2 pb-1 md:w-44 md:bg-sidebar">
 			<h2 class="flex h-12 items-center px-3 font-semibold">Settings</h2>
 			<nav class="flex gap-0.5 md:flex-col" aria-label="Settings">
@@ -55,16 +55,16 @@
 		>
 			<Icon name="x" />
 		</button>
-		<div class="flex-1 overflow-y-auto p-5 md:px-8 md:pt-12 md:pb-8">
-			<div class="grid grid-cols-1 gap-10">
-				{#if settings.tab === 'models'}
-					<ModelsTab {editable} />
-				{:else if settings.tab === 'admin'}
-					<AdminTab userId={user.id} />
-				{:else}
-					<AccountTab {user} />
-				{/if}
-			</div>
+		<div
+			class="flex-1 overflow-y-auto px-5 pb-4 md:mt-10 md:[scrollbar-gutter:stable] md:pr-4 md:pl-6"
+		>
+			{#if settings.tab === 'models'}
+				<ModelsTab {editable} />
+			{:else if settings.tab === 'admin'}
+				<AdminTab userId={user.id} />
+			{:else}
+				<AccountTab {user} />
+			{/if}
 		</div>
 	</div>
 </Dialog>

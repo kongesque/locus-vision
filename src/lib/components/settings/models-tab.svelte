@@ -5,7 +5,6 @@
 	import type { Model } from '#lib/types.ts';
 	import { untrack } from 'svelte';
 	import ConfirmDialog from '../confirm-dialog.svelte';
-	import FormResult from '../form-result.svelte';
 	import ModelDownload from '../model-download.svelte';
 
 	let { editable }: { editable: boolean } = $props();
@@ -31,73 +30,59 @@
 	}
 </script>
 
-<section class="grid gap-3">
-	<p class="text-muted-foreground">
-		A detection model finds the objects in the picture. Small models are faster, large ones find
-		more.
-	</p>
-	{#if models.error}
-		<p class="notice notice-danger" role="alert">{models.error}</p>
-	{:else if !models.loaded}
-		<p class="text-muted-foreground">Loading</p>
-	{:else}
-		<table class="table">
-			<thead>
-				<tr>
-					<th>Model</th>
-					<th class="number">Size</th>
-					<th><span class="sr-only">Actions</span></th>
-				</tr>
-			</thead>
-			<tbody>
-				{#each models.list as model (model.name)}
-					<tr>
-						<td class="wrap-anywhere">
-							{model.label}
-							{#if model.name === models.defaultName}<span class="note">Default</span>{/if}
-						</td>
-						<td class="number whitespace-nowrap">{model.size_mb} MB</td>
-						<td>
-							<div class="flex justify-end">
-								{#if model.installed && editable}
-									<button
-										class="btn btn-quiet -mr-2"
-										aria-label="Delete {model.label}"
-										onclick={() => {
-											selected = model;
-											deleting = true;
-										}}
-									>
-										Delete
-									</button>
-								{:else if model.installed}
-									Installed
-								{:else if editable}
-									<ModelDownload {models} name={model.name} label={model.label} />
-								{:else}
-									<span class="text-muted-foreground">Not installed</span>
-								{/if}
-							</div>
-						</td>
-					</tr>
-				{/each}
-			</tbody>
-		</table>
-	{/if}
-</section>
-
-{#if editable}
-	<section class="grid gap-3">
-		<h2 class="section-title">Your own model</h2>
-		<p class="text-muted-foreground">
-			A YOLO model as an ONNX file, for example to find other objects than the ones above.
-		</p>
-		<FormResult action={upload} done="The model was added" />
-		<input bind:this={input} type="file" accept=".onnx" hidden onchange={uploadModel} />
-		<button class="btn justify-self-start" disabled={upload.busy} onclick={() => input?.click()}>
-			{upload.busy ? 'Uploading' : 'Upload model'}
-		</button>
-	</section>
+{#if models.error}
+	<p class="notice notice-danger" role="alert">{models.error}</p>
+{:else if !models.loaded}
+	<p class="py-4 text-muted-foreground">Loading</p>
+{:else}
+	<div>
+		{#each models.list as model (model.name)}
+			<div class="setting">
+				<div class="min-w-0 flex-1 wrap-anywhere">
+					{model.label}
+					<span class="note">
+						{model.size_mb} MB{model.name === models.defaultName ? ' · Default' : ''}
+					</span>
+				</div>
+				{#if model.installed && editable}
+					<button
+						class="btn"
+						aria-label="Delete {model.label}"
+						onclick={() => {
+							selected = model;
+							deleting = true;
+						}}
+					>
+						Delete
+					</button>
+				{:else if editable}
+					<ModelDownload {models} name={model.name} label={model.label} />
+				{:else}
+					<span class="text-muted-foreground">
+						{model.installed ? 'Installed' : 'Not installed'}
+					</span>
+				{/if}
+			</div>
+		{/each}
+		{#if editable}
+			<div class="setting border-b-0">
+				<div class="min-w-0 flex-1">
+					Your own model
+					{#if upload.error}
+						<span class="note text-danger" role="alert">{upload.error}</span>
+					{:else}
+						<span class="note" role="status">
+							{upload.done ? 'The model was added' : 'A YOLO model as an ONNX file'}
+						</span>
+					{/if}
+				</div>
+				<input bind:this={input} type="file" accept=".onnx" hidden onchange={uploadModel} />
+				<button class="btn" disabled={upload.busy} onclick={() => input?.click()}>
+					{upload.busy ? 'Uploading' : 'Upload'}
+				</button>
+			</div>
+		{/if}
+	</div>
 {/if}
 
 <ConfirmDialog
