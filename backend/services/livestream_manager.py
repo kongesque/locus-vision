@@ -86,10 +86,9 @@ class LiveStream:
                 logger.warning("Camera %s: %s", self.stats.name, message)
 
     def _update(self) -> dict:
-        """Counts and object positions for the live page."""
+        """Counts for the live page."""
         return {
             "type": "update",
-            "fps": round(self.stats.fps, 1),
             **self._counts,
         }
 
