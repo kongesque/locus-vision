@@ -113,12 +113,12 @@ def fake_model() -> str:
     return "fake"
 
 
-def make_video(path: Path, frames: int = 30, fps: int = 30, size: tuple = (160, 120)) -> Path:
+def make_video(path: Path, frames: int = 30, fps: int = 30) -> Path:
     """A video with a moving box."""
-    writer = cv2.VideoWriter(str(path), cv2.VideoWriter_fourcc(*"mp4v"), fps, size)
+    writer = cv2.VideoWriter(str(path), cv2.VideoWriter_fourcc(*"mp4v"), fps, (160, 120))
     for i in range(frames):
-        frame = np.zeros((size[1], size[0], 3), dtype=np.uint8)
-        x = i * 3 % (size[0] - 40)
+        frame = np.zeros((120, 160, 3), dtype=np.uint8)
+        x = i * 3 % 120
         cv2.rectangle(frame, (x, 30), (x + 40, 90), (255, 255, 255), -1)
         writer.write(frame)
     writer.release()

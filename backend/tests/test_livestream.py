@@ -285,6 +285,12 @@ def test_preview_says_what_is_wrong(api, source, message):
             receive(socket, "none")
 
 
+def test_two_objects_that_enter_together_are_two_events():
+    enter = {"event_type": "enter", "label": "person", "zone": "Door", "dwell_time": 0}
+    events = ActivityFeed("cam", has_zones=True).add(FrameResult(zone_events=[enter, enter]), 5.0)
+    assert len({(e["timestamp"], e["message"]) for e in events}) == 2
+
+
 def test_feed_messages():
     feed = ActivityFeed("cam")
     box = {"id": 1, "label": "car"}

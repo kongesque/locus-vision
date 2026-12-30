@@ -15,7 +15,7 @@
 	let settings = $state.raw<AppSettings>();
 	let error = $state('');
 
-	const models = new Models();
+	const models = new Models(false);
 	const action = new Action();
 	const test = new Action();
 	let selected = $state.raw<Account>();

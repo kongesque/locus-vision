@@ -33,6 +33,7 @@ This version is smaller, faster and more stable, above all on a Raspberry Pi. Af
 - Lines often counted the wrong direction.
 - Wrong-way crossings showed up twice in the event feed.
 - The event feed of a camera with zones was full of objects outside of them.
+- When two objects entered a zone in the same picture, the event feed and its download showed only one.
 - A camera that stopped sending without closing the connection was noticed late.
 - Result videos played slower than the original, and videos with an odd size failed.
 - Saving events could stop a camera for seconds.
