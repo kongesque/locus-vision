@@ -1,6 +1,9 @@
-![Locus Vision](./banner.png)
-
-# Locus Vision
+<p align="center">
+  <picture>
+    <source srcset="./assets/logo-dark.svg" media="(prefers-color-scheme: dark)">
+    <img src="./assets/logo-light.svg" alt="Locus Vision">
+  </picture>
+</p>
 
 Count people and track objects from your own cameras with YOLO models. It runs on your own hardware, down to a Raspberry Pi 5, and video never leaves your network.
 

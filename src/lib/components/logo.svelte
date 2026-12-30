@@ -4,12 +4,10 @@
 	let { class: className }: { class?: ClassValue } = $props();
 </script>
 
-<svg class={className} viewBox="-128 -128 256 256" fill="currentColor" aria-hidden="true">
-	<circle r="30" fill="none" stroke="currentColor" stroke-width="20" />
-	{#each [0, 90, 180, 270] as angle (angle)}
-		<path
-			transform="rotate({angle})"
-			d="M-64.5-92.8A113 113 0 0 1 64.5-92.8L53-81.2A97 97 0 0 0-53-81.2ZM-37-65.3A75 75 0 0 1 37-65.3L23.6-51.9A57 57 0 0 0-23.6-51.9Z"
-		/>
-	{/each}
+<!-- A tracked object, the dot, on a counting line, the gap. -->
+<svg class={className} viewBox="-32 -32 64 64" fill="currentColor" aria-hidden="true">
+	<circle r="10" />
+	<path
+		d="M3.5-27.78A28 28 0 0 1 3.5 27.78V18.67A19 19 0 0 0 3.5-18.67ZM-3.5-27.78A28 28 0 0 0-3.5 27.78V18.67A19 19 0 0 1-3.5-18.67Z"
+	/>
 </svg>
