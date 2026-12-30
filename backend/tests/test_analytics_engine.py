@@ -139,19 +139,6 @@ def test_unfinished_zones_are_skipped(engine):
     assert engine(zones).engine.zones == []
 
 
-def test_draw_annotations(engine):
-    walk = engine(
-        [
-            {"id": "z", "points": SQUARE, "color": "#ff0000"},
-            {"id": "l", "type": "line", "points": LINE},
-        ]
-    )
-    result = walk.see((100, 1))
-    frame = np.zeros((SIZE, SIZE, 3), dtype=np.uint8)
-    walk.engine.draw_annotations(frame, result)
-    assert frame.any()
-
-
 def test_real_motion_check(engine):
     engine = AnalyticsEngine("fake")
     still = np.zeros((480, 640, 3), dtype=np.uint8)

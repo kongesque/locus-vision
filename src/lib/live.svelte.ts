@@ -1,7 +1,7 @@
 import { untrack } from 'svelte';
 import { api } from './api.ts';
 import { eventKey, mergeEvents, type CameraEvent } from './events.ts';
-import type { Box, Point } from './types.ts';
+import type { Box } from './types.ts';
 import { pageVisible } from './visibility.ts';
 
 const RETRY_MS = [500, 1000, 2000, 5000];
@@ -17,7 +17,6 @@ type Message =
 			total_count: number;
 			zone_counts: Record<string, number>;
 			zone_now: Record<string, number>;
-			points: Point[];
 	  }
 	| { type: 'events'; events: CameraEvent[] }
 	| { type: 'boxes'; boxes: Box[] };
@@ -51,8 +50,6 @@ export class Live {
 	counts = $state.raw<Record<string, number>>({});
 	/** How many objects are in each zone at the moment, not for lines */
 	now = $state.raw<Record<string, number>>({});
-	/** Where objects are now */
-	points = $state.raw<Point[]>([]);
 	/** Newest first */
 	events = $state.raw<CameraEvent[]>([]);
 
@@ -160,7 +157,6 @@ export class Live {
 			this.total = message.total_count;
 			this.counts = message.zone_counts;
 			this.now = message.zone_now;
-			this.points = message.points;
 		} else if (message.type === 'boxes') {
 			this.#nextBoxes = message.boxes;
 		} else if (message.type === 'events') {

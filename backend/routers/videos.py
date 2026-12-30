@@ -110,12 +110,6 @@ def get_thumbnail(task_id: str):
     return _send("thumbnail", task_id, "image/jpeg")
 
 
-@router.get("/{task_id}/result")
-def get_result(task_id: str):
-    """The video with boxes and counts."""
-    return _send("output", task_id, "video/mp4", f"result_{task_id}.mp4")
-
-
 @router.get("/{task_id}/data")
 def get_data(task_id: str):
     """All boxes and counts, frame by frame."""

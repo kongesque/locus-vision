@@ -1,10 +1,8 @@
-import cv2
-import numpy as np
 import pytest
 from conftest import make_video, query
 
 from config import settings
-from services.job_queue import Mp4Writer, VideoJobQueue, task_file
+from services.job_queue import VideoJobQueue, task_file
 
 
 def upload(api, video, **values) -> str:
@@ -35,15 +33,8 @@ def test_process_a_video(api, fake_model, tmp_path):
     assert (task["duration"], task["total_count"]) == ("00:00:02", 1)
     assert task["zone_counts"] == {"z": 1}
 
-    result = tmp_path / "result.mp4"
-    result.write_bytes(api.get(f"/api/videos/{task_id}/result").content)
-    capture = cv2.VideoCapture(str(result))
-    frames, fps = capture.get(cv2.CAP_PROP_FRAME_COUNT), capture.get(cv2.CAP_PROP_FPS)
-    assert fps == 12
-    assert frames / fps == pytest.approx(2, abs=0.1)  # as long as the original
-
     data = api.get(f"/api/videos/{task_id}/data").json()
-    assert len(data["frames"]) == frames and data["fps"] == 12
+    assert len(data["frames"]) == pytest.approx(24, abs=1) and data["fps"] == 12
     assert data["frames"][1]["timestamp"] == pytest.approx(1 / 12, abs=0.04)
     assert data["frames"][0]["boxes"][0]["label"] == "car"
     assert api.get(f"/api/videos/{task_id}/thumbnail").headers["content-type"] == "image/jpeg"
@@ -54,21 +45,13 @@ def test_process_a_video(api, fake_model, tmp_path):
     assert api.get("/api/videos").json() == []
 
 
-def test_result_of_a_video_with_an_odd_size(tmp_path):
-    writer = Mp4Writer(tmp_path / "v.mp4", 161, 121, 10)
-    for _ in range(3):
-        writer.write(np.zeros((121, 161, 3), dtype=np.uint8))
-    writer.finish()
-    assert cv2.VideoCapture(str(tmp_path / "v.mp4")).read()[1].shape == (122, 162, 3)
-
-
 def test_unreadable_video(api, fake_model, tmp_path):
     (tmp_path / "v.mp4").write_bytes(b"no video")
     task_id = upload(api, tmp_path / "v.mp4")
     task = run_next(api, task_id)
     assert task["status"] == "failed"
     assert task["error_message"] == "Cannot read this video file"
-    assert api.get(f"/api/videos/{task_id}/result").status_code == 404
+    assert api.get(f"/api/videos/{task_id}/data").status_code == 404
     assert [p.name for p in settings.videos_dir.iterdir()] == []
 
 

@@ -9,7 +9,7 @@ from config import DEFAULT_MODEL, settings
 
 USER_COLUMNS = "id, email, name, role, is_active, created_at"
 # These hold JSON. Rows have the parsed value.
-JSON_COLUMNS = {"zones": "[]", "classes": "[]", "zone_counts": "{}"}
+JSON_COLUMNS = {"zones", "classes", "zone_counts"}
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS users (
@@ -42,12 +42,12 @@ CREATE TABLE IF NOT EXISTS video_tasks (
     created_at           TEXT    NOT NULL DEFAULT (datetime('now')),
     completed_at         TEXT    NULL,
     duration             TEXT    NULL,
-    model_name           TEXT    NULL,
-    fps                  INTEGER NULL,
-    confidence_threshold REAL    NULL,
-    zones                TEXT    NULL,
-    classes              TEXT    NULL,
-    zone_counts          TEXT    NULL,
+    model_name           TEXT    NOT NULL,
+    fps                  INTEGER NOT NULL,
+    confidence_threshold REAL    NOT NULL,
+    zones                TEXT    NOT NULL,
+    classes              TEXT    NOT NULL,
+    zone_counts          TEXT    NOT NULL DEFAULT '{}',
     total_count          INTEGER NULL,
     error_message        TEXT    NULL
 );
@@ -58,11 +58,11 @@ CREATE TABLE IF NOT EXISTS cameras (
     url                  TEXT    NULL,
     device_id            TEXT    NULL,
     model_name           TEXT    NOT NULL,
-    fps                  INTEGER NOT NULL DEFAULT 10,
-    confidence_threshold REAL    NOT NULL DEFAULT 0.25,
+    fps                  INTEGER NOT NULL,
+    confidence_threshold REAL    NOT NULL,
     status               TEXT    NOT NULL,
-    zones                TEXT    NULL,
-    classes              TEXT    NULL,
+    zones                TEXT    NOT NULL,
+    classes              TEXT    NOT NULL,
     created_at           TEXT    NOT NULL DEFAULT (datetime('now'))
 );
 
@@ -98,29 +98,11 @@ CREATE TABLE IF NOT EXISTS heatmap (
 ) WITHOUT ROWID;
 """
 
-# Columns that databases from old versions may not have
-NEW_COLUMNS = {
-    "video_tasks": {
-        "progress": "INTEGER NOT NULL DEFAULT 0",
-        "zones": "TEXT NULL",
-        "classes": "TEXT NULL",
-        "error_message": "TEXT NULL",
-        "name": "TEXT NULL",
-        "fps": "INTEGER NULL",
-        "confidence_threshold": "REAL NULL",
-    },
-    "cameras": {
-        "fps": "INTEGER NOT NULL DEFAULT 10",
-        "confidence_threshold": "REAL NOT NULL DEFAULT 0.25",
-    },
-}
-
 
 def _row(cursor: sqlite3.Cursor, values: tuple) -> dict:
     row = {column[0]: value for column, value in zip(cursor.description, values)}
-    for column, empty in JSON_COLUMNS.items():
-        if column in row:
-            row[column] = json.loads(row[column] or empty)
+    for column in JSON_COLUMNS & row.keys():
+        row[column] = json.loads(row[column])
     return row
 
 
@@ -141,22 +123,11 @@ def connect() -> Iterator[sqlite3.Connection]:
         conn.close()
 
 
-def _columns(conn: sqlite3.Connection, table: str) -> set[str]:
-    return {row["name"] for row in conn.execute(f"PRAGMA table_info({table})")}
-
-
 def init_db() -> None:
-    """Create missing tables and columns."""
+    """Create the tables and settings that are missing."""
     with connect() as conn:
         conn.execute("PRAGMA journal_mode = WAL")
-        if "refresh_token_hash" in _columns(conn, "sessions"):
-            conn.execute("DROP TABLE sessions")  # old sign-ins, users sign in again
         conn.executescript(SCHEMA)
-        for table, columns in NEW_COLUMNS.items():
-            existing = _columns(conn, table)
-            for column, definition in columns.items():
-                if column not in existing:
-                    conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
         conn.executemany(
             "INSERT OR IGNORE INTO app_settings (key, value) VALUES (?, ?)",
             [("allow_signup", "false"), ("default_model", DEFAULT_MODEL), ("webhook_url", "")],

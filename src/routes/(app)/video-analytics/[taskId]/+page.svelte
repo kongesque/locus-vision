@@ -2,12 +2,12 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { api } from '#lib/api.ts';
+	import LiveBoxes from '#lib/components/cameras/live-boxes.svelte';
 	import ConfirmDialog from '#lib/components/confirm-dialog.svelte';
 	import MoreMenu from '#lib/components/more-menu.svelte';
 	import Page from '#lib/components/page.svelte';
 	import Progress from '#lib/components/progress.svelte';
 	import RenameDialog from '#lib/components/rename-dialog.svelte';
-	import VideoResult from '#lib/components/videos/video-result.svelte';
 	import VideoStatus from '#lib/components/videos/video-status.svelte';
 	import ZoneCounts from '#lib/components/zone-counts.svelte';
 	import { formatDate, parseUtc } from '#lib/format.ts';
@@ -24,6 +24,8 @@
 		2000,
 		({ status }) => status === 'completed' || status === 'failed'
 	);
+	let width = $state(0);
+	let height = $state(0);
 	let renaming = $state(false);
 	let deleting = $state(false);
 
@@ -65,17 +67,8 @@
 	</div>
 	{#if task?.status === 'completed'}
 		<div class="flex items-center border-t py-1 pr-2 pl-4 md:pr-3 md:pl-5">
-			<span class="note flex-1">Download</span>
-			{#each [['result', 'mp4', 'Video'], ['data', 'json', 'Data']] as [kind, ext, label] (kind)}
-				<a
-					class="btn btn-quiet"
-					href="{path}/{kind}"
-					download="{name}.{ext}"
-					aria-label="Download the {label.toLowerCase()}"
-				>
-					{label}
-				</a>
-			{/each}
+			<span class="note flex-1">Boxes and counts of each picture</span>
+			<a class="btn btn-quiet" href="{path}/data" download="{name}.json">Download</a>
 		</div>
 	{/if}
 {/snippet}
@@ -95,7 +88,16 @@
 
 	{#if task}
 		{#if task.status === 'completed'}
-			<VideoResult {task} />
+			<div class="relative aspect-video min-h-0 bg-black">
+				<img
+					bind:naturalWidth={width}
+					bind:naturalHeight={height}
+					class="absolute inset-0 size-full object-contain"
+					src="{path}/thumbnail"
+					alt="The middle of the video"
+				/>
+				{#if width}<LiveBoxes boxes={[]} zones={task.zones} {width} {height} />{/if}
+			</div>
 		{:else if task.status === 'failed'}
 			<div class="notice notice-danger m-auto max-w-md" role="alert">
 				<p class="font-medium">The video could not be processed.</p>

@@ -2,70 +2,30 @@
 
 import json
 import logging
-import subprocess
 import threading
 import time
 from pathlib import Path
 
 import cv2
-import numpy as np
-from imageio_ffmpeg import get_ffmpeg_exe
 
 from config import settings
 from database import connect, update
 from services.analytics_engine import AnalyticsEngine
-from services.onnx_detector import DEFAULT_CONFIDENCE
 from services.video_capture import encode_jpeg, shrink
 
 logger = logging.getLogger(__name__)
 
 POLL_SECONDS = 2
-FFMPEG_FINISH_SECONDS = 900
-THUMBNAIL_WIDTH = 640
 
 
 def task_file(kind: str, task_id: str) -> Path:
-    suffix = {"input": "mp4", "output": "mp4", "thumbnail": "jpg", "data": "json"}[kind]
+    suffix = {"input": "mp4", "thumbnail": "jpg", "data": "json"}[kind]
     return settings.videos_dir / f"{kind}_{task_id}.{suffix}"
 
 
 def delete_task_files(task_id: str) -> None:
-    for kind in ("input", "output", "thumbnail", "data"):
+    for kind in ("input", "thumbnail", "data"):
         task_file(kind, task_id).unlink(missing_ok=True)
-
-
-class Mp4Writer:
-    """Writes frames as H.264, which browsers can play."""
-
-    def __init__(self, path: Path, width: int, height: int, fps: float):
-        self._path = path
-        self._partial = path.with_suffix(".part")
-        command = [
-            get_ffmpeg_exe(), "-y", "-loglevel", "error",
-            "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{width}x{height}", "-r", f"{fps:g}",
-            "-i", "pipe:0",
-            # H.264 needs an even width and height
-            "-vf", "pad=ceil(iw/2)*2:ceil(ih/2)*2", "-c:v", "libx264", "-preset", "veryfast",
-            "-crf", "23", "-pix_fmt", "yuv420p", "-movflags", "+faststart",
-            "-f", "mp4", str(self._partial),
-        ]  # fmt: skip
-        self._process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL)
-
-    def write(self, frame: np.ndarray) -> None:
-        self._process.stdin.write(frame.tobytes())
-
-    def finish(self) -> None:
-        self._process.stdin.close()
-        if self._process.wait(FFMPEG_FINISH_SECONDS) != 0:
-            raise RuntimeError("ffmpeg could not write the result video")
-        self._partial.replace(self._path)
-
-    def cancel(self) -> None:
-        """Safe to call after finish."""
-        if self._process.poll() is None:
-            self._process.kill()
-            self._process.wait()
-        self._partial.unlink(missing_ok=True)
 
 
 class VideoJobQueue:
@@ -139,20 +99,17 @@ class VideoJobQueue:
             model_name=task["model_name"],
             zones=task["zones"],
             classes=task["classes"],
-            confidence=task["confidence_threshold"] or DEFAULT_CONFIDENCE,
+            confidence=task["confidence_threshold"],
         )
 
         capture = cv2.VideoCapture(str(task_file("input", task_id)))
-        writer = None
         data_path, thumbnail = task_file("data", task_id), task_file("thumbnail", task_id)
         try:
-            width = int(capture.get(cv2.CAP_PROP_FRAME_WIDTH))
-            height = int(capture.get(cv2.CAP_PROP_FRAME_HEIGHT))
-            if not capture.isOpened() or not width or not height:
+            if not capture.isOpened():
                 raise RuntimeError("Cannot read this video file")
             video_fps = capture.get(cv2.CAP_PROP_FPS) or 25.0
             total_frames = max(int(capture.get(cv2.CAP_PROP_FRAME_COUNT)), 1)
-            fps = min(video_fps, task["fps"] or 12)
+            fps = min(video_fps, task["fps"])
 
             header = {
                 "task_id": task_id,
@@ -161,7 +118,6 @@ class VideoJobQueue:
                 "fps": fps,
                 "zones": task["zones"],
             }
-            writer = Mp4Writer(task_file("output", task_id), width, height, fps)
             index = written = progress = 0
             with open(data_path, "w") as data:
                 # Written frame by frame, a long video does not fit in memory.
@@ -177,12 +133,9 @@ class VideoJobQueue:
                     if not ok:
                         break
                     if index > total_frames // 2 and not thumbnail.exists():
-                        thumbnail.write_bytes(encode_jpeg(shrink(frame, THUMBNAIL_WIDTH)))
+                        thumbnail.write_bytes(encode_jpeg(shrink(frame)))
 
                     result = engine.process_frame(frame, now=seconds)
-                    engine.draw_annotations(frame, result)
-                    engine.draw_counts(frame, result)
-                    writer.write(frame)
                     entry = {
                         "timestamp": round(seconds, 2),
                         "boxes": result.boxes,
@@ -200,11 +153,8 @@ class VideoJobQueue:
                 return False
             if not written:
                 raise RuntimeError("The video has no readable frames")
-            writer.finish()
         finally:
             capture.release()
-            if writer:
-                writer.cancel()
 
         self._update(
             task_id,
