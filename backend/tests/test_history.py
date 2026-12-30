@@ -35,13 +35,14 @@ def zone_event(kind: str, when: float, dwell: float = 0) -> dict:
 
 def test_saves_each_visit_and_crossing_once():
     camera = CameraHistory("cam1")
-    camera.add(FrameResult(zone_events=[zone_event("enter", 10)]))
+    camera.add(FrameResult(zone_events=[zone_event("enter", 10)]), 10)
     camera.save()
     camera.add(
         FrameResult(
             zone_events=[zone_event("exit", 14, 4)],
             line_events=[{"timestamp": 15, "line_id": "l", "direction": "in"}],
-        )
+        ),
+        15,
     )
     camera.save()
     camera.save()
@@ -53,7 +54,7 @@ def test_saves_each_visit_and_crossing_once():
 
 def test_nothing_is_lost_when_saving_fails(monkeypatch):
     camera = CameraHistory("cam1")
-    camera.add(FrameResult(zone_events=[zone_event("exit", 14, 4)]))
+    camera.add(FrameResult(zone_events=[zone_event("exit", 14, 4)]), 14)
     with monkeypatch.context() as patch:
         patch.setattr(history, "connect", lambda: 1 / 0)
         with pytest.raises(ZeroDivisionError):
@@ -65,10 +66,11 @@ def test_nothing_is_lost_when_saving_fails(monkeypatch):
 def test_heatmap(api):
     camera = CameraHistory("cam1")
     now = DAY.timestamp()
-    for x, y in ((0, 0), (0.5, 0.5), (0.5, 0.5), (1, 1), (1.2, -0.1)):
-        camera.add(FrameResult(track_events=[{"timestamp": now, "x": x, "y": y}]))
+    for i, position in enumerate(((0, 0), (0.5, 0.5), (0.5, 0.5), (1, 1), (1.2, -0.1))):
+        for part in (0, 0.3, 0.6):  # one point in a second, also with more pictures
+            camera.add(FrameResult(positions=[position]), now + i + part)
         camera.save()  # adds to what is there
-    camera.add(FrameResult(track_events=[{"timestamp": now + 90_000, "x": 0, "y": 0}]))
+    camera.add(FrameResult(positions=[(0, 0)]), now + 90_000)
     camera.save()
     heatmap = get(api, "heatmap", camera_id="cam1")
     assert (heatmap["columns"], heatmap["rows"]) == (COLUMNS, ROWS) == (64, 36)

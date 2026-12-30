@@ -8,8 +8,8 @@ import cv2
 import numpy as np
 
 from services.changes import Changes
-from services.onnx_detector import DEFAULT_CONFIDENCE, get_detector
-from services.tracker import ByteTrack
+from services.onnx_detector import DEFAULT_CONFIDENCE, get_detector, letterbox
+from services.tracker import ByteTrack, share_inside
 
 WHOLE_SECONDS = 0.8  # at least this often, look at the whole picture
 STILL_SECONDS = 3.0  # the same when nothing changes at all
@@ -50,7 +50,6 @@ class _Object:
     timestamp: float = 0.0
     clock: float = 0.0
     center: tuple[float, float] | None = None
-    row: np.ndarray | None = None  # the last detection
     entered: dict[str, float] = field(default_factory=dict)
     counted: set[str | None] = field(default_factory=set)
     # Last side outside a line's margin, and a crossing waiting for confirmation.
@@ -157,9 +156,10 @@ class AnalyticsEngine:
             clock = now
         detections = self._detect(frame, clock)
         if detections is None:
-            for track_id in self.tracker.stay(clock):
-                self._objects[track_id].timestamp = now
-                self._objects[track_id].clock = clock
+            self.tracker.stay(clock)
+            for track in self.tracker.visible():
+                obj = self._objects[track.id]
+                obj.timestamp, obj.clock = now, clock
             return self.follow(clock)
 
         h, w = frame.shape[:2]
@@ -182,7 +182,6 @@ class AnalyticsEngine:
             self._process_object(
                 result, track_id, int(class_id), conf, (x1, y1, x2, y2), now, clock
             )
-            self._objects[track_id].row = detections[row]
         for track_id in self._objects.keys() - self.tracker.ids():
             self._forget(result, track_id)
 
@@ -204,32 +203,41 @@ class AnalyticsEngine:
         return result
 
     def _detect(self, frame: np.ndarray, clock: float) -> np.ndarray | None:
-        """Objects in the frame, or None if nothing changed. Only looks where something changed."""
-        picture, scale, pad_x, pad_y = self.detector.prepare(frame)
+        """All objects in the frame. Only looks where something changed. None if nothing did."""
+        w, h = self.detector.input_w, self.detector.input_h
+        picture, scale, pad_x, pad_y = letterbox(frame, w, h)
         offset = np.array([pad_x, pad_y, pad_x, pad_y])
-        seen = {t.id for t in self.tracker.tracks if t.id is not None and not t.lost}
-        known = np.array([self._objects[i].row for i in seen]).reshape(-1, 6)
-        boxes = known[:, :4] * scale + offset
-        h, w = picture.shape[:2]
-        areas = self.changes.find(picture, boxes)
+
+        def in_picture(boxes: list) -> np.ndarray:
+            return np.clip(np.reshape(boxes, (-1, 4)) * scale + offset, 0, [w, h, w, h])
+
+        known = self.tracker.visible()
+        boxes = in_picture([t.box for t in known])
+        areas = self.changes.find(
+            picture, boxes, in_picture([t.box for t in self.tracker.uncertain()])
+        )
+        whole = [(0, 0, w, h)]
         self._still &= not areas and not any(t.lost for t in self.tracker.tracks)
         due = self._last_whole + (STILL_SECONDS if self._still else WHOLE_SECONDS)
-        everything = [(0, 0, w, h)]
         if clock >= due or (areas and not self.detector.any_size):
             self._still = not areas
-            areas = everything
+            areas = whole
         if not areas:
             return None
-        if areas == everything:
+        if areas == whole:
             self._last_whole = clock
+
         found = self.detector.look(picture, areas, self.detection_floor, self._detection_classes)
         self.changes.looked(picture, areas)
+        # Nothing changed at objects that are not inside an area, so they are still there.
+        left, top, right, bottom = np.array(areas).T[:, :, None]
+        x1, y1, x2, y2 = boxes.T
+        inside = (x1 >= left) & (y1 >= top) & (x2 <= right) & (y2 <= bottom)
+        still = np.flatnonzero(~inside.any(axis=0))
+        # A box on top of them is a part of the same object, cut by the edge of the area.
+        found = found[(share_inside(found, boxes[still]) < 0.6).all(axis=1)]
         found[:, :4] = (found[:, :4] - offset) / scale
-        # Nothing changed at the other objects, so they are still there.
-        gone = np.zeros(len(known), dtype=bool)
-        for x1, y1, x2, y2 in areas:
-            gone |= (boxes[:, :2] >= [x1 - 2, y1 - 2]).all(1) & (boxes[:, 2:] <= [x2 + 2, y2 + 2]).all(1)
-        return np.concatenate([found, known[~gone]]) if len(known) else found
+        return np.concatenate([found, np.reshape([known[i].row for i in still], (-1, 6))])
 
     def follow(self, clock: float) -> FrameResult:
         """The last result, with the objects where they should be by now."""

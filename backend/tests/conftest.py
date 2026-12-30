@@ -78,6 +78,8 @@ def make_model(
     boxes: tuple = (),
     shape: tuple | None = None,
     task: str | None = None,
+    size: tuple = (64, 64),
+    best_size: str | None = None,
 ) -> Path:
     """
     Write a small model that always gives the same output, like a YOLO export.
@@ -90,11 +92,11 @@ def make_model(
     graph = helper.make_graph(
         [helper.make_node("Constant", [], ["output"], value=onnx.numpy_helper.from_array(output))],
         "yolo",
-        [helper.make_tensor_value_info("images", TensorProto.FLOAT, [1, 3, 64, 64])],
+        [helper.make_tensor_value_info("images", TensorProto.FLOAT, [1, 3, *size])],
         [helper.make_tensor_value_info("output", TensorProto.FLOAT, output.shape)],
     )
     model = helper.make_model(graph, opset_imports=[helper.make_opsetid("", 17)], ir_version=8)
-    for key, value in (("names", names), ("task", task)):
+    for key, value in (("names", names), ("task", task), ("imgsz", best_size)):
         if value:
             entry = model.metadata_props.add()
             entry.key, entry.value = key, value

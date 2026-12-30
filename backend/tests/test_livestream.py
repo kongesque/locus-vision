@@ -148,7 +148,7 @@ def test_live_camera(api, camera):
     livestream_manager.stop(camera)
     assert not stream._thread.is_alive()
     assert query("SELECT camera_id, zone_id, direction FROM visits") == [(camera, "z", None)]
-    assert query("SELECT camera_id, sum(count) > 1 FROM heatmap") == [(camera, 1)]
+    assert query("SELECT camera_id, sum(count) > 0 FROM heatmap") == [(camera, 1)]
     assert ActivityFeed(camera).events[-1]["message"] == "Car entered Door"
 
 

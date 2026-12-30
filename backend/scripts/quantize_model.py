@@ -33,23 +33,31 @@ from services.onnx_detector import BGR_INPUT, OnnxDetector, letterbox
 BOX_LAYER = re.compile(r"/cv2\.\d/cv2\.\d\.2/Conv$")  # last convolution of the box branch
 SCORE_LAYER = re.compile(r"/cv3\.\d/cv3\.\d\.2/Conv$")  # last one of the class branch
 # Nodes that only move values, or pick some of them
-MOVES = {"MaxPool", "Reshape", "Resize", "Slice", "Split", "Tile", "Transpose"}
+MOVES = {"MaxPool", "Reshape", "Resize", "Slice", "Split", "Tile", "Transpose", "Unsqueeze"}
 
 
 def use_faster_nodes(model: onnx.ModelProto) -> None:
     """Replace nodes that are slow in ONNX Runtime. The result stays the same."""
     graph = model.graph
-    shapes = {v.name: [d.dim_value for d in v.type.tensor_type.shape.dim] for v in graph.value_info}
     values = {i.name: numpy_helper.to_array(i) for i in graph.initializer}
     used = {name for node in graph.node for name in node.input}
     nodes: list[onnx.NodeProto] = []
 
-    def add(op: str, node: onnx.NodeProto, source: str, *numbers: list, to="", **attributes) -> str:
-        """Add a node in place of `node`. Returns the name of its output, `to` for the last."""
+    def add(
+        op: str, node: onnx.NodeProto, source: str, *others: list | str, to="", **attributes
+    ) -> str:
+        """
+        Add a node in place of `node`. The other inputs are numbers or names.
+        Returns the name of its output, `to` for the last.
+        """
         name = f"{node.name}/{len(nodes)}"
-        inputs = [f"{name}/{i}" for i in range(len(numbers))]
-        for key, value in zip(inputs, numbers):
-            graph.initializer.append(numpy_helper.from_array(np.array(value, np.int64), key))
+        inputs = []
+        for i, other in enumerate(others):
+            if not isinstance(other, str):
+                other = numpy_helper.from_array(np.array(other, np.int64), f"{name}/{i}")
+                graph.initializer.append(other)
+                other = other.name
+            inputs.append(other)
         nodes.append(helper.make_node(op, [source, *inputs], [to or name], name, **attributes))
         return to or name
 
@@ -59,16 +67,12 @@ def use_faster_nodes(model: onnx.ModelProto) -> None:
             first, second = (int(size) for size in values[node.input[1]])
             axis = node.attribute[0].i
             add("Slice", node, source, [first], [first + second], [axis], to=result)
-        elif (
-            node.op_type == "Resize"
-            and list(values.get(node.input[2], [])) == [1, 1, 2, 2]
-            and all(shapes[source])
-        ):
-            _, c, h, w = shapes[source]
+        elif node.op_type == "Resize" and list(values.get(node.input[2], [])) == [1, 1, 2, 2]:
             x = add("Transpose", node, source, perm=[0, 2, 3, 1])
-            x = add("Reshape", node, x, [1, h, 1, w, 1, c])
+            shape = add("Mul", node, add("Shape", node, x), [1, 2, 2, 1])
+            x = add("Unsqueeze", node, x, [2, 4])
             x = add("Tile", node, x, [1, 1, 2, 1, 2, 1])
-            x = add("Reshape", node, x, [1, 2 * h, 2 * w, c])
+            x = add("Reshape", node, x, shape)
             add("Transpose", node, x, to=result, perm=[0, 3, 1, 2])
         else:
             nodes.append(node)

@@ -3,7 +3,12 @@ import pytest
 from conftest import make_model
 
 from config import settings
-from services.analytics_engine import AnalyticsEngine, crossing_direction
+from services.analytics_engine import (
+    STILL_SECONDS,
+    WAIT_SECONDS,
+    AnalyticsEngine,
+    crossing_direction,
+)
 
 SIZE = 200  # frames are 200 x 200
 SQUARE = [{"x": 0.4, "y": 0.0}, {"x": 0.6, "y": 0.0}, {"x": 0.6, "y": 1.0}, {"x": 0.4, "y": 1.0}]
@@ -23,8 +28,8 @@ class Walk:
     def __init__(self, engine: AnalyticsEngine):
         self.engine = engine
         self.time = 0.0
-        self.motion = True
-        engine._has_motion = lambda frame: self.motion
+        self.motion = True  # everything changes from picture to picture
+        self.gray = 0
 
     def see(self, *objects, dt=1.0, wall=None, width=40):
         """One frame. Objects are (center x, class, optional confidence)."""
@@ -34,19 +39,36 @@ class Walk:
         ]
         self.engine.detector = Found(self.engine.detector.names, rows)
         self.time += dt
-        frame = np.zeros((SIZE, SIZE, 3), dtype=np.uint8)
+        self.gray = 255 - self.gray if self.motion else self.gray
+        frame = np.full((SIZE, SIZE, 3), self.gray, dtype=np.uint8)
         return self.engine.process_frame(
             frame, self.time if wall is None else wall, clock=self.time
         )
 
 
 class Found:
+    """A detector for pictures of the size of the frames. Finds what is inside the areas."""
+
+    input_w = input_h = 224
+    any_size = True
+
     def __init__(self, names, rows):
         self.names, self.rows = names, rows
+        self.areas = []  # of the last look
 
-    def detect(self, frame, conf, classes):
-        rows = [r for r in self.rows if r[4] >= conf and (not classes or r[5] in classes)]
-        return np.array(rows, dtype=float).reshape(-1, 6)
+    def look(self, picture, areas, conf, classes):
+        self.areas = areas
+        scale = self.input_w / SIZE
+        rows = [
+            [*(scale * n for n in box), score, c]
+            for *box, score, c in self.rows
+            if score >= conf and (not classes or c in classes)
+        ]
+        inside = [
+            any(r[0] >= a[0] and r[1] >= a[1] and r[2] <= a[2] and r[3] <= a[3] for a in areas)
+            for r in rows
+        ]
+        return np.array(rows, dtype=float).reshape(-1, 6)[np.array(inside, dtype=bool)]
 
 
 def test_without_zones_every_object_counts_once(engine):
@@ -74,7 +96,7 @@ def test_nothing_new_happens_without_motion(engine):
     assert len(walk.see((100, 1)).zone_events) == 1
     walk.motion = False
     result = walk.see(dt=0.5)
-    assert result.zone_events == [] and result.track_events == []
+    assert result.zone_events == [] and result.line_events == []
     assert result.boxes[0]["dwell_time"] == 0.5
     assert result.zone_counts == {"z": 1}
 
@@ -130,24 +152,12 @@ def test_class_filters(engine):
 
 
 def test_positions_are_relative_to_the_frame(engine):
-    event = engine().see((50, 1)).track_events[0]
-    assert (event["x"], event["y"]) == (0.25, 0.5)
+    assert engine().see((50, 1)).positions == [(0.25, 0.5)]
 
 
 def test_unfinished_zones_are_skipped(engine):
     zones = [{"id": "a", "points": SQUARE[:2]}, {"id": "b", "type": "line", "points": LINE[:1]}]
     assert engine(zones).engine.zones == []
-
-
-def test_real_motion_check(engine):
-    engine = AnalyticsEngine("fake")
-    still = np.zeros((480, 640, 3), dtype=np.uint8)
-    moved = still.copy()
-    moved[100:300, 100:300] = 255
-    for _ in range(3):
-        engine._has_motion(still)
-    assert not engine._has_motion(still)
-    assert engine._has_motion(moved)
 
 
 def test_weak_detections_continue_only_confirmed_objects(engine):
@@ -191,17 +201,65 @@ def test_label_flicker_keeps_a_filtered_vehicle_visible(engine):
     assert [e["event_type"] for e in results[-1].zone_events] == ["exit"]
 
 
-def test_still_picture_is_checked_again_and_exit_uses_last_detection(engine):
+def test_still_picture_is_checked_again_and_exit_uses_the_last_time_it_was_there(engine):
     walk = engine([{"id": "z", "points": SQUARE}])
-    walk.see((100, 1), dt=0.1)
+    for _ in range(3):
+        walk.see((100, 1), dt=0.1)
     walk.motion = False
-    assert walk.see((100, 1), dt=0.2).boxes
-    assert walk.see(dt=0.5).boxes
-    assert not walk.see(dt=0.4).boxes
-    events = [e for _ in range(10) for e in walk.see(dt=0.2).zone_events]
+    assert walk.see(dt=0.2).boxes  # nothing changed, so it is still there
+    walk.see((100, 1), dt=0.8)
+    assert walk.see(dt=STILL_SECONDS - 0.2).boxes
+    events = [e for _ in range(12) for e in walk.see(dt=0.2).zone_events]
     (leave,) = events
-    assert leave["timestamp"] == pytest.approx(0.3)
-    assert leave["dwell_time"] == pytest.approx(0.2)
+    assert leave["dwell_time"] == pytest.approx(0.2 + 0.2 + 0.8 + STILL_SECONDS - 0.2)
+
+
+def test_only_the_changed_part_is_analysed_and_the_rest_stays(engine):
+    walk = engine([{"id": "z", "points": SQUARE}])
+    walk.engine.detector = detector = Found(walk.engine.detector.names, [])
+    frame = np.zeros((224, 224, 3), dtype=np.uint8)
+    still, moving = [150, 150, 230, 230, 0.9, 0], [10, 10, 30, 40, 0.9, 0]
+    half = [150, 150, 157, 200, 0.8, 0]  # what is left of the still one at the edge of an area
+    results = []
+    for i in range(12):
+        moving = [10 + i, 10, 30 + i, 40, 0.9, 0]
+        detector.look = lambda *_, i=i, m=moving: np.array([m, half if i else still], float)
+        moved = frame.copy()
+        moved[10:40, 10 + i : 30 + i] = 200
+        walk.engine._last_whole = 0.1 * i  # not yet time for the whole picture
+        results.append(walk.engine.process_frame(moved, 0.1 * i))
+    assert {b["id"] for r in results for b in r.boxes} == {1, 2}
+    assert results[-1].total_count == 0  # one object, in no zone
+    assert all(r.boxes[1]["w"] > 60 for r in results[1:])
+
+
+def test_a_lost_object_is_looked_for_where_it_was(engine):
+    walk = engine([{"id": "z", "points": SQUARE}])
+    for _ in range(2):
+        walk.see((100, 1), dt=0.1)
+    walk.see(dt=0.1)  # the detector missed it
+    walk.motion = False
+    assert walk.engine.wait == 0
+    assert walk.see((100, 1), dt=0.1).boxes[0]["id"] == 1
+    x1, y1, x2, y2 = walk.engine.detector.areas[0]
+    assert (x2 - x1) * (y2 - y1) < 224 * 224
+
+
+def test_boxes_follow_their_objects_between_two_looks(engine):
+    walk = engine()
+    for x in (50, 60, 70):
+        walk.see((x, 1), dt=0.1)
+    (box,) = walk.engine.follow(walk.time + 0.05).boxes
+    assert box["x"] == pytest.approx(70 + 5 - 20, abs=1)
+
+
+def test_slow_objects_need_fewer_looks(engine):
+    slow, fast = engine(), engine()
+    for i in range(5):
+        slow.see((50 + i, 1), dt=0.1)
+        fast.see((50 + 20 * i, 1), dt=0.1)
+    assert slow.engine.wait == WAIT_SECONDS
+    assert 0 < fast.engine.wait < WAIT_SECONDS
 
 
 def test_camera_clock_jump_does_not_change_a_visit_or_track_id(engine):
@@ -211,7 +269,7 @@ def test_camera_clock_jump_does_not_change_a_visit_or_track_id(engine):
     assert inside.boxes[0]["id"] == start.boxes[0]["id"]
     assert inside.boxes[0]["dwell_time"] == pytest.approx(0.3)
     assert inside.zone_events == []
-    assert inside.track_events[0]["timestamp"] == 100
+    assert walk.engine.finish().zone_events[0]["timestamp"] == 100
 
 
 def test_how_many_are_in_a_zone_now(engine):

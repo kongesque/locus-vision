@@ -17,7 +17,7 @@ from services.metrics_collector import metrics_collector
 
 DEFAULT_CONFIDENCE = 0.25
 IOU_THRESHOLD = 0.45
-CUT = 2  # pixels. Closer to the edge of an area, an object may go on outside
+CUT = 2  # pixels. Closer to the edge of an area, an object can go on outside of it
 
 SUPPORTED_MODELS = (
     "Use a YOLOv8, YOLO11 or YOLO26 detection model exported to ONNX (FP32 or INT8) "
@@ -78,10 +78,12 @@ class OnnxDetector:
                 f"Cannot read model input {shape} {self._input_type}. {SUPPORTED_MODELS}"
             )
         self.input_name = inputs[0].name
-        # Models of any size have names in place of numbers, and their best size in "imgsz".
+        self.input_h, self.input_w = (n if isinstance(n, int) else 640 for n in sizes)
+        # A model of any size has names in place of numbers. Its best size is in "imgsz".
         self.any_size = not any(isinstance(n, int) for n in sizes)
-        best = ast.literal_eval(meta.get("imgsz", "")) if self.any_size and "imgsz" in meta else (640, 640)
-        self.input_h, self.input_w = (n if isinstance(n, int) else b for n, b in zip(sizes, best, strict=True))
+        best = re.findall(r"\d+", meta.get("imgsz", ""))
+        if self.any_size and len(best) == 2:
+            self.input_h, self.input_w = map(int, best)
 
         # Run once: exported shapes are not always written in the file.
         blank = np.zeros((self.input_h, self.input_w, 3), dtype=np.uint8)
@@ -95,6 +97,11 @@ class OnnxDetector:
             shapes = ", ".join(str(list(np.shape(o))) for o in outputs)
             raise ValueError(f"Cannot read model output {shapes}. {SUPPORTED_MODELS}")
         self.names = self._read_names(out_shape[1] - 4)
+        if self.any_size:  # is it true?
+            try:
+                self.run(blank[:64, :96])
+            except Exception:
+                self.any_size = False
 
     def _read_names(self, num_classes: int) -> dict[int, str]:
         """Class names stored in the model, or COCO names, or class_0, class_1, ..."""
@@ -139,70 +146,51 @@ class OnnxDetector:
         Find objects in a BGR frame. An empty or missing class list means all classes.
         Returns rows of x1, y1, x2, y2, confidence, class.
         """
-        picture, scale, pad_x, pad_y = self.prepare(frame)
-        areas = [(0, 0, picture.shape[1], picture.shape[0])]
-        found = self.look(picture, areas, conf, classes)
+        picture, scale, pad_x, pad_y = letterbox(frame, self.input_w, self.input_h)
+        found = self.look(picture, [(0, 0, self.input_w, self.input_h)], conf, classes)
         found[:, :4] = (found[:, :4] - [pad_x, pad_y, pad_x, pad_y]) / scale
         return found
 
-    def prepare(self, frame: np.ndarray) -> tuple[np.ndarray, float, int, int]:
-        """Shrink a frame to the size of the model. Returns (picture, scale, pad_x, pad_y)."""
-        width, height = self.input_w, self.input_h
-        if self.any_size:  # no empty borders
-            h, w = frame.shape[:2]
-            scale = min(width / w, height / h)
-            width, height = (-(-int(n * scale) // 32) * 32 for n in (w, h))
-        return letterbox(frame, width, height)
-
     def look(self, picture, areas, conf, classes=None) -> np.ndarray:
-        """Find objects in some areas of a picture. Boxes are in pixels of the picture."""
+        """
+        Find objects in areas of a picture that has the size of the model input.
+        The boxes are in pixels of that picture.
+        """
         start = time.perf_counter()
-        outputs = []
-        for x1, y1, x2, y2 in areas:
-            output = self.run(picture[y1:y2, x1:x2])[0][0]
-            output = output[:, output[4:].max(axis=0) >= conf]
-            left, top = output[:2] - output[2:4] / 2
-            right, bottom = output[:2] + output[2:4] / 2
-            # An object that is cut by the edge of the area is not in its right place.
+        height, width = picture.shape[:2]
+        parts = []
+        for left, top, right, bottom in areas:
+            rows = self._decode(self.run(picture[top:bottom, left:right])[0][0], conf, classes)
+            rows[:, :4] += [left, top, left, top]
+            # An object that is cut by the edge of an area is not in its right place.
             whole = (
-                ((left > CUT) | (x1 == 0))
-                & ((top > CUT) | (y1 == 0))
-                & ((right < x2 - x1 - CUT) | (x2 == picture.shape[1]))
-                & ((bottom < y2 - y1 - CUT) | (y2 == picture.shape[0]))
+                ((rows[:, 0] > left + CUT) | (left == 0))
+                & ((rows[:, 1] > top + CUT) | (top == 0))
+                & ((rows[:, 2] < right - CUT) | (right == width))
+                & ((rows[:, 3] < bottom - CUT) | (bottom == height))
             )
-            output = output[:, whole]
-            output[0] += x1
-            output[1] += y1
-            outputs.append(output)
-        detections = self._decode(np.concatenate(outputs, axis=1), 1, 0, 0, conf, classes)
+            parts.append(rows[whole])
+        found = np.concatenate(parts)
+        if len(found):
+            corners = np.column_stack([found[:, :2], found[:, 2:4] - found[:, :2]])
+            keep = cv2.dnn.NMSBoxes(corners.tolist(), found[:, 4].tolist(), 0.0, IOU_THRESHOLD)
+            found = found[np.asarray(keep, dtype=int).reshape(-1)]
         metrics_collector.record_detection(
-            (time.perf_counter() - start) * 1000, len(detections), self.model_name
+            (time.perf_counter() - start) * 1000, len(found), self.model_name
         )
-        return detections
+        return found
 
     @staticmethod
-    def _decode(output, scale, pad_x, pad_y, conf, classes) -> np.ndarray:
-        """Turn the (4 + classes, N) raw output into boxes in frame pixels."""
-        if not output.shape[1]:
-            return np.empty((0, 6), dtype=np.float32)
+    def _decode(output, conf, classes) -> np.ndarray:
+        """Turn the (4 + classes, N) raw output into rows like those of detect()."""
         scores = output[4:].max(axis=0)
         found = np.flatnonzero(scores >= conf)  # few, so the rest is fast
         class_ids = output[4:, found].argmax(axis=0)
         if classes:
             wanted = np.isin(class_ids, classes)
             found, class_ids = found[wanted], class_ids[wanted]
-        if not len(found):
-            return np.empty((0, 6), dtype=np.float32)
-
-        boxes, scores = output[:4, found].T, scores[found]
-        xywh = np.concatenate([boxes[:, :2] - boxes[:, 2:] / 2, boxes[:, 2:]], axis=1)
-        keep = np.asarray(
-            cv2.dnn.NMSBoxes(xywh.tolist(), scores.tolist(), 0.0, IOU_THRESHOLD), dtype=int
-        ).reshape(-1)
-
-        xyxy = np.concatenate([xywh[keep, :2], xywh[keep, :2] + xywh[keep, 2:]], axis=1)
-        xyxy = (xyxy - [pad_x, pad_y, pad_x, pad_y]) / scale
-        return np.column_stack([xyxy, scores[keep], class_ids[keep]])
+        center, size = output[:2, found].T, output[2:4, found].T
+        return np.column_stack([center - size / 2, center + size / 2, scores[found], class_ids])
 
 
 # ── Loaded models ────────────────────────────────────────────────

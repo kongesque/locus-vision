@@ -18,6 +18,7 @@ class _Track:
         self.id: int | None = None
         self.lost = False
         self.box = box
+        self.row: np.ndarray | None = None  # the last detection of a confirmed object
         self.seen = now
         self.vx = self.vy = 0.0
 
@@ -46,6 +47,12 @@ def _overlap(a: np.ndarray, b: np.ndarray, buffer: float = 0) -> np.ndarray:
     inter = np.maximum(right - left, 0).prod(-1)
     area = (awh.prod(-1)[:, None] + bwh.prod(-1)) * (1 + 2 * buffer) ** 2
     return inter / (area - inter)
+
+
+def share_inside(a: np.ndarray, b: np.ndarray) -> np.ndarray:
+    """How much of each box in a is inside each box in b, 0 to 1."""
+    size = np.minimum(a[:, None, 2:4], b[:, 2:4]) - np.maximum(a[:, None, :2], b[:, :2])
+    return np.maximum(size, 0).prod(-1) / np.maximum(a[:, 2:4] - a[:, :2], 1e-6).prod(-1)[:, None]
 
 
 def _similarity(tracks: list[_Track], boxes: np.ndarray, now: float) -> np.ndarray:
@@ -133,6 +140,7 @@ class ByteTrack:
 
         def follow(track: _Track, row: int) -> None:
             track.update(boxes[row], now)
+            track.row = detections[row]
             if track.id is None:
                 track.id, self.next_id = self.next_id, self.next_id + 1
             seen.append((int(row), track.id))
@@ -178,25 +186,32 @@ class ByteTrack:
         self.tracks = known
         return seen
 
-    def stay(self, now: float) -> set[int]:
-        """Nothing changed, so all visible objects are where they were. Returns their IDs."""
+    def visible(self) -> list[_Track]:
+        return [t for t in self.tracks if t.id is not None and not t.lost]
+
+    def uncertain(self) -> list[_Track]:
+        """Objects that were seen only once, or just lost."""
+        return [
+            t
+            for t in self.tracks
+            if (t.id is None or t.lost) and self._time - t.seen < COAST_SECONDS
+        ]
+
+    def stay(self, now: float) -> None:
+        """Nothing changed, so all visible objects are where they were."""
         self._time = now
-        visible = [t for t in self.tracks if t.id is not None and not t.lost]
-        for t in visible:
+        for t in self.visible():
             t.seen, t.vx, t.vy = now, 0.0, 0.0
-        return {t.id for t in visible}
 
     def quiet_seconds(self, distance: float, longest: float) -> float:
-        """How long until an object moves by this part of its size. New ones may be fast."""
-        wait = longest
-        for t in self.tracks:
-            if t.id is None or (t.lost and self._time - t.seen < COAST_SECONDS):
-                return 0.0
-            speed = max(abs(t.vx), abs(t.vy))
-            if not t.lost and speed:
-                x1, y1, x2, y2 = t.box
-                wait = min(wait, distance * min(x2 - x1, y2 - y1) / speed)
-        return wait
+        """How long until an object moves by this part of its size."""
+        if self.uncertain():
+            return 0.0
+        for t in self.visible():
+            x1, y1, x2, y2 = t.box
+            if speed := max(abs(t.vx), abs(t.vy)):
+                longest = min(longest, distance * min(x2 - x1, y2 - y1) / speed)
+        return longest
 
     def ids(self) -> set[int]:
         """IDs of all objects that are visible or lost for a short time."""

@@ -29,19 +29,39 @@ def test_boxes_are_in_frame_pixels(tmp_path):
     assert detector.detect(frame, conf=0.95).shape == (0, 6)
 
 
-def test_nms_suppresses_an_overlapping_box_with_a_different_class():
+def test_nms_suppresses_an_overlapping_box_with_a_different_class(tmp_path):
+    detector = OnnxDetector(make_model(tmp_path / "m.onnx"))
     rows = np.array(
         [[40, 40, 22, 32, 0.95, 0.01], [41, 40, 22, 32, 0.01, 0.9], [85, 50, 12, 16, 0.01, 0.78]]
     )
-    kept = OnnxDetector._decode(rows.T, 1, 0, 0, 0.1, None)
+    detector.run = lambda picture: [rows.T[None]]
+    kept = detector.look(np.zeros((64, 128, 3), np.uint8), [(0, 0, 128, 64)], 0.1)
     assert kept[:, 5].tolist() == [0, 1]
     assert kept[:, 4].tolist() == [0.95, 0.78]
 
 
 def test_only_the_best_class_of_a_box_counts():
     rows = np.array([[40, 40, 20, 20, 0.8, 0.6], [90, 90, 20, 20, 0.1, 0.7]])
-    assert OnnxDetector._decode(rows.T, 1, 0, 0, 0.5, [1])[:, 4].tolist() == [0.7]
-    assert OnnxDetector._decode(rows.T, 1, 0, 0, 0.5, [9]).shape == (0, 6)
+    assert OnnxDetector._decode(rows.T, 0.5, [1])[:, 4].tolist() == [0.7]
+    assert OnnxDetector._decode(rows.T, 0.5, [9]).shape == (0, 6)
+
+
+def test_models_with_a_free_size(tmp_path):
+    path = tmp_path / "m.onnx"
+    detector = OnnxDetector(make_model(path, size=("height", "width"), best_size="[96, 160]"))
+    assert detector.any_size and (detector.input_h, detector.input_w) == (96, 160)
+    assert OnnxDetector(make_model(path, size=("height", "width"))).input_w == 640
+    assert not OnnxDetector(make_model(path)).any_size
+
+
+def test_boxes_at_the_edge_of_an_area_are_left_out(tmp_path):
+    boxes = [(20, 32, 16, 16, 1), (58, 32, 12, 16, 1), (6, 32, 12, 16, 0)]
+    path = make_model(tmp_path / "m.onnx", boxes=boxes, size=("height", "width"))
+    detector = OnnxDetector(path)
+    picture = np.zeros((128, 128, 3), dtype=np.uint8)
+    # Two are cut on the left and right, but at x = 0 the picture itself ends.
+    assert detector.look(picture, [(32, 32, 96, 96)], 0.5)[:, :4].tolist() == [[44, 56, 60, 72]]
+    assert len(detector.look(picture, [(0, 0, 64, 64)], 0.5)) == 2
 
 
 def test_class_names(tmp_path):
