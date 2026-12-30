@@ -1,5 +1,6 @@
 """Auth utilities: password hashing (Argon2id) and JWT token management."""
 
+import secrets
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
@@ -61,6 +62,7 @@ def create_refresh_token(user_id: int) -> str:
     payload = {
         "sub": str(user_id),
         "type": "refresh",
+        "jti": secrets.token_hex(8),  # tokens made in the same second must differ
         "exp": expire,
         "iat": datetime.now(timezone.utc),
     }

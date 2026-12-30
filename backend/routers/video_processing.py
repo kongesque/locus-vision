@@ -1,22 +1,39 @@
-import os
+"""Upload videos, follow their progress, and get the results."""
+
 import json
-import shutil
-from fastapi import APIRouter, UploadFile, File, Form, HTTPException
-from fastapi.responses import JSONResponse, FileResponse
-from typing import List
+
+from fastapi import APIRouter, File, Form, HTTPException, UploadFile
+from fastapi.responses import FileResponse
+
+from config import settings
 from database import get_db
 from models import VideoTask, VideoTaskUpdate
-from services.job_queue import job_queue
+from services.job_queue import delete_task_files, job_queue, task_file
+from services.onnx_detector import DEFAULT_CONFIDENCE
 
-router = APIRouter(
-    prefix="/api/video",
-    tags=["video"],
-    responses={404: {"description": "Not found"}},
-)
+router = APIRouter(prefix="/api/video", tags=["video"])
 
-CACHE_DIR = "data/videos"
-os.makedirs(CACHE_DIR, exist_ok=True)
-MAX_VIDEO_UPLOAD_BYTES = int(os.getenv("LOCUS_MAX_VIDEO_UPLOAD_BYTES", str(10 * 1024**3)))
+
+def _file(kind: str, task_id: str):
+    try:
+        return task_file(kind, task_id)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+async def _get_task(db, task_id: str) -> VideoTask:
+    cursor = await db.execute("SELECT * FROM video_tasks WHERE id = ?", (task_id,))
+    row = await cursor.fetchone()
+    if not row:
+        raise HTTPException(status_code=404, detail="Task not found")
+    return VideoTask(**dict(row))
+
+
+@router.get("/history", response_model=list[VideoTask])
+async def get_history():
+    async with get_db() as db:
+        cursor = await db.execute("SELECT * FROM video_tasks ORDER BY created_at DESC, rowid DESC")
+        return [VideoTask(**dict(row)) for row in await cursor.fetchall()]
 
 
 @router.post("/{task_id}/process")
@@ -26,172 +43,87 @@ async def process_video(
     zones: str = Form("[]"),
     model_name: str = Form("yolo11n"),
     classes: str = Form("[]"),
-    fps: int = Form(12),
-    confidence_threshold: float = Form(0.15),
+    fps: int = Form(12, ge=1, le=60),
+    confidence_threshold: float = Form(DEFAULT_CONFIDENCE, gt=0, lt=1),
 ):
-    """
-    Upload a video and enqueue it for background processing.
-    The job queue worker will pick it up automatically.
-    """
+    """Save a video and put it in the queue."""
     try:
-        zones_data = json.loads(zones)
-        classes_data = json.loads(classes)
-    except Exception:
+        if not isinstance(json.loads(zones), list) or not isinstance(json.loads(classes), list):
+            raise ValueError
+    except ValueError:
         raise HTTPException(status_code=400, detail="Invalid zones or classes JSON")
 
-    input_path = os.path.join(CACHE_DIR, f"input_{task_id}.mp4")
+    path = _file("input", task_id)
+    async with get_db() as db:
+        cursor = await db.execute("SELECT 1 FROM video_tasks WHERE id = ?", (task_id,))
+        if await cursor.fetchone() or path.exists():
+            raise HTTPException(status_code=409, detail="A task with this ID already exists")
 
-    try:
-        total_size = 0
-        with open(input_path, "wb") as buffer:
-            while chunk := await video.read(1024 * 1024):
-                total_size += len(chunk)
-                if total_size > MAX_VIDEO_UPLOAD_BYTES:
-                    raise HTTPException(status_code=413, detail="Video exceeds the upload size limit")
-                buffer.write(chunk)
-    except Exception:
-        if os.path.exists(input_path):
-            os.remove(input_path)
-        raise
-
-    db = await get_db()
-    try:
-        await db.execute(
-            """INSERT OR REPLACE INTO video_tasks
-               (id, filename, status, progress, model_name, fps, confidence_threshold, zones, classes)
-               VALUES (?, ?, 'pending', 0, ?, ?, ?, ?, ?)""",
-            (task_id, video.filename, model_name, fps, confidence_threshold, json.dumps(zones_data), json.dumps(classes_data)),
-        )
-        await db.commit()
-    finally:
-        await db.close()
-
-    return JSONResponse(
-        {
-            "status": "queued",
-            "task_id": task_id,
-            "message": "Video uploaded and queued for processing.",
-        }
-    )
+        try:
+            size = 0
+            with open(path, "wb") as f:
+                while chunk := await video.read(1024 * 1024):
+                    size += len(chunk)
+                    if size > settings.max_video_upload_bytes:
+                        raise HTTPException(status_code=413, detail="Video exceeds the upload size limit")
+                    f.write(chunk)
+            await db.execute(
+                """INSERT INTO video_tasks
+                   (id, filename, status, progress, model_name, fps, confidence_threshold, zones, classes)
+                   VALUES (?, ?, 'pending', 0, ?, ?, ?, ?, ?)""",
+                (task_id, video.filename, model_name, fps, confidence_threshold, zones, classes),
+            )
+            await db.commit()
+        except BaseException:
+            path.unlink(missing_ok=True)
+            raise
+        return await _get_task(db, task_id)
 
 
-@router.get("/queue/status")
-async def get_queue_status():
-    """Return the current state of the processing queue."""
-    return JSONResponse(job_queue.get_queue_status())
-
-
-@router.get("/history", response_model=List[VideoTask])
-async def get_history():
-    db = await get_db()
-    try:
-        cursor = await db.execute("SELECT * FROM video_tasks ORDER BY created_at DESC")
-        rows = await cursor.fetchall()
-        return [VideoTask(**dict(row)) for row in rows]
-    finally:
-        await db.close()
-
-
-@router.get("/{task_id}/status")
+@router.get("/{task_id}/status", response_model=VideoTask)
 async def get_task_status(task_id: str):
-    """Get status and progress for a specific task."""
-    db = await get_db()
-    try:
-        cursor = await db.execute("SELECT * FROM video_tasks WHERE id = ?", (task_id,))
-        row = await cursor.fetchone()
-        if not row:
-            raise HTTPException(status_code=404, detail="Task not found")
-        return VideoTask(**dict(row))
-    finally:
-        await db.close()
+    async with get_db() as db:
+        return await _get_task(db, task_id)
+
+
+def _send(kind: str, task_id: str, media_type: str, filename: str | None = None) -> FileResponse:
+    path = _file(kind, task_id)
+    if not path.exists():
+        raise HTTPException(status_code=404, detail="File not found")
+    return FileResponse(path, media_type=media_type, filename=filename, content_disposition_type="inline")
 
 
 @router.get("/{task_id}/thumbnail")
-async def get_thumbnail(task_id: str):
-    thumb_path = os.path.join(CACHE_DIR, f"thumbnail_{task_id}.jpg")
-    if os.path.exists(thumb_path):
-        return FileResponse(thumb_path, media_type="image/jpeg")
-    return JSONResponse({"detail": "Thumbnail not found"}, status_code=404)
+def get_thumbnail(task_id: str):
+    return _send("thumbnail", task_id, "image/jpeg")
 
 
 @router.get("/{task_id}/result")
-async def get_result(task_id: str):
-    output_path = os.path.join(CACHE_DIR, f"output_{task_id}.mp4")
-    if os.path.exists(output_path):
-        return FileResponse(output_path, media_type="video/mp4", filename=f"result_{task_id}.mp4")
-    return JSONResponse({"status": "pending"}, status_code=202)
+def get_result(task_id: str):
+    return _send("output", task_id, "video/mp4", f"result_{task_id}.mp4")
 
 
 @router.get("/{task_id}/data")
-async def get_data(task_id: str):
-    data_path = os.path.join(CACHE_DIR, f"data_{task_id}.json")
-    if os.path.exists(data_path):
-        return FileResponse(
-            data_path, media_type="application/json", filename=f"insights_{task_id}.json"
-        )
-    return JSONResponse({"detail": "Raw data not found"}, status_code=404)
+def get_data(task_id: str):
+    return _send("data", task_id, "application/json", f"insights_{task_id}.json")
+
+
+@router.put("/{task_id}", response_model=VideoTask)
+async def update_task(task_id: str, update: VideoTaskUpdate):
+    """Rename a task."""
+    async with get_db() as db:
+        await db.execute("UPDATE video_tasks SET name = ? WHERE id = ?", (update.name, task_id))
+        await db.commit()
+        return await _get_task(db, task_id)
 
 
 @router.delete("/{task_id}")
 async def delete_task(task_id: str):
-    """Delete a task and its associated files."""
-    db = await get_db()
-    try:
-        cursor = await db.execute("SELECT * FROM video_tasks WHERE id = ?", (task_id,))
-        row = await cursor.fetchone()
-        if not row:
-            raise HTTPException(status_code=404, detail="Task not found")
-
-        # Don't allow deleting the currently processing task
-        status = job_queue.get_queue_status()
-        if status["processing"] and status["processing"]["task_id"] == task_id:
-            raise HTTPException(status_code=409, detail="Cannot delete a task that is currently processing")
-
+    async with get_db() as db:
+        await _get_task(db, task_id)
+        if job_queue.current_task_id == task_id:
+            raise HTTPException(status_code=409, detail="Cannot delete a task that is being processed")
         await db.execute("DELETE FROM video_tasks WHERE id = ?", (task_id,))
         await db.commit()
-    finally:
-        await db.close()
-
-    # Clean up files
-    for prefix in ["input_", "output_", "thumbnail_", "data_"]:
-        ext = ".json" if prefix == "data_" else (".jpg" if prefix == "thumbnail_" else ".mp4")
-        path = os.path.join(CACHE_DIR, f"{prefix}{task_id}{ext}")
-        if os.path.exists(path):
-            os.remove(path)
-
-    return JSONResponse({"message": "Task deleted"})
-
-
-@router.put("/{task_id}")
-async def update_task(task_id: str, update: VideoTaskUpdate):
-    """Update a task's properties (e.g., rename)."""
-    db = await get_db()
-    try:
-        cursor = await db.execute("SELECT * FROM video_tasks WHERE id = ?", (task_id,))
-        row = await cursor.fetchone()
-        if not row:
-            raise HTTPException(status_code=404, detail="Task not found")
-
-        # Build update fields
-        update_fields = []
-        params = []
-        if update.name is not None:
-            update_fields.append("name = ?")
-            params.append(update.name)
-
-        if not update_fields:
-            return VideoTask(**dict(row))
-
-        params.append(task_id)
-        await db.execute(
-            f"UPDATE video_tasks SET {', '.join(update_fields)} WHERE id = ?",
-            params
-        )
-        await db.commit()
-
-        # Fetch and return updated task
-        cursor = await db.execute("SELECT * FROM video_tasks WHERE id = ?", (task_id,))
-        row = await cursor.fetchone()
-        return VideoTask(**dict(row))
-    finally:
-        await db.close()
+    delete_task_files(task_id)
+    return {"message": "Task deleted"}

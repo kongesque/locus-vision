@@ -1,147 +1,98 @@
-"""
-Livestream router: MJPEG video stream and SSE events endpoints.
-
-Loads camera configuration from the database before creating streams,
-so zones, classes, and model settings are applied to the AI pipeline.
-"""
+"""Live video (MJPEG), live events (SSE) and status of a camera."""
 
 import asyncio
 import json
-from fastapi import APIRouter, Request
+import time
+
+from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import StreamingResponse
-from services.livestream_manager import livestream_manager
+
 from database import get_db
+from services.activity_feed import ActivityFeed
+from services.livestream_manager import LiveStream, livestream_manager
 
-router = APIRouter(
-    prefix="/api/livestream",
-    tags=["livestream"],
-)
+router = APIRouter(prefix="/api/livestream", tags=["livestream"])
+
+PING_SECONDS = 15
 
 
-async def _load_camera_config(camera_id: str):
-    """Load camera source/zones/classes/model/fps/conf from the database."""
-    db = await get_db()
-    try:
+def mjpeg_response(pictures) -> StreamingResponse:
+    async def parts():
+        async for picture in pictures:
+            yield b"--frame\r\nContent-Type: image/jpeg\r\n\r\n" + picture + b"\r\n"
+
+    return StreamingResponse(parts(), media_type="multipart/x-mixed-replace; boundary=frame")
+
+
+async def _stream(camera_id: str) -> LiveStream:
+    """The running stream of a camera. Starts it if needed."""
+    stream = livestream_manager.get(camera_id)
+    if stream:
+        return stream
+    async with get_db() as db:
         cursor = await db.execute("SELECT * FROM cameras WHERE id = ?", (camera_id,))
         row = await cursor.fetchone()
-        if not row:
-            return None, None, None, "yolo11n", 24, 0.15
-
-        cam = dict(row)
-        raw_source = cam.get("device_id") or cam.get("url")
-        source = int(raw_source) if isinstance(raw_source, str) and raw_source.isdigit() else raw_source
-        zones = None
-        classes = None
-        model_name = cam.get("model_name", "yolo11n")
-        fps = cam.get("fps", 24)
-        conf_threshold = cam.get("confidence_threshold", 0.15)
-
-        if cam.get("zones"):
-            try:
-                zones = json.loads(cam["zones"])
-            except (json.JSONDecodeError, TypeError):
-                pass
-
-        if cam.get("classes"):
-            try:
-                classes = json.loads(cam["classes"])
-            except (json.JSONDecodeError, TypeError):
-                pass
-
-        return source, zones, classes, model_name, fps, conf_threshold
-    finally:
-        await db.close()
+    if not row:
+        raise HTTPException(status_code=404, detail="Camera not found")
+    return livestream_manager.get_or_start(dict(row))
 
 
 @router.get("/{camera_id}/video")
-async def video_feed(camera_id: str, request: Request):
-    """
-    Returns a continuous MJPEG stream.
-    Loads camera config from DB to initialize zones/classes on first connect.
-    """
-    source, zones, classes, model_name, fps, conf_threshold = await _load_camera_config(camera_id)
-    stream_ctx = livestream_manager.get_or_create_stream(
-        camera_id, zones=zones, classes=classes, model_name=model_name, fps=fps, source=source, conf_threshold=conf_threshold
-    )
-    client_queue = asyncio.Queue(maxsize=30)
-    stream_ctx.video_clients.append(client_queue)
-    
-    async def event_generator():
-        try:
-            while True:
-                if await request.is_disconnected():
-                    break
-                frame_bytes = await client_queue.get()
-                yield (b'--frame\r\n'
-                       b'Content-Type: image/jpeg\r\n\r\n' + frame_bytes + b'\r\n')
-        finally:
-            stream_ctx.video_clients.remove(client_queue)
+async def video(camera_id: str):
+    stream = await _stream(camera_id)
 
-    return StreamingResponse(event_generator(), media_type="multipart/x-mixed-replace; boundary=frame")
+    async def pictures():
+        if stream.last_picture:
+            yield stream.last_picture
+        async for picture in stream.video.listen():
+            yield picture
+
+    return mjpeg_response(pictures())
 
 
 @router.get("/{camera_id}/events")
-async def sse_events(camera_id: str, request: Request):
-    """
-    Returns a Server-Sent Events (SSE) stream of detection data.
-    """
-    source, zones, classes, model_name, fps, conf_threshold = await _load_camera_config(camera_id)
-    stream_ctx = livestream_manager.get_or_create_stream(
-        camera_id, zones=zones, classes=classes, model_name=model_name, fps=fps, source=source, conf_threshold=conf_threshold
-    )
-    client_queue = asyncio.Queue(maxsize=100)
-    stream_ctx.event_clients.append(client_queue)
+async def events(camera_id: str):
+    stream = await _stream(camera_id)
 
-    async def sse_generator():
+    async def messages():
+        listener = stream.events.listen()
+        pending = asyncio.ensure_future(anext(listener))
         try:
+            yield ": connected\n\n"
             while True:
-                if await request.is_disconnected():
-                    break
-                event_json = await client_queue.get()
-                yield f"data: {event_json}\n\n"
+                done, _ = await asyncio.wait({pending}, timeout=PING_SECONDS)
+                if done:
+                    try:
+                        event = pending.result()
+                    except StopAsyncIteration:
+                        return
+                    yield f"data: {json.dumps(event)}\n\n"
+                    pending = asyncio.ensure_future(anext(listener))
+                else:
+                    yield ": ping\n\n"
         finally:
-            stream_ctx.event_clients.remove(client_queue)
+            pending.cancel()
 
-    return StreamingResponse(sse_generator(), media_type="text/event-stream")
+    return StreamingResponse(messages(), media_type="text/event-stream")
 
 
 @router.get("/{camera_id}/status")
-async def stream_status(camera_id: str):
-    """
-    Get the current stream status including uptime (NVR-style).
-    Returns server-side start time so uptime persists across page refreshes.
-    """
-    import time
-    mgr = livestream_manager
-    with mgr.lock:
-        ctx = mgr.active_streams.get(camera_id)
-
-    if not ctx:
-        return {"is_active": False, "started_at": None, "uptime_seconds": 0}
-
-    now = time.time()
+async def status(camera_id: str):
+    """Start time and speed, so they survive a page reload."""
+    stream = livestream_manager.get(camera_id)
+    if not stream:
+        return {"is_active": False, "started_at": None, "uptime_seconds": 0, "fps": 0}
     return {
-        "is_active": ctx._running,
-        "started_at": ctx.started_at,
-        "uptime_seconds": round(now - ctx.started_at),
+        "is_active": True,
+        "started_at": stream.started_at,
+        "uptime_seconds": round(time.time() - stream.started_at),
+        "fps": round(stream.stats.fps, 1),
     }
 
 
 @router.get("/{camera_id}/recent-events")
-async def recent_events(camera_id: str, limit: int = 50):
-    """
-    Get recent detection events from the server-side ring buffer (NVR-style).
-    Events persist across page refreshes so the Activity Feed is never empty.
-    """
-    limit = min(max(limit, 1), 200)
-    mgr = livestream_manager
-    with mgr.lock:
-        ctx = mgr.active_streams.get(camera_id)
-
-    if not ctx:
-        return {"events": []}
-
-    # Return the most recent `limit` events (newest first)
-    events = list(ctx.recent_events)[-limit:]
-    events.reverse()
-    return {"events": events}
+async def recent_events(camera_id: str, limit: int = Query(50, ge=1, le=200)):
+    """Newest events first."""
+    stream = livestream_manager.get(camera_id)
+    feed = stream.feed if stream else ActivityFeed(camera_id)
+    return {"events": list(feed.events)[::-1][:limit]}

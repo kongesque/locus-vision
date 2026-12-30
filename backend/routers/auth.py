@@ -1,7 +1,8 @@
-"""Auth API router with all authentication endpoints."""
+"""Sign up, sign in, sessions and sign out."""
 
+import sqlite3
 from datetime import datetime, timezone
-from fastapi import APIRouter, HTTPException, Request, Response, Depends
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 
 from auth import (
@@ -13,7 +14,7 @@ from auth import (
     decode_access_token,
     decode_refresh_token,
 )
-from database import get_db, has_users, get_app_setting
+from database import get_app_setting, get_db, get_user, has_users
 from config import settings
 from models import (
     UserCreate,
@@ -65,26 +66,16 @@ async def get_current_user(
     if not payload:
         raise HTTPException(status_code=401, detail="Invalid or expired token")
 
-    user_id = int(payload["sub"])
-    db = await get_db()
-    try:
-        cursor = await db.execute(
-            "SELECT id, email, name, role, is_active, created_at FROM users WHERE id = ?",
-            (user_id,),
-        )
-        user = await cursor.fetchone()
-        if not user or not user[4]:  # is_active check
-            raise HTTPException(status_code=401, detail="User not found or inactive")
-        return {
-            "id": user[0],
-            "email": user[1],
-            "name": user[2],
-            "role": user[3],
-            "is_active": bool(user[4]),
-            "created_at": user[5],
-        }
-    finally:
-        await db.close()
+    user = await get_user(int(payload["sub"]))
+    if not user or not user["is_active"]:
+        raise HTTPException(status_code=401, detail="User not found or inactive")
+    return user
+
+
+async def require_admin(user: dict = Depends(get_current_user)) -> dict:
+    if user["role"] != "admin":
+        raise HTTPException(status_code=403, detail="Admin access required")
+    return user
 
 
 # ── Endpoints ────────────────────────────────────────────
@@ -106,77 +97,29 @@ async def signup_status():
 @router.post("/register", response_model=UserResponse, status_code=201)
 async def register(
     data: UserCreate,
+    request: Request,
     credentials: HTTPAuthorizationCredentials | None = Depends(_bearer),
 ):
     """
-    Register a new user.
-    - If no users exist: creates the first admin (no auth required).
-    - If signup is enabled: public registration as viewer.
-    - Otherwise: requires an authenticated admin.
+    Create an account. The first one is the admin, the others are viewers.
+    After the first account this needs an admin, or signup must be enabled.
     """
-    users_exist = await has_users()
-
-    current_user = None
-    if users_exist:
-        allow_signup = await get_app_setting("allow_signup", "false")
-
-        if credentials:
-            # Admin creating a user
-            payload = decode_access_token(credentials.credentials)
-            if not payload:
-                raise HTTPException(status_code=401, detail="Invalid or expired token")
-            user_id = int(payload["sub"])
-            db = await get_db()
-            try:
-                cursor = await db.execute(
-                    "SELECT id, email, name, role, is_active, created_at FROM users WHERE id = ?",
-                    (user_id,),
-                )
-                user_row = await cursor.fetchone()
-                if not user_row or not user_row[4]:
-                    raise HTTPException(status_code=401, detail="User not found or inactive")
-                current_user = {"id": user_row[0], "role": user_row[3]}
-            finally:
-                await db.close()
-        elif allow_signup != "true":
-            # No auth and signup disabled
+    first = not await has_users()
+    if not first and await get_app_setting("allow_signup") != "true":
+        if not credentials:
             raise HTTPException(status_code=403, detail="Public registration is disabled")
+        await require_admin(await get_current_user(request, credentials))
 
-    role = "admin" if not users_exist else "viewer"
-
-    db = await get_db()
-    try:
-        # Check for duplicate email
-        cursor = await db.execute(
-            "SELECT id FROM users WHERE email = ?", (data.email,)
-        )
-        if await cursor.fetchone():
+    async with get_db() as db:
+        try:
+            cursor = await db.execute(
+                "INSERT INTO users (email, name, password_hash, role) VALUES (?, ?, ?, ?)",
+                (data.email, data.name, hash_password(data.password), "admin" if first else "viewer"),
+            )
+        except sqlite3.IntegrityError:
             raise HTTPException(status_code=409, detail="Email already registered")
-
-        password_hash = hash_password(data.password)
-        cursor = await db.execute(
-            """INSERT INTO users (email, name, password_hash, role)
-               VALUES (?, ?, ?, ?)""",
-            (data.email, data.name, password_hash, role),
-        )
         await db.commit()
-        user_id = cursor.lastrowid
-
-        cursor = await db.execute(
-            "SELECT id, email, name, role, is_active, created_at FROM users WHERE id = ?",
-            (user_id,),
-        )
-        user = await cursor.fetchone()
-        return UserResponse(
-            id=user[0],
-            email=user[1],
-            name=user[2],
-            role=user[3],
-            is_active=bool(user[4]),
-            created_at=user[5],
-        )
-    finally:
-        await db.close()
+    return await get_user(cursor.lastrowid)
 
 
 @router.post("/login", response_model=TokenResponse)
@@ -195,8 +138,7 @@ async def login(data: UserLogin, request: Request):
             detail="Too many login attempts. Please try again later.",
         )
 
-    db = await get_db()
-    try:
+    async with get_db() as db:
         cursor = await db.execute(
             "SELECT id, email, name, password_hash, role, is_active FROM users WHERE email = ?",
             (data.email,),
@@ -237,8 +179,6 @@ async def login(data: UserLogin, request: Request):
         await db.commit()
 
         return TokenResponse(access_token=access_token, refresh_token=refresh_token)
-    finally:
-        await db.close()
 
 
 @router.post("/refresh", response_model=TokenResponse)
@@ -255,8 +195,7 @@ async def refresh_token(request: Request):
 
     user_id = int(payload["sub"])
 
-    db = await get_db()
-    try:
+    async with get_db() as db:
         # Verify user exists and is active
         cursor = await db.execute(
             "SELECT id, role, is_active FROM users WHERE id = ?", (user_id,)
@@ -298,23 +237,18 @@ async def refresh_token(request: Request):
         await db.commit()
 
         return TokenResponse(access_token=new_access, refresh_token=new_refresh)
-    finally:
-        await db.close()
 
 
 @router.post("/logout", response_model=MessageResponse)
 async def logout(current_user: dict = Depends(get_current_user)):
     """Logout by invalidating all sessions for the user."""
-    db = await get_db()
-    try:
+    async with get_db() as db:
         await db.execute("DELETE FROM sessions WHERE user_id = ?", (current_user["id"],))
         await db.commit()
         return MessageResponse(message="Logged out successfully")
-    finally:
-        await db.close()
 
 
 @router.get("/me", response_model=UserResponse)
 async def get_me(current_user: dict = Depends(get_current_user)):
     """Get current authenticated user info."""
-    return UserResponse(**current_user)
+    return current_user

@@ -1,168 +1,126 @@
-from fastapi import APIRouter, Depends, Query, HTTPException
-from fastapi.responses import StreamingResponse
-import io
-import csv
-from datetime import datetime, timedelta
-from typing import Optional, List
-from pydantic import BaseModel
-from services.duckdb_client import client as db_client
-import json
+"""Zone counts, peak hours and the heatmap, from the saved camera events."""
 
-router = APIRouter(prefix="/api/analytics", tags=["Analytics"])
+import csv
+import io
+import json
+import sqlite3
+from contextlib import closing
+from datetime import datetime, timedelta
+from typing import Literal
+
+from fastapi import APIRouter
+from fastapi.responses import Response
+
+from config import settings
+from services.telemetry import telemetry
+
+router = APIRouter(prefix="/api/analytics", tags=["analytics"])
+
+MAX_HEATMAP_POINTS = 10_000
+
+# Zone visits are saved as an "enter" and an "exit" event. The exit has the duration.
+VISITS = "count(*) FILTER (event_type = 'enter')"
+DWELL = "coalesce(avg(dwell_time) FILTER (event_type = 'exit'), 0)"
+
+
+def _local(time: datetime) -> datetime:
+    """Events are saved in local time without a time zone."""
+    return time.astimezone().replace(tzinfo=None) if time.tzinfo else time
+
+
+def _where(start: datetime | None, end: datetime | None, **columns: str | None) -> tuple[str, list]:
+    end = _local(end) if end else datetime.now()
+    start = _local(start) if start else end - timedelta(days=7)
+    parts, params = ["timestamp BETWEEN ? AND ?"], [start, end]
+    for column, value in columns.items():
+        if value:
+            parts.append(f"{column} = ?")
+            params.append(value)
+    return "WHERE " + " AND ".join(parts), params
+
+
+def _zone_names() -> dict[str, str]:
+    with closing(sqlite3.connect(settings.database_path)) as conn:
+        rows = conn.execute("SELECT zones FROM cameras WHERE zones IS NOT NULL").fetchall()
+    return {z["id"]: z.get("name") or z["id"] for (zones,) in rows for z in json.loads(zones or "[]")}
+
 
 @router.get("/export")
 def export_analytics(
-    camera_id: Optional[str] = None,
-    zone_id: Optional[str] = None,
-    start_time: Optional[datetime] = None,
-    end_time: Optional[datetime] = None,
-    format: str = Query("json", description="json or csv")
+    camera_id: str | None = None,
+    zone_id: str | None = None,
+    start_time: datetime | None = None,
+    end_time: datetime | None = None,
+    format: Literal["json", "csv"] = "json",
 ):
-    """
-    Export zone telemetry data (counts, dwell times) aggregated by hour/day, or raw events.
-    """
-    if not start_time:
-        start_time = datetime.now() - timedelta(days=7)
-    if not end_time:
-        end_time = datetime.now()
-        
-    query = """
-    SELECT 
-        time_bucket(INTERVAL 1 HOUR, timestamp) AS bucket,
-        camera_id,
-        zone_id,
-        event_type,
-        COUNT(DISTINCT track_id) as unique_objects,
-        AVG(dwell_time) as avg_dwell_time
-    FROM zone_events
-    WHERE timestamp >= ? AND timestamp <= ?
-    """
-    params = [start_time, end_time]
-    
-    if camera_id:
-        query += " AND camera_id = ?"
-        params.append(camera_id)
-        
-    if zone_id:
-        query += " AND zone_id = ?"
-        params.append(zone_id)
-        
-    query += " GROUP BY bucket, camera_id, zone_id, event_type ORDER BY bucket DESC"
-    
-    try:
-        results = db_client.conn.execute(query, params).fetchall()
-        columns = ["bucket", "camera_id", "zone_id", "event_type", "unique_objects", "avg_dwell_time"]
-        
-        data = []
-        for row in results:
-            data.append(dict(zip(columns, row)))
-            
-        if format.lower() == "csv":
-            output = io.StringIO()
-            writer = csv.DictWriter(output, fieldnames=columns)
-            writer.writeheader()
-            writer.writerows(data)
-            output.seek(0)
-            return StreamingResponse(
-                iter([output.getvalue()]), 
-                media_type="text/csv", 
-                headers={"Content-Disposition": "attachment; filename=analytics_export.csv"}
-            )
-            
+    """Zone visits and dwell times (seconds) for each hour, newest first."""
+    where, params = _where(start_time, end_time, camera_id=camera_id, zone_id=zone_id)
+    rows = telemetry.query(
+        f"SELECT time_bucket(INTERVAL 1 HOUR, timestamp) AS bucket, camera_id, zone_id, "
+        f"{VISITS}, {DWELL} FROM zone_events {where} "
+        "GROUP BY bucket, camera_id, zone_id ORDER BY bucket DESC, zone_id",
+        params,
+    )
+    names = _zone_names()
+    data = [
+        {
+            "bucket": bucket.isoformat(),
+            "camera_id": camera,
+            "zone_id": zone,
+            "zone": names.get(zone, zone),
+            "visits": visits,
+            "avg_dwell_time": round(dwell, 2),
+        }
+        for bucket, camera, zone, visits, dwell in rows
+    ]
+    if format == "json":
         return {"data": data}
-        
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+
+    output = io.StringIO()
+    writer = csv.DictWriter(
+        output, ["bucket", "camera_id", "zone_id", "zone", "visits", "avg_dwell_time"]
+    )
+    writer.writeheader()
+    writer.writerows(data)
+    return Response(
+        output.getvalue(),
+        media_type="text/csv",
+        headers={"Content-Disposition": "attachment; filename=analytics_export.csv"},
+    )
 
 
 @router.get("/peak-hours")
 def get_peak_hours(
-    camera_id: Optional[str] = None,
-    zone_id: Optional[str] = None,
-    start_time: Optional[datetime] = None,
-    end_time: Optional[datetime] = None,
+    camera_id: str | None = None,
+    zone_id: str | None = None,
+    start_time: datetime | None = None,
+    end_time: datetime | None = None,
 ):
-    """
-    Aggregate zone events by hour-of-day (0–23) to identify peak traffic hours.
-    Returns per-hour counts and the single busiest hour.
-    """
-    if not start_time:
-        start_time = datetime.now() - timedelta(days=7)
-    if not end_time:
-        end_time = datetime.now()
-
-    query = """
-    SELECT
-        EXTRACT(HOUR FROM timestamp)::INTEGER AS hour,
-        COUNT(DISTINCT track_id)              AS count,
-        COALESCE(AVG(dwell_time), 0)          AS avg_dwell
-    FROM zone_events
-    WHERE timestamp >= ? AND timestamp <= ?
-    """
-    params: list = [start_time, end_time]
-
-    if camera_id:
-        query += " AND camera_id = ?"
-        params.append(camera_id)
-    if zone_id:
-        query += " AND zone_id = ?"
-        params.append(zone_id)
-
-    query += " GROUP BY hour ORDER BY hour"
-
-    try:
-        results = db_client.conn.execute(query, params).fetchall()
-
-        # Build a full 0–23 map so the frontend always gets every hour
-        hour_map = {h: {"hour": h, "count": 0, "avg_dwell": 0.0} for h in range(24)}
-        total_events = 0
-        for row in results:
-            h, cnt, dwell = int(row[0]), int(row[1]), float(row[2])
-            hour_map[h] = {"hour": h, "count": cnt, "avg_dwell": round(dwell, 2)}
-            total_events += cnt
-
-        hours = list(hour_map.values())
-        peak = max(hours, key=lambda x: x["count"])
-
-        return {
-            "hours": hours,
-            "peak_hour": peak["hour"],
-            "peak_count": peak["count"],
-            "total_events": total_events,
-        }
-
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+    """Zone visits by hour of the day, 0 to 23."""
+    where, params = _where(start_time, end_time, camera_id=camera_id, zone_id=zone_id)
+    rows = telemetry.query(
+        f"SELECT hour(timestamp), {VISITS}, {DWELL} FROM zone_events {where} GROUP BY 1", params
+    )
+    hours = [{"hour": hour, "count": 0, "avg_dwell": 0.0} for hour in range(24)]
+    for hour, visits, dwell in rows:
+        hours[hour].update(count=visits, avg_dwell=round(dwell, 2))
+    peak = max(hours, key=lambda h: h["count"])
+    return {
+        "hours": hours,
+        "peak_hour": peak["hour"],
+        "peak_count": peak["count"],
+        "total_events": sum(h["count"] for h in hours),
+    }
 
 
 @router.get("/heatmap")
-def get_heatmap_data(
-    camera_id: str,
-    start_time: Optional[datetime] = None,
-    end_time: Optional[datetime] = None,
-    limit: int = 10000
-):
-    """
-    Returns array of {x, y, weight} coordinates for frontend canvas heatmap rendering.
-    """
-    if not start_time:
-        start_time = datetime.now() - timedelta(hours=24)
-    if not end_time:
-        end_time = datetime.now()
-        
-    query = """
-    SELECT x, y
-    FROM object_tracks
-    WHERE camera_id = ? AND timestamp >= ? AND timestamp <= ?
-    LIMIT ?
-    """
-
-    try:
-        # We limit the tracks to avoid sending millions of points to the frontend
-        results = db_client.conn.execute(query, [camera_id, start_time, end_time, limit]).fetchall()
-        
-        points = [{"x": row[0], "y": row[1], "value": 1} for row in results]
-        return {"points": points}
-        
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+def get_heatmap(camera_id: str, start_time: datetime | None = None, end_time: datetime | None = None):
+    """Object positions relative to the picture, 0 to 1. A random sample if there are many."""
+    where, params = _where(start_time, end_time, camera_id=camera_id)
+    rows = telemetry.query(
+        # Old versions saved pixels, which cannot be placed without the picture size.
+        f"SELECT x, y FROM (SELECT x, y FROM object_tracks {where} AND x <= 1 AND y <= 1) "
+        f"USING SAMPLE {MAX_HEATMAP_POINTS} ROWS",
+        params,
+    )
+    return {"points": [{"x": x, "y": y} for x, y in rows]}

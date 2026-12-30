@@ -1,101 +1,71 @@
-"""
-Background Archiver.
-Runs periodically (e.g., monthly) to export old raw telemetry to Parquet files and delete it from Active DuckDB.
-"""
+"""Once a day, moves old camera events from DuckDB to Parquet files."""
 
-import time
+import logging
+import sqlite3
 import threading
 from datetime import datetime, timedelta
-import logging
-from pathlib import Path
-from services.duckdb_client import client as db_client
+
+from config import settings
+from services.telemetry import TABLES, telemetry
 
 logger = logging.getLogger(__name__)
 
+RETENTION_DAYS = 30
+INTERVAL_SECONDS = 24 * 60 * 60
+
+
 class Archiver:
-    def __init__(self, check_interval_seconds: int = 86400, retention_days: int = 30):
-        self.check_interval_seconds = check_interval_seconds  # Check daily
+    def __init__(self, retention_days: int = RETENTION_DAYS, store=telemetry):
         self.retention_days = retention_days
-        self._thread = None
-        self._running = False
-        self.archive_dir = Path("data/archives")
-        self.archive_dir.mkdir(parents=True, exist_ok=True)
+        self.store = store
+        self._stop = threading.Event()
+        self._thread: threading.Thread | None = None
 
-    def start(self):
-        if self._running:
-            return
-        self._running = True
-        self._thread = threading.Thread(target=self._run_loop, daemon=True)
+    def start(self) -> None:
+        self._stop.clear()
+        self._thread = threading.Thread(target=self._loop, name="archiver", daemon=True)
         self._thread.start()
-        logger.info("Archiver started.")
 
-    def stop(self):
-        self._running = False
+    def stop(self) -> None:
+        self._stop.set()
         if self._thread:
-            self._thread.join(timeout=2)
-        logger.info("Archiver stopped.")
+            self._thread.join(timeout=5)
 
-    def _run_loop(self):
-        while self._running:
+    def _loop(self) -> None:
+        while not self._stop.is_set():
+            self.run()
+            self._stop.wait(INTERVAL_SECONDS)
+
+    def run(self) -> None:
+        now = datetime.now()
+        cutoff = now - timedelta(days=self.retention_days)
+        for table in TABLES:
             try:
-                self.run_archival()
-            except Exception as e:
-                logger.error(f"Archiver error: {e}")
-            
-            # Sleep in small chunks to allow quick shutdown
-            for _ in range(self.check_interval_seconds):
-                if not self._running:
-                    break
-                time.sleep(1)
-
-    def run_archival(self):
-        """
-        Export data older than retention_days to Parquet and delete from DB.
-        """
-        logger.info("Running archival check...")
+                self._archive(table, cutoff, now)
+            except Exception:
+                logger.exception("Could not archive %s", table)
         try:
-            cutoff_date = datetime.now() - timedelta(days=self.retention_days)
-            cutoff_str = cutoff_date.strftime('%Y-%m-%d %H:%M:%S')
-            month_str = cutoff_date.strftime('%Y_%m')
-            
-            # Archive zone_events
-            zone_export_path = self.archive_dir / f"zone_events_{month_str}.parquet"
-            db_client.conn.execute(f"""
-                COPY (SELECT * FROM zone_events WHERE timestamp < '{cutoff_str}') 
-                TO '{zone_export_path}' (FORMAT PARQUET)
-            """)
-            db_client.conn.execute(f"DELETE FROM zone_events WHERE timestamp < '{cutoff_str}'")
-            
-            # Archive line_events
-            line_export_path = self.archive_dir / f"line_events_{month_str}.parquet"
-            db_client.conn.execute(f"""
-                COPY (SELECT * FROM line_events WHERE timestamp < '{cutoff_str}') 
-                TO '{line_export_path}' (FORMAT PARQUET)
-            """)
-            db_client.conn.execute(f"DELETE FROM line_events WHERE timestamp < '{cutoff_str}'")
-            
-            # Archive object_tracks
-            track_export_path = self.archive_dir / f"object_tracks_{month_str}.parquet"
-            db_client.conn.execute(f"""
-                COPY (SELECT * FROM object_tracks WHERE timestamp < '{cutoff_str}') 
-                TO '{track_export_path}' (FORMAT PARQUET)
-            """)
-            db_client.conn.execute(f"DELETE FROM object_tracks WHERE timestamp < '{cutoff_str}'")
+            with sqlite3.connect(settings.database_path) as conn:
+                conn.execute("DELETE FROM livestream_events WHERE timestamp < ?", (cutoff.timestamp(),))
+            conn.close()
+        except sqlite3.Error:
+            logger.exception("Could not remove old activity feed events")
 
-            # Prune old livestream events from SQLite
-            try:
-                import sqlite3, time
-                from config import settings
-                cutoff_ts = time.time() - (self.retention_days * 86400)
-                conn = sqlite3.connect(settings.database_path)
-                conn.execute("DELETE FROM livestream_events WHERE timestamp < ?", (cutoff_ts,))
-                conn.commit()
-                conn.close()
-            except Exception as e:
-                logger.error(f"Failed to prune livestream_events: {e}")
+    def _archive(self, table: str, cutoff: datetime, now: datetime) -> None:
+        """Write old rows to a new file. Delete them only after the file is checked."""
+        old = f"FROM {table} WHERE timestamp < ?"
+        count = self.store.query(f"SELECT count(*) {old}", [cutoff])[0][0]
+        if not count:
+            return
 
-            logger.info("Archival complete.")
-        except Exception as e:
-            logger.error(f"Error during archival: {e}")
+        path = settings.archives_dir / f"{table}_{now:%Y-%m-%d_%H%M%S_%f}.parquet"
+        with self.store.cursor() as cursor:
+            cursor.execute(f"COPY (SELECT * {old}) TO '{path}' (FORMAT PARQUET)", [cutoff])
+            saved = cursor.execute("SELECT count(*) FROM read_parquet(?)", [str(path)]).fetchone()[0]
+            if saved != count:
+                raise RuntimeError(f"{path.name} has {saved} rows instead of {count}, nothing deleted")
+            cursor.execute(f"DELETE {old}", [cutoff])
+        logger.info("Archived %d rows to %s", count, path.name)
 
-archiver = Archiver(check_interval_seconds=86400, retention_days=30)  # Check daily, retain 30 days
+
+archiver = Archiver()

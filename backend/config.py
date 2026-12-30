@@ -22,8 +22,10 @@ class Settings(BaseSettings):
     argon2_memory_cost: int = 19_456  # 19 MiB
     argon2_parallelism: int = 1
 
-    # ── Database ─────────────────────────────────────────
-    database_path: str = str(BASE_DIR / "data" / "locusvision.db")
+    # ── Storage ──────────────────────────────────────────
+    data_dir: Path = BASE_DIR / "data"
+    database_path: str = ""  # default: locusvision.db in data_dir
+    max_video_upload_bytes: int = 10 * 1024**3
 
     # ── App ──────────────────────────────────────────────
     app_name: str = "LocusVision"
@@ -43,10 +45,35 @@ class Settings(BaseSettings):
     login_max_attempts: int = 5
     login_lockout_seconds: int = 300  # 5 minutes
 
-    model_config = {"env_prefix": "LOCUS_", "env_file": ".env", "extra": "ignore"}
+    model_config = {
+        "env_prefix": "LOCUS_",
+        # The .env in the project root also works for Docker Compose.
+        "env_file": (BASE_DIR.parent / ".env", BASE_DIR / ".env"),
+        "extra": "ignore",
+    }
+
+    @property
+    def models_dir(self) -> Path:
+        return self.data_dir / "models"
+
+    @property
+    def videos_dir(self) -> Path:
+        return self.data_dir / "videos"
+
+    @property
+    def archives_dir(self) -> Path:
+        return self.data_dir / "archives"
+
+    @property
+    def telemetry_path(self) -> Path:
+        return self.data_dir / "locus_active.duckdb"
 
 
 settings = Settings()
+settings.data_dir = settings.data_dir.expanduser().resolve()
+settings.database_path = settings.database_path or str(settings.data_dir / "locusvision.db")
+for _dir in (settings.models_dir, settings.videos_dir, settings.archives_dir):
+    _dir.mkdir(parents=True, exist_ok=True)
 
 
 def _load_or_create_jwt_secret() -> None:
