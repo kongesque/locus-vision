@@ -96,7 +96,7 @@ All settings are in [.env.example](.env.example). The API docs are at <http://lo
 
 ## Speed on a Raspberry Pi 5
 
-The app looks only at the parts of a picture where something changed, so a quiet camera needs little. With 1080p cameras and the default model:
+The app looks only at the parts of a picture where something changed, so a quiet camera needs little. Measured with test videos that play as 1080p cameras, and the default model:
 
 | Scene                       | Cameras | Looks per second, each | Processor |
 | --------------------------- | ------: | ---------------------: | --------: |
