@@ -5,17 +5,25 @@
   </picture>
 </p>
 
-Count people and track objects from your own cameras with YOLO models. It runs on your own hardware, down to a Raspberry Pi 5, and video never leaves your network.
+Locus Vision turns your own cameras into sensors. It tells you how many people or vehicles come, how long they stay, and how many are there now. It runs on a Raspberry Pi 5, without the cloud and without an AI chip.
 
 ![A live road camera with tracked cars, counts and events](./assets/demo.jpg)
 
 ## Features
 
 - **Count:** draw zones and lines on the camera view to count people, vehicles and other objects. An object counts when the center of its box enters the zone or crosses the line.
+- **Know now:** see how many are in each zone at the moment.
 - **Watch live:** RTSP and USB cameras, with detections, heatmaps and an event feed.
 - **Look back:** peak hours, time spent in a zone, heatmaps and CSV or JSON export.
 - **Process recordings:** upload videos and they run in a queue.
 - **Monitor:** Prometheus metrics at `/api/metrics`.
+
+## Why Locus Vision
+
+- **A sensor, not a recorder.** It keeps numbers about a place. Live video is never recorded and never leaves your network, and it does not recognize faces.
+- **Light by default.** One server, one port and one database file. On a Raspberry Pi 5 it uses about 125 MB of memory when idle and 245 MB with one camera.
+
+If you need recordings, security alerts or Home Assistant, [Frigate](https://frigate.video) is the better choice.
 
 ## Quick start
 

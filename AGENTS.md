@@ -1,8 +1,11 @@
 # Locus Vision
 
-Counts people and objects on your own cameras, on a Raspberry Pi 5. It is not a video recorder: no recording, no cloud, no accelerators.
+A sensor for places: it turns your own cameras into data about how a place is used. How many come, how long they stay, how many are there now.
 
-Prefer less: fewer features, fewer dependencies, less code. Everything has to run well on a Pi with several cameras.
+- If it is not a reading about a place, do not build it. No live recording, no faces or identity, no cloud, no accelerators.
+- Light by default. Everything has to run well on a Raspberry Pi 5 with several cameras. Prefer less: fewer features, fewer dependencies, less code.
+- Exact comes before new. A wrong number is worse than no number.
+- Now, on a Pi 5: 125 MB of memory when idle, 245 MB with one camera, 240 KB of JavaScript. Do not go up without a good reason.
 
 ## Map
 
