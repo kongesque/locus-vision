@@ -1,0 +1,134 @@
+"""Saved visits, the heatmap and the analytics API."""
+
+import time
+from datetime import datetime, timedelta, timezone
+
+import pytest
+from conftest import query
+
+from database import connect
+from services import history
+from services.analytics_engine import FrameResult
+from services.history import COLUMNS, ROWS, CameraHistory
+
+DAY = datetime(2026, 3, 1)
+
+
+def add_visits(when: datetime, count: int, camera="cam1", zone="z1", seconds=5.0, direction=None):
+    with connect() as conn:
+        conn.executemany(
+            "INSERT INTO visits VALUES (?, ?, ?, ?, ?)",
+            [(camera, zone, when.timestamp(), seconds, direction)] * count,
+        )
+
+
+def get(api, name: str, **params) -> dict:
+    period = {"start_time": DAY.isoformat(), "end_time": (DAY + timedelta(days=1)).isoformat()}
+    res = api.get(f"/api/analytics/{name}", params={**period, **params})
+    assert res.status_code == 200, res.text
+    return res.json()
+
+
+def zone_event(kind: str, when: float, dwell: float = 0) -> dict:
+    return {"timestamp": when, "zone_id": "z", "event_type": kind, "dwell_time": dwell}
+
+
+def test_saves_each_visit_and_crossing_once():
+    camera = CameraHistory("cam1")
+    camera.add(FrameResult(zone_events=[zone_event("enter", 10)]))
+    camera.save()
+    camera.add(
+        FrameResult(
+            zone_events=[zone_event("exit", 14, 4)],
+            line_events=[{"timestamp": 15, "line_id": "l", "direction": "in"}],
+        )
+    )
+    camera.save()
+    camera.save()
+    assert query("SELECT * FROM visits") == [
+        ("cam1", "z", 10, 4, None),
+        ("cam1", "l", 15, None, "in"),
+    ]
+
+
+def test_nothing_is_lost_when_saving_fails(monkeypatch):
+    camera = CameraHistory("cam1")
+    camera.add(FrameResult(zone_events=[zone_event("exit", 14, 4)]))
+    with monkeypatch.context() as patch:
+        patch.setattr(history, "connect", lambda: 1 / 0)
+        with pytest.raises(ZeroDivisionError):
+            camera.save()
+    camera.save()
+    assert len(query("SELECT * FROM visits")) == 1
+
+
+def test_heatmap(api):
+    camera = CameraHistory("cam1")
+    now = DAY.timestamp()
+    for x, y in ((0, 0), (0.5, 0.5), (0.5, 0.5), (1, 1), (1.2, -0.1)):
+        camera.add(FrameResult(track_events=[{"timestamp": now, "x": x, "y": y}]))
+        camera.save()  # adds to what is there
+    camera.add(FrameResult(track_events=[{"timestamp": now + 90_000, "x": 0, "y": 0}]))
+    camera.save()
+    heatmap = get(api, "heatmap", camera_id="cam1")
+    assert (heatmap["columns"], heatmap["rows"]) == (COLUMNS, ROWS) == (64, 36)
+    assert [tuple(p.values()) for p in heatmap["points"]] == [
+        (0, 0, 1),
+        (63, 0, 1),
+        (32, 18, 2),
+        (63, 35, 1),
+    ]
+    assert get(api, "heatmap", camera_id="cam2")["points"] == []
+
+
+def test_peak_hours(api):
+    add_visits(DAY.replace(hour=14), 5, seconds=4)
+    add_visits(DAY.replace(hour=9), 2)
+    add_visits(DAY.replace(hour=9), 9, camera="cam2")
+    result = get(api, "peak-hours", camera_id="cam1")
+    assert (result["peak_hour"], result["peak_count"], result["total_events"]) == (14, 5, 7)
+    assert [h["hour"] for h in result["hours"]] == list(range(24))
+    assert result["hours"][14] == {"hour": 14, "count": 5, "avg_dwell": 4.0}
+    assert get(api, "peak-hours", camera_id="other")["total_events"] == 0
+
+
+def test_export(api):
+    zones = [{"id": "z1", "name": "Front door", "points": []}]
+    api.post("/api/cameras", json={"name": "Cam", "url": "rtsp://x", "zones": zones})
+    add_visits(DAY.replace(hour=14, minute=59), 3)
+    add_visits(DAY.replace(hour=14), 2, zone="line", seconds=None, direction="out")
+    line, zone = get(api, "export")["data"]
+    assert zone == {
+        "bucket": "2026-03-01T14:00:00",
+        "camera_id": "cam1",
+        "zone_id": "z1",
+        "zone": "Front door",
+        "direction": None,
+        "visits": 3,
+        "avg_dwell_time": 5.0,
+    }
+    assert (line["zone"], line["direction"], line["visits"]) == ("line", "out", 2)
+    assert line["avg_dwell_time"] is None
+
+    params = {"start_time": DAY.isoformat(), "end_time": (DAY + timedelta(days=1)).isoformat()}
+    text = api.get("/api/analytics/export", params={**params, "format": "csv"}).text
+    assert text.splitlines()[2] == "2026-03-01T14:00:00,cam1,z1,Front door,,3,5.0"
+
+
+def test_times_with_a_time_zone(api):
+    add_visits(datetime.now() - timedelta(minutes=5), 1)
+    utc = datetime.now(timezone.utc)
+    period = {"start_time": utc - timedelta(minutes=10), "end_time": utc}
+    period = {k: v.isoformat().replace("+00:00", "Z") for k, v in period.items()}
+    assert get(api, "peak-hours", **period)["total_events"] == 1
+
+
+def test_old_history_is_deleted():
+    now = time.time()
+    with connect() as conn:
+        for days in (89, 91):
+            when = now - days * 86400
+            conn.execute("INSERT INTO visits VALUES ('cam', 'z', ?, 1, NULL)", (when,))
+            conn.execute("INSERT INTO heatmap VALUES ('cam', ?, 1, 1)", (when // 3600,))
+    history.delete_old()
+    assert query("SELECT count(*) FROM visits") == query("SELECT count(*) FROM heatmap") == [(1,)]

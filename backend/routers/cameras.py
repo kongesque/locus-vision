@@ -1,263 +1,113 @@
-"""CRUD router for camera management."""
+"""Add, change and delete cameras, and preview their picture."""
 
-import uuid
 import asyncio
-import threading
-import cv2
-from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import JSONResponse, StreamingResponse
-from typing import List
-from database import get_db, get_app_setting
-from models import CameraCreate, CameraUpdate, CameraResponse
-from services.discovery_service import discovery_service
+import uuid
+
+from fastapi import APIRouter, Depends, HTTPException
+
+from database import connect, get_app_setting, insert, update
+from models import CameraCreate, CameraResponse, CameraUpdate, MessageResponse
+from routers.auth import get_current_user, require_admin
+from routers.livestream import get_camera_row, mjpeg_response
+from services import history
 from services.livestream_manager import livestream_manager
+from services.video_capture import LiveCapture, encode_jpeg, list_usb_cameras, open_capture
 
-router = APIRouter(
-    prefix="/api/cameras",
-    tags=["cameras"],
-    responses={404: {"description": "Not found"}},
-)
+router = APIRouter(prefix="/api/cameras", tags=["cameras"])
+admin_only = [Depends(require_admin)]
 
-
-@router.get("/discover")
-async def discover_cameras():
-    """Discover local and network cameras."""
-    return await discovery_service.discover_all()
+PREVIEW_INTERVAL = 0.1
 
 
-@router.get("/snapshot")
-async def camera_snapshot(source: str):
-    """Capture a single JPEG frame from a camera source for preview."""
-    import cv2
-    from fastapi.responses import Response
+def _visible(camera: dict, user: dict) -> dict:
+    """Only admins see the address, which can hold a password."""
+    return camera if user["role"] == "admin" else {**camera, "url": None}
 
+
+async def _pictures(capture: LiveCapture):
     try:
-        # Try as integer index first (local camera)
-        src = int(source) if source.isdigit() else source
-        cap = cv2.VideoCapture(src)
-        if not cap.isOpened():
-            raise HTTPException(status_code=404, detail="Could not open camera")
-
-        ret, frame = cap.read()
-        cap.release()
-
-        if not ret:
-            raise HTTPException(status_code=500, detail="Failed to capture frame")
-
-        _, buffer = cv2.imencode('.jpg', frame, [int(cv2.IMWRITE_JPEG_QUALITY), 85])
-        return Response(content=buffer.tobytes(), media_type="image/jpeg")
-    except ValueError:
-        raise HTTPException(status_code=400, detail="Invalid source")
-
-
-@router.get("/preview")
-async def camera_preview(source: str, request: Request):
-    """MJPEG stream from a raw source URL/index for pre-creation preview."""
-    src = int(source) if source.isdigit() else source
-
-    frame_queue: asyncio.Queue = asyncio.Queue(maxsize=4)
-    loop = asyncio.get_event_loop()
-    stop_event = threading.Event()
-
-    def capture_loop():
-        cap = cv2.VideoCapture(src)
-        if not cap.isOpened():
-            stop_event.set()
-            return
-        try:
-            while not stop_event.is_set():
-                ret, frame = cap.read()
-                if not ret:
-                    break
-                _, buf = cv2.imencode('.jpg', frame, [int(cv2.IMWRITE_JPEG_QUALITY), 75])
-                if not frame_queue.full():
-                    asyncio.run_coroutine_threadsafe(frame_queue.put(buf.tobytes()), loop)
-        finally:
-            cap.release()
-
-    t = threading.Thread(target=capture_loop, daemon=True)
-    t.start()
-
-    async def generate():
-        try:
-            while True:
-                if await request.is_disconnected():
-                    break
-                try:
-                    frame_bytes = await asyncio.wait_for(frame_queue.get(), timeout=5.0)
-                except asyncio.TimeoutError:
-                    break
-                yield (b'--frame\r\nContent-Type: image/jpeg\r\n\r\n' + frame_bytes + b'\r\n')
-        finally:
-            stop_event.set()
-
-    return StreamingResponse(generate(), media_type="multipart/x-mixed-replace; boundary=frame")
-
-
-@router.get("/{camera_id}/preview-stream")
-async def camera_preview_stream(camera_id: str, request: Request):
-    """Raw MJPEG stream for the create/configure page — no inference, just raw frames."""
-    db = await get_db()
-    try:
-        cursor = await db.execute("SELECT type, url, device_id FROM cameras WHERE id = ?", (camera_id,))
-        row = await cursor.fetchone()
-        if not row:
-            raise HTTPException(status_code=404, detail="Camera not found")
-        cam = dict(row)
+        while True:
+            ok, frame = await asyncio.to_thread(capture.read)
+            if not ok:
+                return
+            yield await asyncio.to_thread(encode_jpeg, frame)
+            await asyncio.sleep(PREVIEW_INTERVAL)
     finally:
-        await db.close()
-
-    src = cam.get("device_id") or cam.get("url")
-    if src is None:
-        raise HTTPException(status_code=400, detail="Camera has no source configured")
-    src = int(src) if isinstance(src, str) and src.isdigit() else src
-
-    frame_queue: asyncio.Queue = asyncio.Queue(maxsize=4)
-    loop = asyncio.get_event_loop()
-    stop_event = threading.Event()
-
-    def capture_loop():
-        cap = cv2.VideoCapture(src)
-        if not cap.isOpened():
-            stop_event.set()
-            return
-        try:
-            while not stop_event.is_set():
-                ret, frame = cap.read()
-                if not ret:
-                    break
-                _, buf = cv2.imencode('.jpg', frame, [int(cv2.IMWRITE_JPEG_QUALITY), 75])
-                if not frame_queue.full():
-                    asyncio.run_coroutine_threadsafe(frame_queue.put(buf.tobytes()), loop)
-        finally:
-            cap.release()
-
-    t = threading.Thread(target=capture_loop, daemon=True)
-    t.start()
-
-    async def generate():
-        try:
-            while True:
-                if await request.is_disconnected():
-                    break
-                try:
-                    frame_bytes = await asyncio.wait_for(frame_queue.get(), timeout=5.0)
-                except asyncio.TimeoutError:
-                    break
-                yield (b'--frame\r\nContent-Type: image/jpeg\r\n\r\n' + frame_bytes + b'\r\n')
-        finally:
-            stop_event.set()
-
-    return StreamingResponse(generate(), media_type="multipart/x-mixed-replace; boundary=frame")
+        capture.release()
 
 
-@router.get("", response_model=List[CameraResponse])
-async def list_cameras():
-    """List all cameras."""
-    db = await get_db()
+def _preview(source: str):
     try:
-        cursor = await db.execute("SELECT * FROM cameras ORDER BY created_at DESC")
-        rows = await cursor.fetchall()
-        return [CameraResponse(**dict(row)) for row in rows]
-    finally:
-        await db.close()
+        return mjpeg_response(_pictures(open_capture(source)))
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@router.get("/discover", dependencies=admin_only)
+def discover_cameras() -> list[dict[str, str]]:
+    """USB cameras on this computer."""
+    return list_usb_cameras()
+
+
+@router.get("/preview", dependencies=admin_only)
+def preview_source(source: str):
+    """Picture of a camera that is not saved yet."""
+    return _preview(source)
+
+
+@router.get("/{camera_id}/preview-stream", dependencies=admin_only)
+def preview_camera(camera_id: str):
+    """Picture of a saved camera, without detection."""
+    camera = get_camera_row(camera_id)
+    return _preview(camera["device_id"] or camera["url"] or "")
+
+
+@router.get("", response_model=list[CameraResponse])
+def list_cameras(user: dict = Depends(get_current_user)):
+    with connect() as conn:
+        rows = conn.execute("SELECT * FROM cameras ORDER BY created_at DESC").fetchall()
+    return [_visible(row, user) for row in rows]
 
 
 @router.get("/{camera_id}", response_model=CameraResponse)
-async def get_camera(camera_id: str):
-    """Get a single camera by ID."""
-    db = await get_db()
-    try:
-        cursor = await db.execute("SELECT * FROM cameras WHERE id = ?", (camera_id,))
-        row = await cursor.fetchone()
-        if not row:
-            raise HTTPException(status_code=404, detail="Camera not found")
-        return CameraResponse(**dict(row))
-    finally:
-        await db.close()
+def get_camera(camera_id: str, user: dict = Depends(get_current_user)):
+    return _visible(get_camera_row(camera_id), user)
 
 
-@router.post("", response_model=CameraResponse)
-async def create_camera(camera: CameraCreate):
-    """Create a new camera."""
-    camera_id = camera.id or str(uuid.uuid4())
-    model_name = camera.model_name or await get_app_setting("default_model", "yolo11n")
-    db = await get_db()
-    try:
-        await db.execute(
-            """INSERT INTO cameras (id, name, type, url, device_id, model_name, fps, zones, classes, status)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-            (
-                camera_id,
-                camera.name,
-                camera.type,
-                camera.url,
-                camera.device_id,
-                model_name,
-                camera.fps,
-                camera.zones,
-                camera.classes,
-                'draft',
-            ),
-        )
-        await db.commit()
-
-        cursor = await db.execute("SELECT * FROM cameras WHERE id = ?", (camera_id,))
-        row = await cursor.fetchone()
-        return CameraResponse(**dict(row))
-    finally:
-        await db.close()
+@router.post("", response_model=CameraResponse, status_code=201, dependencies=admin_only)
+def create_camera(camera: CameraCreate):
+    values = camera.model_dump()
+    values["id"] = uuid.uuid4().hex
+    values["model_name"] = camera.model_name or get_app_setting("default_model")
+    with connect() as conn:
+        insert(conn, "cameras", values)
+    return _apply(values["id"])
 
 
-@router.put("/{camera_id}", response_model=CameraResponse)
-async def update_camera(camera_id: str, update: CameraUpdate):
-    """Update a camera's configuration."""
-    db = await get_db()
-    try:
-        cursor = await db.execute("SELECT * FROM cameras WHERE id = ?", (camera_id,))
-        row = await cursor.fetchone()
-        if not row:
-            raise HTTPException(status_code=404, detail="Camera not found")
-
-        # Build dynamic SET clause for non-None fields
-        existing = dict(row)
-        updates = update.model_dump(exclude_none=True)
-        if not updates:
-            return CameraResponse(**existing)
-
-        set_clause = ", ".join(f"{k} = ?" for k in updates)
-        set_clause += ", updated_at = datetime('now')"
-        values = list(updates.values()) + [camera_id]
-
-        await db.execute(
-            f"UPDATE cameras SET {set_clause} WHERE id = ?",
-            values,
-        )
-        await db.commit()
-
-        cursor = await db.execute("SELECT * FROM cameras WHERE id = ?", (camera_id,))
-        row = await cursor.fetchone()
-        return CameraResponse(**dict(row))
-    finally:
-        await db.close()
+@router.put("/{camera_id}", response_model=CameraResponse, dependencies=admin_only)
+def update_camera(camera_id: str, data: CameraUpdate):
+    values = data.model_dump(exclude_none=True)
+    if values:
+        with connect() as conn:
+            update(conn, "cameras", camera_id, values)
+    return _apply(camera_id, restart=bool(values.keys() - {"name", "status"}))
 
 
-@router.delete("/{camera_id}")
-async def delete_camera(camera_id: str):
-    """Delete a camera."""
-    db = await get_db()
-    try:
-        cursor = await db.execute("SELECT * FROM cameras WHERE id = ?", (camera_id,))
-        row = await cursor.fetchone()
-        if not row:
-            raise HTTPException(status_code=404, detail="Camera not found")
+def _apply(camera_id: str, restart: bool = False) -> dict:
+    """An active camera runs all the time, a draft does not."""
+    camera = get_camera_row(camera_id)
+    if restart or camera["status"] != "active":
+        livestream_manager.stop(camera_id)
+    if camera["status"] == "active":
+        livestream_manager.get_or_start(camera)
+    return camera
 
-        await db.execute("DELETE FROM cameras WHERE id = ?", (camera_id,))
-        await db.commit()
-    finally:
-        await db.close()
 
-    # Stop the livestream process and purge metrics so the UI syncs immediately
-    livestream_manager.stop_stream(camera_id)
-
-    return JSONResponse({"message": "Camera deleted"})
+@router.delete("/{camera_id}", response_model=MessageResponse, dependencies=admin_only)
+def delete_camera(camera_id: str):
+    get_camera_row(camera_id)
+    livestream_manager.stop(camera_id)
+    with connect() as conn:
+        conn.execute("DELETE FROM cameras WHERE id = ?", (camera_id,))
+        history.delete_camera(conn, camera_id)
+    return {"message": "Camera deleted"}

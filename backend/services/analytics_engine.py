@@ -1,468 +1,336 @@
-"""
-Shared analytics engine for zone-based object counting and tracking.
+"""Detection, tracking and counting for one video or camera."""
 
-Used by video processing (offline) and live streams.
-Wraps the ONNX detector and adds stateful zone-aware counting logic.
-"""
+import time
+from dataclasses import dataclass, field, replace
 
 import cv2
 import numpy as np
-import supervision as sv
-from dataclasses import dataclass, field
-from typing import List, Dict, Optional
-from services.onnx_detector import get_detector, OnnxDetector
-import time
+
+from services.onnx_detector import DEFAULT_CONFIDENCE, get_detector
+from services.tracker import ByteTrack
+
+MOTION_WIDTH = 320  # frames are shrunk to this width to look for motion
+MOTION_PIXELS = 60  # changed pixels that count as motion
+
+# Colors are in the BGR order of OpenCV.
+WHITE, BLACK = (255, 255, 255), (0, 0, 0)
+SEEN, COUNTED, INSIDE = (200, 200, 200), (150, 200, 110), (90, 175, 235)
+FONT = cv2.FONT_HERSHEY_SIMPLEX
 
 
 @dataclass
-class AnalyticsResult:
-    """Result from a single frame analysis."""
-    boxes: list          # List of box dicts {id, x, y, w, h, class, conf, label, in_zone}
-    total_count: int     # Total unique objects that have entered any zone
-    zone_counts: dict    # {zone_id: count}
-    resolution: dict     # {w, h}
-    # New event fields for DuckDB/WS integration
-    zone_events: list = field(default_factory=list)
-    line_events: list = field(default_factory=list)
-    track_events: list = field(default_factory=list)
-    alerts: list = field(default_factory=list)
+class Zone:
+    id: str
+    name: str
+    points: np.ndarray  # relative to the frame, 0 to 1
+    color: tuple[int, int, int]
+    classes: list[int]  # empty: all classes
+    is_line: bool
+    direction: str  # lines only: "both", "in" or "out"
 
 
 @dataclass
-class ParsedZone:
-    """Pre-parsed zone polygon for efficient per-frame checking."""
-    poly_rel: np.ndarray  # Relative points [0.0 - 1.0]
-    color: tuple
-    zone_id: str
-    classes: list  # List of class IDs to filter (empty = all)
-    zone_type: str = "polygon"  # 'polygon' or 'line'
-    direction: str = "both"  # 'both', 'in', or 'out' (line zones only)
-    capacity: int = 100 # Added for capacity alerts
-    poly: Optional[np.ndarray] = None  # Absolute pixel coordinates calculated per frame
+class FrameResult:
+    """What was found in one frame. The event lists only hold what is new in this frame."""
+
+    boxes: list[dict] = field(default_factory=list)
+    total_count: int = 0
+    zone_counts: dict[str, int] = field(default_factory=dict)
+    zone_events: list[dict] = field(default_factory=list)
+    line_events: list[dict] = field(default_factory=list)
+    track_events: list[dict] = field(default_factory=list)
+
+
+def _side(p, a, b) -> float:
+    """Which side of the line a-b the point p is on. The sign flips across the line."""
+    return (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])
+
+
+def crossing_direction(start, end, line_a, line_b) -> str | None:
+    """How a move from start to end crosses a line: "in", "out", or None if it does not."""
+    before, after = _side(start, line_a, line_b), _side(end, line_a, line_b)
+    if (before > 0) == (after > 0):
+        return None
+    if (_side(line_a, start, end) > 0) == (_side(line_b, start, end) > 0):
+        return None
+    return "in" if after > before else "out"
+
+
+def _parse_color(hex_color: str) -> tuple[int, int, int]:
+    """#rrggbb to the BGR order OpenCV uses."""
+    try:
+        value = bytes.fromhex(hex_color.lstrip("#"))
+        return value[2], value[1], value[0]
+    except (ValueError, IndexError):
+        return 0, 255, 0
+
+
+def _drawing_size(frame: np.ndarray) -> tuple[float, int]:
+    """Text size and line width, so that drawings look the same at each resolution."""
+    size = max(frame.shape[0] / 720, 0.5)
+    return size, max(1, round(size))
 
 
 class AnalyticsEngine:
-    """
-    Stateful per-session analytics engine.
-    """
+    """Keeps the state of one video or camera from frame to frame. Not thread-safe."""
 
-    @staticmethod
-    def _ccw(A, B, C):
-        return (C[1] - A[1]) * (B[0] - A[0]) > (B[1] - A[1]) * (C[0] - A[0])
-
-    @staticmethod
-    def _segments_intersect(A, B, C, D) -> bool:
-        return AnalyticsEngine._ccw(A, C, D) != AnalyticsEngine._ccw(B, C, D) and \
-               AnalyticsEngine._ccw(A, B, C) != AnalyticsEngine._ccw(A, B, D)
-
-    @staticmethod
-    def _cross_sign(A, B, C, D) -> int:
-        ldx = D[0] - C[0]
-        ldy = D[1] - C[1]
-        mid = ((A[0] + B[0]) / 2, (A[1] + B[1]) / 2)
-        cross = ldx * (mid[1] - C[1]) - ldy * (mid[0] - C[0])
-        if cross > 0: return 1   # "in"
-        elif cross < 0: return -1  # "out"
-        return 0
-
-    def __init__(self, model_name: str = "yolo11n", zones: list = None, full_frame_classes: list = None, mode: str = "live", camera_id: str = "default", conf_threshold: float | None = None):
-        self.detector: OnnxDetector = get_detector(model_name, conf_threshold=conf_threshold)
-        self.mode = mode
-        self.camera_id = camera_id
-        
-        self.tracker = sv.ByteTrack(
-            track_activation_threshold=self.detector.conf_threshold,
-            minimum_matching_threshold=0.8,
-            frame_rate=30,
+    def __init__(
+        self,
+        model_name: str,
+        zones: list[dict] | None = None,
+        classes: list[str] | None = None,
+        confidence: float = DEFAULT_CONFIDENCE,
+    ):
+        self.detector = get_detector(model_name)
+        self.confidence = confidence
+        self.tracker = ByteTrack(threshold=confidence)
+        self.motion = cv2.createBackgroundSubtractorMOG2(
+            history=500, varThreshold=16, detectShadows=False
         )
-        
-        self.track_history: dict[int, list] = {}
-        self.crossed_objects: dict[int, bool] = {}
-        self.zone_crossed_objects: dict[str, set[int]] = {}
-        self.parsed_zones: list[ParsedZone] = []
-        self.full_frame_class_ids: list[int] = []
-        
-        # New timestamp tracking
-        self.last_seen: dict[int, float] = {}
-        self.zone_entry_times: dict[int, dict[str, float]] = {}  # track_id -> {zone_id: timestamp}
-        self.object_classes: dict[int, int] = {} # track_id -> class_id
+        self.zones = [z for z in map(self._parse_zone, zones or []) if z]
+        self.classes = self._class_ids(classes)
 
-        if zones:
-            self.set_zones(zones)
-        if full_frame_classes:
-            self.full_frame_class_ids = self._get_class_ids(full_frame_classes)
-            
-        self.bg_subtractor = cv2.createBackgroundSubtractorMOG2(history=500, varThreshold=16, detectShadows=False)
-        self.motion_threshold_pixels = 500
-        self.last_result: Optional[AnalyticsResult] = None
+        self.total_count = 0
+        self.zone_counts = {z.id: 0 for z in self.zones}
+        self.last_result: FrameResult | None = None
 
-    def set_zones(self, zones: list):
-        self.parsed_zones = []
-        for zone in zones:
-            points = zone.get("points", [])
-            if len(points) < 2: continue
-            
-            pts_rel = np.array([[p['x'], p['y']] for p in points], dtype=np.float32)
-            z_type = zone.get("type", "polygon")
-            if z_type == "polygon" and len(pts_rel) < 3: continue
-                
-            self.parsed_zones.append(ParsedZone(
-                poly_rel=pts_rel,
-                color=self._parse_color(zone.get("color", "#00ff00")),
-                zone_id=zone.get("id", ""),
-                classes=self._get_class_ids(zone.get("classes", [])),
-                zone_type=z_type,
-                direction=zone.get("direction", "both"),
-                capacity=zone.get("capacity", 100)
-            ))
-            self.zone_crossed_objects[zone.get("id", "")] = set()
+        # Per visible object, dropped when the tracker drops it
+        self._last_seen: dict[int, float] = {}
+        self._last_center: dict[int, tuple[float, float]] = {}
+        self._labels: dict[int, str] = {}
+        self._entered: dict[int, dict[str, float]] = {}  # track -> zone -> time
+        self._counted: dict[int, set[str]] = {}  # track -> zones it was counted in
 
-    def reset(self):
-        self.track_history.clear()
-        self.crossed_objects.clear()
-        self.last_seen.clear()
-        self.zone_entry_times.clear()
-        self.object_classes.clear()
-        for v in self.zone_crossed_objects.values():
-            v.clear()
-        self.tracker = sv.ByteTrack(
-            track_activation_threshold=self.detector.conf_threshold,
-            minimum_matching_threshold=0.8,
-            frame_rate=30,
+    # ── Setup ────────────────────────────────────────────────────
+
+    def _class_ids(self, names: list[str] | None) -> list[int]:
+        return [i for i, name in self.detector.names.items() if name in (names or [])]
+
+    def _parse_zone(self, zone: dict) -> Zone | None:
+        points = [[p["x"], p["y"]] for p in zone.get("points", [])]
+        is_line = zone.get("type") == "line"
+        if len(points) < (2 if is_line else 3):
+            return None
+        zone_id = str(zone.get("id", ""))
+        return Zone(
+            id=zone_id,
+            name=zone.get("name") or zone_id[:8],
+            points=np.array(points, dtype=np.float32),
+            color=_parse_color(zone.get("color") or ""),
+            classes=self._class_ids(zone.get("classes")),
+            is_line=is_line,
+            direction=zone.get("direction") or "both",
         )
-        self.bg_subtractor = cv2.createBackgroundSubtractorMOG2(history=500, varThreshold=16, detectShadows=False)
-        self.last_result = None
 
-    def _garbage_collect(self, current_time: float):
-        """Purge state for objects not seen recently to prevent memory leaks in live mode."""
-        if self.mode != "live":
-            return
-            
-        timeout = 10.0 # seconds
-        expired_tracks = [tid for tid, ts in self.last_seen.items() if current_time - ts > timeout]
-        
-        for tid in expired_tracks:
-            # Emit zone exit events before deleting if they were inside
-            if tid in self.zone_entry_times:
-                for z_id, entry_ts in self.zone_entry_times[tid].items():
-                    dwell = current_time - entry_ts
-                    # Handled by caller to emit exit event if we want, but for GC we just clean up
-            
-            self.track_history.pop(tid, None)
-            self.crossed_objects.pop(tid, None)
-            self.last_seen.pop(tid, None)
-            self.zone_entry_times.pop(tid, None)
-            self.object_classes.pop(tid, None)
-            for z_id in self.zone_crossed_objects:
-                self.zone_crossed_objects[z_id].discard(tid)
+    def _wanted_classes(self) -> list[int] | None:
+        """Classes the detector has to report. None means all."""
+        if self.classes:
+            return self.classes
+        if not self.zones or any(not z.classes for z in self.zones):
+            return None
+        return sorted({c for z in self.zones for c in z.classes})
 
-    def process_frame(self, frame: np.ndarray, scale: float = 1.0, current_time: Optional[float] = None) -> AnalyticsResult:
-        if current_time is None:
-            current_time = time.time()
-            
-        self._garbage_collect(current_time)
+    # ── Processing ───────────────────────────────────────────────
+
+    def process_frame(self, frame: np.ndarray, now: float | None = None) -> FrameResult:
+        """
+        Analyse the next frame. `now` is its time in seconds.
+        Without motion, the detector does not run and the last boxes are kept.
+        """
+        now = time.time() if now is None else now
+        if not self._has_motion(frame) and self.last_result is not None:
+            return self._repeat_last(now)
 
         h, w = frame.shape[:2]
-        for z in self.parsed_zones:
-            z.poly = (z.poly_rel * [w, h]).astype(np.int32)
+        detections = self.detector.detect(frame, self.confidence, self._wanted_classes())
+        result = FrameResult()
+        for row, track_id in self.tracker.update(detections):
+            x1, y1, x2, y2, conf, class_id = (float(v) for v in detections[row])
+            self._process_object(
+                result, track_id, int(class_id), conf, (x1, y1, x2, y2), (w, h), now
+            )
+        self._forget_lost(result)
 
-        small_frame = cv2.resize(frame, (640, int(640 * (h / w))))
-        fg_mask = self.bg_subtractor.apply(small_frame)
-        fg_mask = cv2.erode(fg_mask, None, iterations=1)
-        fg_mask = cv2.dilate(fg_mask, None, iterations=2)
-        motion_pixels = cv2.countNonZero(fg_mask)
-        
-        if motion_pixels < self.motion_threshold_pixels and self.last_result is not None:
-            # Update dwell times even without motion
-            for box in self.last_result.boxes:
-                tid = box["id"]
-                if tid in self.zone_entry_times:
-                    for z_id, entry_ts in self.zone_entry_times[tid].items():
-                        box["dwell_time"] = current_time - entry_ts
-            return self.last_result
+        result.total_count = self.total_count
+        result.zone_counts = dict(self.zone_counts)
+        self.last_result = result
+        return result
 
-        classes_arg = self._compute_required_classes()
-        detections = self.detector.get_detections(frame, classes=classes_arg)
-        tracked = self.tracker.update_with_detections(detections)
+    def finish(self) -> FrameResult:
+        """End of the video or stream: objects still in a zone leave it."""
+        result = FrameResult(total_count=self.total_count, zone_counts=dict(self.zone_counts))
+        for track_id in list(self._last_seen):
+            self._forget(result, track_id)
+        return result
 
-        boxes_data = []
-        zone_events = []
-        line_events = []
-        track_events = []
-        alerts = []
-        
-        # Track current frame's capacity per zone to emit alerts
-        current_zone_occupancy = {z.zone_id: 0 for z in self.parsed_zones if z.zone_type == "polygon"}
+    def _has_motion(self, frame: np.ndarray) -> bool:
+        h, w = frame.shape[:2]
+        size = (MOTION_WIDTH, max(1, MOTION_WIDTH * h // w))
+        mask = self.motion.apply(cv2.resize(frame, size, interpolation=cv2.INTER_AREA))
+        mask = cv2.dilate(cv2.erode(mask, None, iterations=1), None, iterations=2)
+        return cv2.countNonZero(mask) >= MOTION_PIXELS
 
-        if len(tracked) > 0 and tracked.tracker_id is not None:
-            boxes_xyxy = tracked.xyxy
-            track_ids = tracked.tracker_id
-            class_ids = tracked.class_id
-            scores = tracked.confidence
-
-            for box_xyxy, track_id, cls_idx, conf in zip(
-                boxes_xyxy, track_ids, class_ids, scores
-            ):
-                cls_idx = int(cls_idx)
-                track_id = int(track_id)
-                self.last_seen[track_id] = current_time
-                self.object_classes[track_id] = cls_idx
-
-                if self.full_frame_class_ids and cls_idx not in self.full_frame_class_ids:
-                    continue
-                
-                inv_scale = 1.0 / scale
-                bw = float(box_xyxy[2] - box_xyxy[0]) * inv_scale
-                bh = float(box_xyxy[3] - box_xyxy[1]) * inv_scale
-                cx = float((box_xyxy[0] + box_xyxy[2]) / 2) * inv_scale
-                cy = float((box_xyxy[1] + box_xyxy[3]) / 2) * inv_scale
-                center = (int(cx), int(cy))
-
-                track = self.track_history.setdefault(track_id, [])
-                track.append(center)
-                if len(track) > 30:
-                    track.pop(0)
-                    
-                # Track event for spaghetti map (batch mode) or just raw location (live mode)
-                track_events.append({
-                    "timestamp": current_time,
-                    "camera_id": self.camera_id,
-                    "track_id": track_id,
-                    "class_id": cls_idx,
-                    "x": float(cx),
-                    "y": float(cy)
-                })
-
-                in_zone = False
-                in_zones = [] # Keep track of which zones we are currently inside
-                max_dwell = 0.0
-
-                if self.parsed_zones:
-                    for zone in self.parsed_zones:
-                        if zone.classes and cls_idx not in zone.classes:
-                            continue
-                        
-                        if zone.zone_type == "polygon":
-                            dist = cv2.pointPolygonTest(zone.poly, center, False)
-                            if dist >= 0:
-                                in_zone = True
-                                in_zones.append(zone.zone_id)
-                                current_zone_occupancy[zone.zone_id] += 1
-                                
-                                # Zone Entry Logic
-                                if track_id not in self.zone_entry_times:
-                                    self.zone_entry_times[track_id] = {}
-                                    
-                                if zone.zone_id not in self.zone_entry_times[track_id]:
-                                    self.zone_entry_times[track_id][zone.zone_id] = current_time
-                                    zone_events.append({
-                                        "timestamp": current_time,
-                                        "camera_id": self.camera_id,
-                                        "zone_id": zone.zone_id,
-                                        "event_type": "enter",
-                                        "track_id": track_id,
-                                        "dwell_time": 0.0
-                                    })
-                                
-                                dwell = current_time - self.zone_entry_times[track_id][zone.zone_id]
-                                max_dwell = max(max_dwell, dwell)
-
-                                if track_id not in self.crossed_objects:
-                                    self.crossed_objects[track_id] = True
-                                self.zone_crossed_objects[zone.zone_id].add(track_id)
-                                
-                        elif zone.zone_type == "line":
-                            if len(zone.poly) >= 2 and len(track) >= 2:
-                                p1 = track[-2]
-                                p2 = track[-1]
-                                line_start = tuple(zone.poly[0])
-                                line_end = tuple(zone.poly[-1])
-                                if AnalyticsEngine._segments_intersect(p1, p2, line_start, line_end):
-                                    sign = AnalyticsEngine._cross_sign(p1, p2, line_start, line_end)
-                                    crossed_dir = "in" if sign > 0 else "out" if sign < 0 else "unknown"
-                                    
-                                    # Directional anomaly check
-                                    if zone.direction != "both" and crossed_dir != "unknown" and crossed_dir != zone.direction:
-                                        alerts.append({
-                                            "type": "wrong_way",
-                                            "message": f"Wrong way traversal detected on line {zone.zone_id}",
-                                            "zone_id": zone.zone_id,
-                                            "timestamp": current_time
-                                        })
-                                        
-                                    line_events.append({
-                                        "timestamp": current_time,
-                                        "camera_id": self.camera_id,
-                                        "line_id": zone.zone_id,
-                                        "direction": crossed_dir,
-                                        "track_id": track_id
-                                    })
-                                    
-                                    in_zone = True
-                                    if track_id not in self.crossed_objects:
-                                        self.crossed_objects[track_id] = True
-                                    self.zone_crossed_objects[zone.zone_id].add(track_id)
-                                    
-                # Zone Exit Logic
-                if track_id in self.zone_entry_times:
-                    exited_zones = [z for z in self.zone_entry_times[track_id] if z not in in_zones]
-                    for z_id in exited_zones:
-                        entry_time = self.zone_entry_times[track_id].pop(z_id)
-                        dwell = current_time - entry_time
-                        zone_events.append({
-                            "timestamp": current_time,
-                            "camera_id": self.camera_id,
-                            "zone_id": z_id,
-                            "event_type": "exit",
-                            "track_id": track_id,
-                            "dwell_time": dwell
-                        })
-
-                if not self.parsed_zones:
-                    if track_id not in self.crossed_objects:
-                        self.crossed_objects[track_id] = True
-
-                boxes_data.append({
-                    "id": track_id,
-                    "x": float((cx - bw / 2) * scale),
-                    "y": float((cy - bh / 2) * scale),
-                    "w": float(bw * scale),
-                    "h": float(bh * scale),
-                    "class": cls_idx,
-                    "conf": round(float(conf), 2),
-                    "label": self.detector.names.get(cls_idx, f"class_{cls_idx}"),
-                    "in_zone": in_zone,
-                    "is_counted": track_id in self.crossed_objects,
-                    "dwell_time": max_dwell
-                })
-                
-        # Handle objects that completely disappeared (missed by YOLO for a bit)
-        if len(tracked) == 0 or tracked.tracker_id is None:
-            # We don't GC them immediately unless they timeout, but we could mark exit if they are missing
-            pass
-            
-        # Capacity Alerts
-        for zone in self.parsed_zones:
-            if zone.zone_type == "polygon":
-                occ = current_zone_occupancy[zone.zone_id]
-                cap = zone.capacity
-                if occ > cap * 0.8:
-                    alerts.append({
-                        "type": "capacity_warning",
-                        "message": f"Zone {zone.zone_id} is at {occ}/{cap} capacity",
-                        "zone_id": zone.zone_id,
-                        "timestamp": current_time
-                    })
-
-        final_result = AnalyticsResult(
-            boxes=boxes_data,
-            total_count=len(self.crossed_objects),
-            zone_counts={z_id: len(objs) for z_id, objs in self.zone_crossed_objects.items()},
-            resolution={"w": w, "h": h},
-            zone_events=zone_events,
-            line_events=line_events,
-            track_events=track_events,
-            alerts=alerts
+    def _repeat_last(self, now: float) -> FrameResult:
+        boxes = []
+        for box in self.last_result.boxes:
+            entered = self._entered.get(box["id"])
+            dwell = now - min(entered.values()) if entered else 0.0
+            boxes.append({**box, "dwell_time": dwell})
+            self._last_seen[box["id"]] = now
+        self.last_result = replace(
+            self.last_result,
+            boxes=boxes,
+            zone_events=[],
+            line_events=[],
+            track_events=[],
         )
-        
-        self.last_result = final_result
-        return final_result
+        return self.last_result
 
-    def draw_annotations(self, frame: np.ndarray, result: AnalyticsResult):
-        for zone in self.parsed_zones:
-            if zone.zone_type == "polygon":
+    def _process_object(self, result, track_id, class_id, conf, box, size, now) -> None:
+        x1, y1, x2, y2 = box
+        center = ((x1 + x2) / 2, (y1 + y2) / 2)
+        previous = self._last_center.get(track_id)
+        label = self.detector.names.get(class_id, f"class_{class_id}")
+        self._last_seen[track_id] = now
+        self._last_center[track_id] = center
+        self._labels[track_id] = label
+        result.track_events.append(
+            {
+                "timestamp": now,
+                "x": center[0] / size[0],  # relative to the frame, 0 to 1
+                "y": center[1] / size[1],
+            }
+        )
+
+        inside: list[Zone] = []
+        crossed_line = False
+        for zone in self.zones:
+            if zone.classes and class_id not in zone.classes:
+                continue
+            points = zone.points * size
+            if not zone.is_line:
+                if cv2.pointPolygonTest(points.astype(np.float32), center, False) >= 0:
+                    inside.append(zone)
+            elif previous:
+                direction = crossing_direction(previous, center, points[0], points[-1])
+                if direction:
+                    crossed_line = True
+                    self._count(track_id, zone.id)
+                    self._add_line_event(result, zone, track_id, label, direction, now)
+
+        entered = self._entered.setdefault(track_id, {})
+        for zone in inside:
+            if zone.id not in entered:
+                entered[zone.id] = now
+                self._count(track_id, zone.id)
+                self._add_zone_event(result, zone.id, "enter", track_id, label, now, 0.0)
+        for zone_id in entered.keys() - {z.id for z in inside}:
+            dwell = now - entered.pop(zone_id)
+            self._add_zone_event(result, zone_id, "exit", track_id, label, now, dwell)
+        if not self.zones:
+            self._count(track_id, None)
+
+        result.boxes.append(
+            {
+                "id": track_id,
+                "x": round(x1, 1),
+                "y": round(y1, 1),
+                "w": round(x2 - x1, 1),
+                "h": round(y2 - y1, 1),
+                "class": class_id,
+                "conf": round(conf, 2),
+                "label": label,
+                "in_zone": bool(inside) or crossed_line,
+                "zones": [z.name for z in inside],
+                "is_counted": track_id in self._counted,
+                "dwell_time": now - min(entered.values()) if entered else 0.0,
+            }
+        )
+
+    def _count(self, track_id: int, zone_id: str | None) -> None:
+        """Count an object once in total, and once per zone."""
+        if track_id not in self._counted:
+            self._counted[track_id] = set()
+            self.total_count += 1
+        if zone_id is not None and zone_id not in self._counted[track_id]:
+            self._counted[track_id].add(zone_id)
+            self.zone_counts[zone_id] += 1
+
+    def _zone_name(self, zone_id: str) -> str:
+        return next((z.name for z in self.zones if z.id == zone_id), zone_id)
+
+    def _add_zone_event(self, result, zone_id, event_type, track_id, label, now, dwell) -> None:
+        result.zone_events.append(
+            {
+                "timestamp": now,
+                "zone_id": zone_id,
+                "zone": self._zone_name(zone_id),
+                "event_type": event_type,
+                "track_id": track_id,
+                "label": label,
+                "dwell_time": dwell,
+            }
+        )
+
+    def _add_line_event(self, result, zone, track_id, label, direction, now) -> None:
+        result.line_events.append(
+            {
+                "timestamp": now,
+                "line_id": zone.id,
+                "zone": zone.name,
+                "direction": direction,
+                "wrong_way": zone.direction not in ("both", direction),
+                "track_id": track_id,
+                "label": label,
+            }
+        )
+
+    def _forget_lost(self, result: FrameResult) -> None:
+        for track_id in self._last_seen.keys() - self.tracker.ids():
+            self._forget(result, track_id)
+
+    def _forget(self, result: FrameResult, track_id: int) -> None:
+        """Drop an object that is gone. It left its zones when it was last seen."""
+        seen = self._last_seen.pop(track_id)
+        label = self._labels.pop(track_id)
+        for zone_id, entered in self._entered.pop(track_id, {}).items():
+            self._add_zone_event(result, zone_id, "exit", track_id, label, seen, seen - entered)
+        self._last_center.pop(track_id)
+        self._counted.pop(track_id, None)
+
+    # ── Drawing ──────────────────────────────────────────────────
+
+    def draw_annotations(self, frame: np.ndarray, result: FrameResult) -> None:
+        """Draw zones and boxes on the frame."""
+        h, w = frame.shape[:2]
+        size, line = _drawing_size(frame)
+        for zone in self.zones:
+            points = (zone.points * [w, h]).astype(np.int32)
+            if not zone.is_line:
                 overlay = frame.copy()
-                cv2.fillPoly(overlay, [zone.poly], zone.color)
+                cv2.fillPoly(overlay, [points], zone.color)
                 cv2.addWeighted(overlay, 0.1, frame, 0.9, 0, frame)
+            cv2.polylines(frame, [points], not zone.is_line, zone.color, line + 1, cv2.LINE_AA)
 
-            dash_length = 10
-            gap_length = 5
-            pts = zone.poly
-            num_pts = len(pts)
-            
-            segments = num_pts if zone.zone_type == "polygon" else num_pts - 1
-            
-            for i in range(segments):
-                pt1 = tuple(pts[i])
-                pt2 = tuple(pts[(i + 1) % num_pts])
-                dx = pt2[0] - pt1[0]
-                dy = pt2[1] - pt1[1]
-                dist = np.sqrt(dx**2 + dy**2)
-                
-                if dist == 0: continue
-                    
-                dx_norm = dx / dist
-                dy_norm = dy / dist
-                
-                curr_dist = 0
-                while curr_dist < dist:
-                    start_x = int(pt1[0] + dx_norm * curr_dist)
-                    start_y = int(pt1[1] + dy_norm * curr_dist)
-                    
-                    curr_dist = min(curr_dist + dash_length, dist)
-                    end_x = int(pt1[0] + dx_norm * curr_dist)
-                    end_y = int(pt1[1] + dy_norm * curr_dist)
-                    
-                    cv2.line(frame, (start_x, start_y), (end_x, end_y), zone.color, 2)
-                    curr_dist += gap_length
-
+        pad = round(4 * size)
         for box in result.boxes:
             x1, y1 = int(box["x"]), int(box["y"])
             x2, y2 = int(box["x"] + box["w"]), int(box["y"] + box["h"])
-            track_id = box["id"]
+            color = INSIDE if box["in_zone"] else COUNTED if box["is_counted"] else SEEN
+            text = f"{box['label']} {box['id']}"
+            if box["dwell_time"] > 0:
+                text += f", {box['dwell_time']:.0f}s"
+            (tw, th), _ = cv2.getTextSize(text, FONT, 0.5 * size, line)
+            cv2.rectangle(frame, (x1, y1), (x2, y2), color, line + 1)
+            cv2.rectangle(frame, (x1, y1 - th - 2 * pad), (x1 + tw + 2 * pad, y1), color, -1)
+            cv2.putText(
+                frame, text, (x1 + pad, y1 - pad), FONT, 0.5 * size, BLACK, line, cv2.LINE_AA
+            )
 
-            if box["in_zone"]: color = (0, 140, 255)
-            elif track_id in self.crossed_objects: color = (0, 200, 0)
-            else: color = (0, 0, 255)
-
-            cv2.rectangle(frame, (x1, y1), (x2, y2), color, 2)
-
-            dwell = box.get("dwell_time", 0.0)
-            dwell_str = f" {dwell:.1f}s" if dwell > 0 else ""
-            label = f"{box['label']} #{track_id}{dwell_str}"
-            (tw, th), _ = cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, 0.5, 1)
-            cv2.rectangle(frame, (x1, y1 - th - 8), (x1 + tw + 8, y1), color, -1)
-            cv2.putText(frame, label, (x1 + 4, y1 - 4),
-                        cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 255), 1, cv2.LINE_AA)
-
-        y_offset = 40
-        if not self.parsed_zones:
-            count_text = f"Count: {result.total_count}"
-            cv2.putText(frame, count_text, (20, y_offset),
-                        cv2.FONT_HERSHEY_SIMPLEX, 1.2, (0, 0, 0), 4, cv2.LINE_AA)
-            cv2.putText(frame, count_text, (20, y_offset),
-                        cv2.FONT_HERSHEY_SIMPLEX, 1.2, (255, 255, 255), 2, cv2.LINE_AA)
-        else:
-            for zone in self.parsed_zones:
-                zone_count = result.zone_counts.get(zone.zone_id, 0)
-                label_text = f"Zone {zone.zone_id[:8]}: {zone_count}" if len(zone.zone_id) > 8 else f"{zone.zone_id}: {zone_count}"
-                
-                cv2.putText(frame, label_text, (20, y_offset),
-                            cv2.FONT_HERSHEY_SIMPLEX, 1.0, (0, 0, 0), 4, cv2.LINE_AA)
-                cv2.putText(frame, label_text, (20, y_offset),
-                            cv2.FONT_HERSHEY_SIMPLEX, 1.0, zone.color, 2, cv2.LINE_AA)
-                
-                y_offset += 40
-
-    def _get_class_ids(self, class_names: list[str]) -> list[int]:
-        if not class_names: return []
-        name_to_id = {v: k for k, v in self.detector.names.items()}
-        return [name_to_id[n] for n in class_names if n in name_to_id]
-
-    def _compute_required_classes(self) -> list[int] | None:
-        if self.full_frame_class_ids:
-            return self.full_frame_class_ids
-            
-        required = set()
-        for zone in self.parsed_zones:
-            if not zone.classes: return None
-            required.update(zone.classes)
-        return list(required) if required else None
-
-    @staticmethod
-    def _parse_color(hex_color: str) -> tuple:
-        hex_color = hex_color.lstrip("#")
-        if len(hex_color) == 6:
-            r, g, b = int(hex_color[0:2], 16), int(hex_color[2:4], 16), int(hex_color[4:6], 16)
-            return (b, g, r)
-        return (0, 255, 0)
+    def draw_counts(self, frame: np.ndarray, result: FrameResult) -> None:
+        size, line = _drawing_size(frame)
+        lines = [f"{z.name}: {result.zone_counts.get(z.id, 0)}" for z in self.zones]
+        for i, text in enumerate(lines or [f"Count: {result.total_count}"], start=1):
+            position = (round(20 * size), round(36 * size * i))
+            for color, thickness in ((BLACK, 4 * line), (WHITE, 2 * line)):
+                cv2.putText(frame, text, position, FONT, size, color, thickness, cv2.LINE_AA)

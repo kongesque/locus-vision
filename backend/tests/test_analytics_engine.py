@@ -1,76 +1,156 @@
-"""
-Unit tests for the AnalyticsEngine service.
-
-Verifies tracking isolation, zone counting, and motion detection logic.
-"""
-
-import os
-import sys
 import numpy as np
 import pytest
-import cv2
+from conftest import make_model
 
-# Ensure the backend root is on sys.path
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+from config import settings
+from services.analytics_engine import AnalyticsEngine, crossing_direction
 
-from services.analytics_engine import AnalyticsEngine, AnalyticsResult
-from services.onnx_detector import MODELS_DIR
+SIZE = 200  # frames are 200 x 200
+SQUARE = [{"x": 0.4, "y": 0.0}, {"x": 0.6, "y": 0.0}, {"x": 0.6, "y": 1.0}, {"x": 0.4, "y": 1.0}]
+LINE = [{"x": 0.5, "y": 1.0}, {"x": 0.5, "y": 0.0}]
 
-MODEL_NAME = "yolo11n"
-MODEL_PATH = os.path.join(MODELS_DIR, f"{MODEL_NAME}.onnx")
 
 @pytest.fixture
 def engine():
-    """Create an AnalyticsEngine instance."""
-    if not os.path.exists(MODEL_PATH):
-        pytest.skip(f"Model not found: {MODEL_PATH}")
-    return AnalyticsEngine(model_name=MODEL_NAME)
+    """Makes engines where the test decides what the detector finds."""
+    make_model(settings.models_dir / "fake.onnx", names="{0: 'person', 1: 'car'}")
+    return lambda zones=None, classes=None: Walk(AnalyticsEngine("fake", zones, classes))
 
-@pytest.fixture
-def blank_frame():
-    return np.zeros((480, 640, 3), dtype=np.uint8)
 
-class TestAnalyticsEngine:
-    def test_initialization(self, engine):
-        assert engine.detector is not None
-        assert engine.tracker is not None
-        assert len(engine.track_history) == 0
-        assert len(engine.crossed_objects) == 0
+class Walk:
+    def __init__(self, engine: AnalyticsEngine):
+        self.engine = engine
+        self.time = 0.0
+        self.motion = True
+        engine._has_motion = lambda frame: self.motion
 
-    def test_reset(self, engine):
-        engine.track_history[1] = [(100, 100)]
-        engine.crossed_objects[1] = True
-        engine.reset()
-        assert len(engine.track_history) == 0
-        assert len(engine.crossed_objects) == 0
+    def see(self, *objects):
+        """One frame. Objects are (center x, class)."""
+        rows = [[x - 20, 60, x + 20, 140, 0.9, c] for x, c in objects]
+        self.engine.detector = Found(self.engine.detector.names, rows)
+        self.time += 1
+        frame = np.zeros((SIZE, SIZE, 3), dtype=np.uint8)
+        return self.engine.process_frame(frame, self.time)
 
-    def test_tracking_isolation(self):
-        """Verifies that two engines have separate tracking states."""
-        engine1 = AnalyticsEngine(model_name=MODEL_NAME)
-        engine2 = AnalyticsEngine(model_name=MODEL_NAME)
-        
-        assert engine1.tracker is not engine2.tracker
-        
-        engine1.track_history[1] = [(100, 100)]
-        assert 1 not in engine2.track_history
 
-    def test_process_frame_returns_result(self, engine, blank_frame):
-        result = engine.process_frame(blank_frame)
-        assert isinstance(result, AnalyticsResult)
-        assert result.total_count == 0
-        assert result.resolution == {"w": 640, "h": 480}
+class Found:
+    def __init__(self, names, rows):
+        self.names, self.rows = names, rows
 
-    def test_set_zones(self, engine):
-        zones = [
-            {
-                "id": "zone1",
-                "type": "polygon",
-                "points": [{"x": 0.1, "y": 0.1}, {"x": 0.5, "y": 0.1}, {"x": 0.5, "y": 0.5}, {"x": 0.1, "y": 0.5}],
-                "color": "#ff0000",
-                "classes": ["person"]
-            }
+    def detect(self, frame, conf, classes):
+        rows = [r for r in self.rows if not classes or r[5] in classes]
+        return np.array(rows, dtype=float).reshape(-1, 6)
+
+
+def test_without_zones_every_object_counts_once(engine):
+    walk = engine()
+    for x in range(40, 100, 10):
+        result = walk.see((x, 1), (x + 60, 0))
+    assert result.total_count == 2
+    assert [b["label"] for b in result.boxes] == ["car", "person"]
+
+
+def test_zone_visit_has_one_enter_and_one_exit(engine):
+    walk = engine([{"id": "z", "name": "Door", "points": SQUARE}])
+    events = []
+    for x in range(40, 180, 10):
+        events += walk.see((x, 1)).zone_events
+    assert [e["event_type"] for e in events] == ["enter", "exit"]
+    enter, leave = events
+    assert leave["zone"] == "Door" and leave["label"] == "car"
+    assert leave["dwell_time"] == leave["timestamp"] - enter["timestamp"] == 5
+    assert walk.engine.zone_counts == {"z": 1} and walk.engine.total_count == 1
+
+
+def test_nothing_new_happens_without_motion(engine):
+    walk = engine([{"id": "z", "points": SQUARE}])
+    assert len(walk.see((100, 1)).zone_events) == 1
+    walk.motion = False
+    result = walk.see()
+    assert result.zone_events == [] and result.track_events == []
+    assert result.boxes[0]["dwell_time"] == 1
+    assert result.zone_counts == {"z": 1}
+
+
+def test_an_object_that_disappears_leaves_its_zone(engine):
+    walk = engine([{"id": "z", "points": SQUARE}])
+    for _ in range(4):
+        walk.see((100, 1))
+    events = [e for _ in range(40) for e in walk.see().zone_events]
+    assert [(e["event_type"], e["dwell_time"], e["timestamp"]) for e in events] == [("exit", 3, 4)]
+
+
+def test_finish_closes_open_visits(engine):
+    walk = engine([{"id": "z", "points": SQUARE}])
+    walk.see((100, 1))
+    walk.see((100, 1))
+    assert [e["event_type"] for e in walk.engine.finish().zone_events] == ["exit"]
+    assert walk.engine.finish().zone_events == []
+
+
+def test_line_direction_and_wrong_way(engine):
+    walk = engine([{"id": "l", "name": "Gate", "type": "line", "points": LINE, "direction": "in"}])
+    events = []
+    for x in [*range(60, 150, 10), *range(130, 60, -10)]:
+        result = walk.see((x, 1))
+        events += result.line_events
+    assert [(e["direction"], e["wrong_way"]) for e in events] == [("in", False), ("out", True)]
+    assert result.zone_counts == {"l": 1}  # one object
+
+
+@pytest.mark.parametrize(
+    "start,end,expected",
+    [
+        ((0, 5), (10, 5), "in"),
+        ((10, 5), (0, 5), "out"),
+        ((0, 5), (4, 5), None),
+        ((0, 50), (10, 50), None),
+    ],
+)
+def test_crossing_direction(start, end, expected):
+    """The line goes up from (5, 10) to (5, 0)."""
+    assert crossing_direction(start, end, (5, 10), (5, 0)) == expected
+
+
+def test_class_filters(engine):
+    walk = engine([{"id": "z", "points": SQUARE, "classes": ["car"]}])
+    result = walk.see((100, 0), (100, 1))
+    assert [e["label"] for e in result.zone_events] == ["car"]
+    assert walk.engine._wanted_classes() == [1]
+    assert [b["label"] for b in engine(classes=["person"]).see((50, 0), (150, 1)).boxes] == [
+        "person"
+    ]
+
+
+def test_positions_are_relative_to_the_frame(engine):
+    event = engine().see((50, 1)).track_events[0]
+    assert (event["x"], event["y"]) == (0.25, 0.5)
+
+
+def test_unfinished_zones_are_skipped(engine):
+    zones = [{"id": "a", "points": SQUARE[:2]}, {"id": "b", "type": "line", "points": LINE[:1]}]
+    assert engine(zones).engine.zones == []
+
+
+def test_draw_annotations(engine):
+    walk = engine(
+        [
+            {"id": "z", "points": SQUARE, "color": "#ff0000"},
+            {"id": "l", "type": "line", "points": LINE},
         ]
-        engine.set_zones(zones)
-        assert len(engine.parsed_zones) == 1
-        assert engine.parsed_zones[0].zone_id == "zone1"
-        assert engine.parsed_zones[0].zone_type == "polygon"
+    )
+    result = walk.see((100, 1))
+    frame = np.zeros((SIZE, SIZE, 3), dtype=np.uint8)
+    walk.engine.draw_annotations(frame, result)
+    assert frame.any()
+
+
+def test_real_motion_check(engine):
+    engine = AnalyticsEngine("fake")
+    still = np.zeros((480, 640, 3), dtype=np.uint8)
+    moved = still.copy()
+    moved[100:300, 100:300] = 255
+    for _ in range(3):
+        engine._has_motion(still)
+    assert not engine._has_motion(still)
+    assert engine._has_motion(moved)

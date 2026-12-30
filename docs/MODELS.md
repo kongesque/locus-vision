@@ -4,42 +4,39 @@ The app comes without a model. Add one in **Settings > Models**.
 
 ## Ready to use
 
-Click **Download** next to a model to get the FP32 file. For FP16, get the file from the [models-v1 release](https://github.com/kongesque/locus-vision/releases/tag/models-v1) and drop it into **Upload Model**. Smaller models are faster, larger ones find more.
+Small models are fast, large models find more. INT8 models are smaller and faster than the normal (FP32) ones and find almost as much. On a Raspberry Pi 5, use Nano or Small INT8.
 
-| Model   | FP32   | FP16   |
-| ------- | ------ | ------ |
-| yolo11n | 10 MB  | 5 MB   |
-| yolo11s | 36 MB  | 18 MB  |
-| yolo11m | 77 MB  | 39 MB  |
-| yolo11l | 97 MB  | 49 MB  |
-| yolo11x | 218 MB | 109 MB |
-| yolov8n | 12 MB  | -      |
-| yolov8s | 43 MB  | -      |
+| Model        |   Size | Found objects |
+| ------------ | -----: | ------------: |
+| yolo11n-int8 |   3 MB |          53 % |
+| yolo11s-int8 |  10 MB |          59 % |
+| yolo11m-int8 |  21 MB |          60 % |
+| yolo11n      |  11 MB |          52 % |
+| yolo11s      |  38 MB |          62 % |
+| yolo11m      |  81 MB |          63 % |
+| yolo11l      | 102 MB |             - |
+| yolo11x      | 228 MB |             - |
+| yolov8n      |  13 MB |             - |
+| yolov8s      |  45 MB |             - |
 
-**Do not use the INT8 files for now.** They run, but find nothing.
-
-Hailo `.hef` models can't be downloaded or run yet, even though the app lists them.
+If you downloaded a file ending in `_int8` before, delete it in **Settings > Models**. Those files find nothing.
 
 ## Your own models
 
-| File      | Notes                                                                                                                 |
-| --------- | --------------------------------------------------------------------------------------------------------------------- |
-| `.onnx`   | YOLOv8 and YOLO11 detection models. YOLOv5 and models with built-in NMS, such as YOLOv10, load but give wrong results |
-| `.tflite` | Accepted, but less tested                                                                                             |
-| `.pt`     | Converted to ONNX. Needs `ultralytics` on the server, which is not in the Docker image                                |
-
-A model with classes other than the 80 in COCO still detects, but its labels may be wrong.
-
-## Adding a model to the release
-
-For maintainers, on a computer with `ultralytics` installed:
+Upload an `.onnx` file with a YOLOv8 or YOLO11 detection model. Export it like this:
 
 ```sh
-source backend/.venv/bin/activate
-pip install ultralytics
-python backend/scripts/export_model.py <model_name>
-python backend/scripts/export_model.py <model_name> --half
-gh release upload models-v1 backend/data/models/<file>.onnx
+yolo export model=best.pt format=onnx
 ```
 
-Then add the model and its `url` to `backend/model_catalog.json`.
+The app reads the class names from the file. It rejects files it cannot use, such as models with built-in NMS, YOLOv5, segmentation and FP16 models.
+
+To make an INT8 version, see [quantize_model.py](../backend/scripts/quantize_model.py).
+
+## Add a model to the release
+
+For maintainers: upload the file and add it to `CATALOG` in [model_manager.py](../backend/services/model_manager.py).
+
+```sh
+gh release upload models-v1 <name>.onnx
+```

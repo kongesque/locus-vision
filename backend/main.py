@@ -1,104 +1,103 @@
-"""LocusVision FastAPI backend application."""
+"""LocusVision: one server for the web app and its API."""
 
-import sys
-import warnings
-
-MIN_PYTHON = (3, 11)
-MAX_PYTHON = (3, 12)
-if not (MIN_PYTHON <= sys.version_info[:2] <= MAX_PYTHON):
-    warnings.warn(
-        f"LocusVision is tested on Python {MIN_PYTHON[0]}.{MIN_PYTHON[1]}"
-        f"–{MAX_PYTHON[0]}.{MAX_PYTHON[1]}. "
-        f"You are running {sys.version.split()[0]} — "
-        f"some features (e.g. TFLite) may not be available.",
-        stacklevel=1,
-    )
-
+import asyncio
+import logging
 from contextlib import asynccontextmanager
+
+import uvicorn
 from fastapi import Depends, FastAPI
-from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
+from starlette.exceptions import HTTPException
 
-from config import settings
-from database import init_db
-from routers.auth import router as auth_router
-from routers.settings import router as settings_router
-from routers.video_processing import router as video_router
-from routers.livestream import router as livestream_router
-from routers.cameras import router as cameras_router
-from routers.system import router as system_router
-from routers.metrics import router as metrics_router
-from routers.analytics import router as analytics_router
-from routers.models import router as models_router
-from routers.auth import get_current_user
-
+from config import BASE_DIR, settings
+from database import connect, init_db
+from routers import analytics, auth, cameras, livestream, models, system, videos
+from routers import settings as settings_routes
+from services import history
 from services.job_queue import job_queue
-from services.metrics_collector import metrics_collector
-from services.downsampler import downsampler
-from services.archiver import archiver
-from services.model_manager import detect_backends, load_model_catalog
+from services.livestream_manager import livestream_manager
+
+WEB_APP = BASE_DIR.parent / "build"  # made by "pnpm build"
+
+logging.basicConfig(level=logging.INFO, format="%(levelname)s:     %(name)s: %(message)s")
+logger = logging.getLogger(__name__)
+
+
+async def _delete_old_history() -> None:
+    while True:
+        try:
+            await asyncio.to_thread(history.delete_old)
+        except Exception:
+            logger.exception("Could not delete old events")
+        await asyncio.sleep(86400)
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """Initialize database and async workers on startup."""
-    await init_db()
-    
-    # Phase 0: Detect hardware and load model catalog
-    app.state.backends = detect_backends()
-    app.state.model_catalog = load_model_catalog()
-    
-    # Start the video processing job queue worker
+    init_db()
+    for folder in (settings.models_dir, settings.videos_dir):
+        for path in folder.glob("*.part"):
+            path.unlink()  # left behind when the app was stopped
     job_queue.start()
-    
-    # Start the metrics collector
-    await metrics_collector.start()
-    
-    # Start the data downsampler and archiver
-    downsampler.start()
-    archiver.start()
-    
+    with connect() as conn:
+        active = conn.execute("SELECT * FROM cameras WHERE status = 'active'").fetchall()
+    for camera in active:
+        livestream_manager.get_or_start(camera)
+    cleaner = asyncio.create_task(_delete_old_history())
     yield
-    
-    # Cleanup background workers on shutdown
-    job_queue.stop()
-    metrics_collector.stop()
-    downsampler.stop()
-    archiver.stop()
+    cleaner.cancel()
+    await asyncio.to_thread(livestream_manager.stop_all)
+    await asyncio.to_thread(job_queue.stop)
+
+
+class WebApp(StaticFiles):
+    """The built web app. Its pages have no files of their own and get index.html."""
+
+    async def get_response(self, path: str, scope):
+        try:
+            response = await super().get_response(path, scope)
+        except HTTPException as e:
+            if e.status_code != 404 or path.startswith(("api/", "_app/")):
+                raise
+            response = await super().get_response("index.html", scope)
+        # The names of these files change with their content.
+        keep = path.startswith("_app/immutable/")
+        response.headers["Cache-Control"] = (
+            "public, max-age=31536000, immutable" if keep else "no-cache"
+        )
+        return response
 
 
 app = FastAPI(
-    title=settings.app_name,
+    title="LocusVision",
     version="0.1.0-beta.1",
     lifespan=lifespan,
+    dependencies=[Depends(auth.check_origin)],
     docs_url="/api/docs",
-    redoc_url="/api/redoc",
+    redoc_url=None,
     openapi_url="/api/openapi.json",
 )
 
-# CORS — only needed if accessing FastAPI directly (SvelteKit proxies bypass this)
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=settings.cors_origins,
-    allow_origin_regex=settings.cors_origin_regex,
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
-
-# Mount routers
-app.include_router(auth_router)
-app.include_router(settings_router)
-authenticated = [Depends(get_current_user)]
-
-app.include_router(video_router, dependencies=authenticated)
-app.include_router(livestream_router, dependencies=authenticated)
-app.include_router(cameras_router, dependencies=authenticated)
-app.include_router(system_router, dependencies=authenticated)
-app.include_router(metrics_router)
-app.include_router(analytics_router, dependencies=authenticated)
-app.include_router(models_router, dependencies=authenticated)
-
 
 @app.get("/api/health")
-async def health_check():
-    """Simple health check endpoint."""
-    return {"status": "ok", "app": settings.app_name}
+def health_check():
+    return {"status": "ok"}
+
+
+# These check the user in each route.
+for module in (auth, settings_routes, system):
+    app.include_router(module.router)
+for module in (videos, livestream, cameras, analytics, models):
+    app.include_router(module.router, dependencies=[Depends(auth.get_current_user)])
+if WEB_APP.exists():
+    app.mount("/", WebApp(directory=WEB_APP, html=True))
+
+
+if __name__ == "__main__":
+    uvicorn.run(
+        app,
+        host=settings.host,
+        port=settings.port,
+        access_log=False,  # spares the SD card
+        timeout_graceful_shutdown=1,  # open live streams would block the shutdown
+    )
