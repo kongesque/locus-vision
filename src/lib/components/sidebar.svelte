@@ -1,5 +1,6 @@
 <script lang="ts">
 	import Icon, { type IconName } from '#lib/components/icon.svelte';
+	import { cameras } from '#lib/cameras.svelte.ts';
 	import { page } from '$app/state';
 	import Logo from './logo.svelte';
 
@@ -16,6 +17,8 @@
 	let menu = $state<HTMLDialogElement>();
 	let menuOpen = $state(false);
 
+	const running = $derived(cameras.list?.filter((c) => c.status !== 'draft') ?? []);
+
 	function isCurrent(href: string): boolean {
 		const path = page.url.pathname;
 		if (path.startsWith('/create/')) {
@@ -31,17 +34,17 @@
 </script>
 
 {#snippet nav(withText: boolean, desktop = false)}
-	<nav aria-label="Main">
+	{const inList = $derived(withText && running.some((c) => c.id === page.params.taskId))}
+	<nav class="grid gap-5 overflow-y-auto px-2 pb-2" aria-label="Main">
 		<ul class="grid gap-0.5">
 			{#each links as { href, label, icon } (href)}
 				<li>
 					<a
 						{href}
 						class={[
-							'flex h-11 items-center gap-2.5 rounded-md px-2.5 md:pointer-fine:h-8',
-							isCurrent(href)
-								? 'bg-muted font-semibold text-foreground'
-								: 'text-muted-foreground hover:bg-surface hover:text-foreground'
+							'nav-link',
+							isCurrent(href) && 'nav-current',
+							isCurrent(href) && inList && 'max-md:bg-transparent lg:bg-transparent'
 						]}
 						aria-current={isCurrent(href) ? 'page' : undefined}
 						aria-label={withText ? undefined : label}
@@ -56,57 +59,74 @@
 				</li>
 			{/each}
 		</ul>
+		{#if withText && running.length > 0}
+			<section class={desktop ? 'max-lg:hidden' : undefined}>
+				<h2 class="note px-2.5 pb-1.5">Live</h2>
+				<ul class="grid gap-0.5">
+					{#each running as { id, name } (id)}
+						{const current = $derived(page.params.taskId === id)}
+						<li>
+							<a
+								href="/livestream/{id}"
+								class={['nav-link', current && 'nav-current']}
+								aria-current={current ? 'page' : undefined}
+								title={name}
+								onclick={() => menu?.close()}
+							>
+								<span class="truncate">{name}</span>
+							</a>
+						</li>
+					{/each}
+				</ul>
+			</section>
+		{/if}
 	</nav>
 {/snippet}
 
 <aside
-	class={[
-		'sticky top-0 hidden h-dvh w-14 shrink-0 flex-col gap-3 border-r bg-background p-2 md:flex',
-		open && 'lg:w-44'
-	]}
+	class={['sticky top-0 hidden h-dvh w-14 shrink-0 flex-col bg-sidebar md:flex', open && 'lg:w-58']}
 >
-	<div class="mt-0.5 flex h-9 items-center gap-2.5 px-2.5 font-semibold">
-		<Logo class="size-5 shrink-0" />
-		{#if open}<span class="hidden lg:inline">Locus</span>{/if}
+	<div class="flex h-12 shrink-0 items-center gap-2.5 pr-2 pl-4.5">
+		<Logo class={['size-5 shrink-0', !open && 'lg:hidden']} />
+		{#if open}<span class="flex-1 font-semibold max-lg:hidden">Locus</span>{/if}
+		<button
+			class={['btn btn-quiet btn-icon max-lg:hidden', !open && '-ml-2.5']}
+			onclick={toggle}
+			aria-expanded={open}
+			aria-label={open ? 'Collapse the sidebar' : 'Expand the sidebar'}
+			title={open ? 'Collapse' : 'Expand'}
+		>
+			<Icon name="panel-left" />
+		</button>
 	</div>
 	{@render nav(open, true)}
-	<button
-		class="btn btn-quiet btn-icon mt-auto hidden lg:inline-flex"
-		onclick={toggle}
-		aria-expanded={open}
-		aria-label={open ? 'Collapse the sidebar' : 'Expand the sidebar'}
-		title={open ? 'Collapse' : 'Expand'}
-	>
-		<Icon name="panel-left" />
-	</button>
 </aside>
 
-<div class="sticky top-0 z-10 flex h-14 items-center gap-2 border-b bg-background px-2 md:hidden">
-	<button
-		class="btn btn-quiet btn-icon"
-		aria-label="Open the menu"
-		aria-expanded={menuOpen}
-		aria-controls="main-menu"
-		onclick={() => {
-			menu?.showModal();
-			menuOpen = true;
-		}}
-	>
-		<Icon name="menu" />
-	</button>
-	<span class="flex items-center gap-2 font-semibold"><Logo class="size-5" />Locus</span>
-</div>
+<!-- Lies on the empty left end of the bar of the page. -->
+<button
+	class="btn btn-quiet btn-icon fixed top-0.5 left-1 z-20 md:hidden"
+	aria-label="Open the menu"
+	aria-expanded={menuOpen}
+	aria-controls="main-menu"
+	onclick={() => {
+		menu?.showModal();
+		menuOpen = true;
+	}}
+>
+	<Icon name="menu" />
+</button>
 
 <dialog
 	bind:this={menu}
 	id="main-menu"
 	onclose={() => (menuOpen = false)}
-	class="h-dvh max-h-none w-64 max-w-[calc(100%-2rem)] border-r bg-background p-2 text-foreground md:hidden"
+	class="h-dvh max-h-none w-72 max-w-[calc(100%-3rem)] bg-sidebar text-foreground md:hidden"
 	aria-label="Menu"
 	onclick={(e) => e.target === menu && menu.close()}
 >
-	<div class="mb-2 flex h-11 items-center justify-between pl-2.5 font-semibold">
-		Locus
+	<div class="flex h-12 items-center gap-2.5 pr-2 pl-4.5 font-semibold">
+		<Logo class="size-5" />
+		<span class="flex-1">Locus</span>
 		<button
 			class="btn btn-quiet btn-icon"
 			aria-label="Close the menu"

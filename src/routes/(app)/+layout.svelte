@@ -1,7 +1,13 @@
 <script lang="ts">
+	import { page } from '$app/state';
 	import Sidebar from '#lib/components/sidebar.svelte';
 
+	import { loadCameras } from '#lib/cameras.svelte.ts';
+
 	let { children } = $props();
+
+	// The Cameras page loads them itself. Without them, only the names in the sidebar are missing.
+	if (page.url.pathname !== '/livestream') loadCameras().catch(() => {});
 </script>
 
 <a

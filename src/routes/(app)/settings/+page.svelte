@@ -20,7 +20,7 @@
 </script>
 
 <Page title="Settings">
-	<nav class="-mt-4 flex max-w-2xl flex-wrap gap-x-5 border-b" aria-label="Settings">
+	<nav class="-mt-4 flex max-w-2xl flex-wrap gap-x-5 border-b md:-mt-5" aria-label="Settings">
 		{#each tabs as tab (tab.id)}
 			<a
 				href="?tab={tab.id}"

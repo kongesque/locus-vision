@@ -1,4 +1,6 @@
-@import 'tailwindcss';
+@import 'tailwindcss' source('..');
+/* Words in the code that are not meant as classes. */
+@source not inline('{,!}{filter,transform}');
 
 @font-face {
 	font-family: Figtree;
@@ -23,35 +25,38 @@
 /* src/app.html has the background colors too. */
 :root {
 	color-scheme: dark;
-	--background: #181917;
-	--surface: #21221f;
-	--muted: #2c2d2a;
-	--foreground: #efefeb;
-	--muted-foreground: #b2b4ad;
-	--border: #383a35;
-	--input: #777a71;
-	--accent: #a5c4e3;
-	--success: #7fc5a1;
+	--sidebar: #111111;
+	--background: #181818;
+	--surface: #1f1f1f;
+	--muted: #2a2a2a;
+	--foreground: #ededed;
+	--muted-foreground: #a1a1a1;
+	--border: #2c2c2c;
+	--input: #757575;
+	--accent: #8ab4e8;
+	--success: #6fc295;
 	--warning: #dcae5f;
 	--danger: #f08a80;
 }
 :root.light {
 	color-scheme: light;
-	--background: #f8f8f5;
+	--sidebar: #f4f4f4;
+	--background: #ffffff;
 	--surface: #ffffff;
-	--muted: #eceee8;
-	--foreground: #20211e;
-	--muted-foreground: #595d55;
-	--border: #d9dcd4;
-	--input: #7c8077;
-	--accent: #2f5f92;
-	--success: #206d46;
+	--muted: #e9e9e9;
+	--foreground: #1b1b1b;
+	--muted-foreground: #606060;
+	--border: #e4e4e4;
+	--input: #858585;
+	--accent: #2563a8;
+	--success: #1f7a4d;
 	--warning: #8f5f0a;
 	--danger: #b93227;
 }
 
 @theme inline {
 	--font-sans: Figtree, ui-sans-serif, system-ui, sans-serif;
+	--color-sidebar: var(--sidebar);
 	--color-background: var(--background);
 	--color-surface: var(--surface);
 	--color-muted: var(--muted);
@@ -71,10 +76,11 @@
 		@apply border-border;
 	}
 	html {
-		@apply max-md:scroll-pt-14;
+		@apply scroll-pt-14;
 	}
 	body {
-		@apply bg-background text-sm text-foreground tabular-nums antialiased;
+		@apply bg-background text-sm text-foreground antialiased;
+		font-variant-numeric: tabular-nums;
 		accent-color: var(--foreground);
 	}
 	:focus-visible {
@@ -100,13 +106,28 @@
 		@apply text-2xl leading-tight font-semibold tracking-tight md:text-[1.625rem];
 	}
 	.section-title {
-		@apply text-[0.9375rem] font-semibold;
+		@apply font-semibold;
 	}
 	.note {
 		@apply text-xs font-normal text-muted-foreground;
 	}
 	.link {
 		@apply underline decoration-input underline-offset-4 hover:decoration-foreground;
+	}
+
+	/* The top line of a pane. All of them have the same height. */
+	.bar {
+		@apply flex h-12 shrink-0 items-center gap-1 border-b px-4 md:px-5;
+		/* The text ends where the content ends. */
+		& > :is(.btn-quiet, .input-quiet):last-child {
+			@apply -mr-2;
+		}
+	}
+	.nav-link {
+		@apply flex h-11 items-center gap-2.5 rounded-md px-2.5 text-muted-foreground hover:bg-surface hover:text-foreground md:pointer-fine:h-8;
+	}
+	.nav-current {
+		@apply bg-muted text-foreground hover:bg-muted;
 	}
 
 	.btn {
@@ -128,7 +149,7 @@
 		@apply border-transparent px-2 font-normal text-muted-foreground hover:text-foreground;
 	}
 	.btn-icon {
-		@apply w-9 px-0;
+		@apply w-9 px-0 md:w-8;
 	}
 
 	/* 16 px on phones, because Safari zooms in on smaller ones. */
@@ -137,6 +158,11 @@
 		&:disabled {
 			@apply pointer-events-none opacity-45;
 		}
+	}
+	/* In a bar */
+	.input-quiet {
+		field-sizing: content;
+		@apply w-auto border-transparent bg-transparent pl-2 text-muted-foreground hover:border-transparent hover:bg-muted hover:text-foreground;
 	}
 	select.input {
 		appearance: none;
@@ -198,7 +224,10 @@
 	}
 	/* A list with a line between the entries */
 	.list {
-		@apply divide-y overflow-hidden rounded-lg border;
+		@apply overflow-hidden rounded-lg border;
+		& > * + * {
+			@apply border-t;
+		}
 	}
 	.table-frame {
 		@apply relative overflow-x-auto rounded-lg border;
@@ -221,9 +250,18 @@
 	.notice-danger {
 		@apply border-danger/40 text-danger;
 	}
+	/* Opens below the bar, at the right end. */
+	.menu {
+		@apply fixed inset-auto top-12 right-2 m-0 min-w-44 rounded-lg border bg-surface p-1 text-foreground lg:right-86;
+		box-shadow: 0 8px 24px rgb(0 0 0 / 0.25);
+		& :is(a, button) {
+			@apply flex h-11 w-full items-center rounded-md px-2.5 hover:bg-muted md:pointer-fine:h-8;
+		}
+	}
 	/* Black area for a camera picture or a video */
 	.screen {
-		@apply overflow-hidden rounded-lg bg-black text-neutral-400 ring-1 ring-border;
+		@apply overflow-hidden rounded-lg bg-black text-neutral-400;
+		box-shadow: 0 0 0 1px var(--border);
 	}
 
 	@media (width < 48rem), (pointer: coarse) {
