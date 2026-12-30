@@ -6,9 +6,10 @@ import numpy as np
 CELL = 32  # pixels, the step in which a YOLO model can change its size
 BLUR = 7  # pixels, against noise
 DIFFERENCE = 4  # levels of 255 after the blur
-MARGIN = 32  # pixels around a change, the detector finds less without surroundings
+# One cell around a change. The detector finds less without surroundings.
+MARGIN = np.ones((3, 3), np.uint8)
 RUN_COST = 16  # cells. One more run of the model costs as much as this area
-WHOLE_SHARE = 0.5  # when more than this changed, look at everything
+WHOLE_SHARE = 0.5  # when more than this changed, look at everything. More misses people at night
 Area = tuple[int, int, int, int]  # x1, y1, x2, y2
 
 
@@ -54,20 +55,19 @@ class Changes:
         if self._seen is None or self._seen.shape != picture.shape:
             self._seen = None
             return [(0, 0, w, h)]
-        b, g, r = cv2.split(cv2.absdiff(self._now, self._seen))
-        _, mask = cv2.threshold(cv2.max(cv2.max(b, g), r), DIFFERENCE, 255, cv2.THRESH_BINARY)
-        if not len(uncertain) and not cv2.countNonZero(mask):
+        difference = cv2.absdiff(self._now, self._seen)
+        rows, cols = h // CELL, w // CELL
+        most = difference.reshape(rows, CELL, cols, CELL * 3).max(axis=(1, 3))
+        cells = cv2.dilate((most > DIFFERENCE).astype(np.uint8), MARGIN)
+        if not len(uncertain) and not cells.any():
             return []
 
-        mask = cv2.dilate(mask, np.ones((2 * MARGIN + 1,) * 2, np.uint8))
-        rows, cols = h // CELL, w // CELL
-        cells = mask.reshape(rows, CELL, cols, CELL).max(axis=(1, 3))
         for box in uncertain:
-            cells[_cells(box)] = 255
+            cells[_cells(box)] = 1
         parts = [_cells(box) for box in known]
         while touched := [part for part in parts if cells[part].any()]:
             for part in touched:
-                cells[part] = 255
+                cells[part] = 1
             parts = [part for part in parts if part not in touched]
 
         count, _, stats, _ = cv2.connectedComponentsWithStats(cells)

@@ -1,6 +1,7 @@
 """The connection of one open page to a camera. All pages use this same protocol."""
 
 import asyncio
+import time
 
 from fastapi import WebSocket, WebSocketDisconnect
 
@@ -31,6 +32,7 @@ class Viewer:
         self._loop = asyncio.get_running_loop()
         self._queue: asyncio.Queue = asyncio.Queue(QUEUE_SIZE)
         self.wanted_width = 0  # 0 when the page did not ask for a picture
+        self.asked = 0.0  # when it last did, on the monotonic clock
         self.closed = False
 
     def send(self, message: dict) -> None:
@@ -86,5 +88,6 @@ class Viewer:
             while True:
                 size = await socket.receive_text()
                 self.wanted_width = PICTURE_WIDTH // 2 if size == "small" else PICTURE_WIDTH
+                self.asked = time.monotonic()
         except WebSocketDisconnect:
             self._put(None)

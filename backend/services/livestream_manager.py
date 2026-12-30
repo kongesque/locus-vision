@@ -160,7 +160,8 @@ class LiveStream:
                     self.stats.add_frame()
                     self._publish(result, now)
                 waiting = [(v, v.wanted_width) for v in self._viewers if v.wanted_width]
-                if not self._viewers:
+                # Pages in the background do not ask for pictures.
+                if not any(v.asked > started - 2 for v in self._viewers):
                     capture.next = max(capture.next, next_look)
                 if waiting:
                     boxes = self._boxes(result, frame)
