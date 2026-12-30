@@ -147,7 +147,9 @@ class ByteTrack:
         """
         self.frame += 1
         boxes, scores = detections[:, :4].astype(float), detections[:, 4].astype(float)
-        valid = np.isfinite(detections[:, :5]).all(axis=1) & (boxes[:, 2:] > boxes[:, :2]).all(axis=1)
+        valid = np.isfinite(detections[:, :5]).all(axis=1) & (boxes[:, 2:] > boxes[:, :2]).all(
+            axis=1
+        )
         high = np.flatnonzero(valid & (scores >= self.threshold))
         low = np.flatnonzero(valid & (scores < self.threshold))
         seen: list[tuple[int, int]] = []
@@ -212,8 +214,8 @@ class ByteTrack:
         if not visible or not lost:
             return
         drop = set()
-        for v, l in np.argwhere(_iou(visible, np.array([t.box for t in lost])) > 0.95):
-            a, b = visible[v], lost[l]
+        for i, j in np.argwhere(_iou(visible, np.array([t.box for t in lost])) > 0.95):
+            a, b = visible[i], lost[j]
             older_is_visible = a.frame - a.start_frame > b.frame - b.start_frame
             drop.add(id(b if older_is_visible else a))
         self.tracks = [t for t in self.tracks if id(t) not in drop]

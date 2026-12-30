@@ -30,7 +30,9 @@ class HttpCamera(BaseHTTPRequestHandler):
                 frame = np.zeros((120, 160, 3), dtype=np.uint8)
                 cv2.rectangle(frame, (i * 5 % 120, 30), (i * 5 % 120 + 40, 90), (255, 255, 255), -1)
                 picture = cv2.imencode(".jpg", frame)[1].tobytes()
-                head = f"--frame\r\nContent-Type: image/jpeg\r\nContent-Length: {len(picture)}\r\n\r\n"
+                head = (
+                    f"--frame\r\nContent-Type: image/jpeg\r\nContent-Length: {len(picture)}\r\n\r\n"
+                )
                 self.wfile.write(head.encode() + picture + b"\r\n")
                 time.sleep(0.03)
         except OSError:
@@ -52,7 +54,13 @@ def camera_url():
 @pytest.fixture
 def camera(api, camera_url, fake_model):
     zones = json.dumps([{"id": "z", "name": "Door", "points": SQUARE}])
-    body = {"id": "cam", "name": "Gate", "url": camera_url, "model_name": fake_model, "zones": zones}
+    body = {
+        "id": "cam",
+        "name": "Gate",
+        "url": camera_url,
+        "model_name": fake_model,
+        "zones": zones,
+    }
     assert api.post("/api/cameras", json=body).status_code == 200
     yield "cam"
     livestream_manager.stop_all()
@@ -150,11 +158,14 @@ def test_unknown_camera(api):
 def test_camera_crud(api, camera):
     assert api.post("/api/cameras", json={"id": "cam", "name": "Again"}).status_code == 409
     stream = start(api, camera)
-    assert api.put("/api/cameras/cam", json={"name": "Yard", "status": "active"}).json()["name"] == "Yard"
+    assert (
+        api.put("/api/cameras/cam", json={"name": "Yard", "status": "active"}).json()["name"]
+        == "Yard"
+    )
     assert livestream_manager.get("cam") is stream
     changed = api.put("/api/cameras/cam", json={"confidence_threshold": 0.4}).json()
     assert changed["confidence_threshold"] == 0.4
-    assert livestream_manager.get("cam") is None  # starts again with the new settings
+    assert livestream_manager.get("cam") not in (stream, None)  # started again
 
     assert [c["id"] for c in api.get("/api/cameras").json()] == ["cam"]
     assert api.delete("/api/cameras/cam").status_code == 200
@@ -163,10 +174,20 @@ def test_camera_crud(api, camera):
     assert api.get("/api/livestream/cam/recent-events").json() == {"events": []}
 
 
+def test_active_cameras_start_with_the_app(api, camera):
+    with api:
+        assert livestream_manager.get("cam") is None  # still a draft
+        api.put("/api/cameras/cam", json={"status": "active"})
+        assert livestream_manager.get("cam")
+    assert livestream_manager.get("cam") is None
+    with api:
+        wait_until(lambda: livestream_manager.get("cam").stats.total_frames > 2)
+
+
 def test_new_camera_keeps_its_threshold(api):
     body = {"name": "Cam", "url": "rtsp://x", "confidence_threshold": 0.6}
     camera = api.post("/api/cameras", json=body).json()
-    assert (camera["confidence_threshold"], camera["model_name"]) == (0.6, "yolo11n")
+    assert (camera["confidence_threshold"], camera["model_name"]) == (0.6, "yolo11n-int8")
 
 
 def test_preview_needs_a_camera_address(api):

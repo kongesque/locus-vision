@@ -9,8 +9,8 @@ import numpy as np
 from services.onnx_detector import DEFAULT_CONFIDENCE, get_detector
 from services.tracker import ByteTrack
 
-MOTION_WIDTH = 640  # frames are shrunk to this width to look for motion
-MOTION_PIXELS = 500  # changed pixels that count as motion
+MOTION_WIDTH = 320  # frames are shrunk to this width to look for motion
+MOTION_PIXELS = 60  # changed pixels that count as motion
 
 WHITE, BLACK = (255, 255, 255), (0, 0, 0)
 FONT = cv2.FONT_HERSHEY_SIMPLEX
@@ -158,7 +158,8 @@ class AnalyticsEngine:
 
     def _has_motion(self, frame: np.ndarray) -> bool:
         h, w = frame.shape[:2]
-        mask = self.motion.apply(cv2.resize(frame, (MOTION_WIDTH, max(1, MOTION_WIDTH * h // w))))
+        size = (MOTION_WIDTH, max(1, MOTION_WIDTH * h // w))
+        mask = self.motion.apply(cv2.resize(frame, size, interpolation=cv2.INTER_AREA))
         mask = cv2.dilate(cv2.erode(mask, None, iterations=1), None, iterations=2)
         return cv2.countNonZero(mask) >= MOTION_PIXELS
 
@@ -170,7 +171,12 @@ class AnalyticsEngine:
             boxes.append({**box, "dwell_time": dwell})
             self._last_seen[box["id"]] = now
         self.last_result = replace(
-            self.last_result, boxes=boxes, zone_events=[], line_events=[], track_events=[], alerts=[]
+            self.last_result,
+            boxes=boxes,
+            zone_events=[],
+            line_events=[],
+            track_events=[],
+            alerts=[],
         )
         return self.last_result
 
@@ -312,7 +318,13 @@ class AnalyticsEngine:
         for box in result.boxes:
             x1, y1 = int(box["x"]), int(box["y"])
             x2, y2 = int(box["x"] + box["w"]), int(box["y"] + box["h"])
-            color = (0, 140, 255) if box["in_zone"] else (0, 200, 0) if box["is_counted"] else (0, 0, 255)
+            color = (
+                (0, 140, 255)
+                if box["in_zone"]
+                else (0, 200, 0)
+                if box["is_counted"]
+                else (0, 0, 255)
+            )
             text = f"{box['label']} #{box['id']}"
             if box["dwell_time"] > 0:
                 text += f" {box['dwell_time']:.1f}s"
@@ -324,4 +336,6 @@ class AnalyticsEngine:
         lines = [(f"{z.name}: {result.zone_counts.get(z.id, 0)}", z.color) for z in self.zones]
         for i, (text, color) in enumerate(lines or [(f"Count: {result.total_count}", WHITE)]):
             for text_color, thickness in ((BLACK, 4), (color, 2)):
-                cv2.putText(frame, text, (20, 40 * (i + 1)), FONT, 1.0, text_color, thickness, cv2.LINE_AA)
+                cv2.putText(
+                    frame, text, (20, 40 * (i + 1)), FONT, 1.0, text_color, thickness, cv2.LINE_AA
+                )

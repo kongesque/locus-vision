@@ -1,5 +1,6 @@
 """DuckDB store for camera events: zone visits, line crossings and object positions."""
 
+import logging
 from datetime import datetime
 from pathlib import Path
 
@@ -7,6 +8,11 @@ import duckdb
 
 from config import settings
 from services.analytics_engine import FrameResult
+
+logger = logging.getLogger(__name__)
+
+POSITION_SECONDS = 2  # how often the position of an object is saved, for the heatmap
+LIMITS = {"memory_limit": "512MB", "threads": 2}  # leave room on a Raspberry Pi
 
 TABLES = {
     "zone_events": (
@@ -24,9 +30,25 @@ TABLES = {
 }
 
 
+def _open(path: Path) -> duckdb.DuckDBPyConnection:
+    try:
+        return duckdb.connect(str(path), config=LIMITS)
+    except duckdb.Error as e:
+        if "lock" in str(e):  # another copy of the app is running
+            raise
+        # Counting goes on with a new file after a damage, such as from a power cut.
+        broken = path.with_name(f"{path.stem}-broken-{datetime.now():%Y%m%d-%H%M%S}")
+        logger.error("Cannot open %s, moved it to %s: %s", path, broken, e)
+        path.rename(broken.with_suffix(".duckdb"))
+        wal = path.with_name(path.name + ".wal")
+        if wal.exists():
+            wal.rename(broken.with_suffix(".duckdb.wal"))
+        return duckdb.connect(str(path), config=LIMITS)
+
+
 class Telemetry:
-    def __init__(self, path: Path | str):
-        self._conn = duckdb.connect(str(path))
+    def __init__(self, path: Path):
+        self._conn = _open(path)
         for table, columns in TABLES.items():
             self._conn.execute(f"CREATE TABLE IF NOT EXISTS {table} ({columns})")
         self._conn.execute("DROP TABLE IF EXISTS hourly_zone_stats")  # from old versions, unused
@@ -58,6 +80,7 @@ class TelemetryBuffer:
     def __init__(self, camera_id: str):
         self.camera_id = camera_id
         self._rows: dict[str, list[tuple]] = {table: [] for table in TABLES}
+        self._position_saved: dict[int, float] = {}  # track -> time
 
     def add(self, result: FrameResult) -> None:
         for e in result.zone_events:
@@ -65,7 +88,9 @@ class TelemetryBuffer:
         for e in result.line_events:
             self._add("line_events", e, "line_id", "direction", "track_id")
         for e in result.track_events:
-            self._add("object_tracks", e, "track_id", "class_id", "x", "y")
+            if e["timestamp"] - self._position_saved.get(e["track_id"], 0.0) >= POSITION_SECONDS:
+                self._position_saved[e["track_id"]] = e["timestamp"]
+                self._add("object_tracks", e, "track_id", "class_id", "x", "y")
 
     def _add(self, table: str, event: dict, *keys: str) -> None:
         time = datetime.fromtimestamp(event["timestamp"])
@@ -73,6 +98,12 @@ class TelemetryBuffer:
 
     def flush(self) -> None:
         rows, self._rows = self._rows, {table: [] for table in TABLES}
+        newest = max(self._position_saved.values(), default=0.0)
+        self._position_saved = {
+            track: saved
+            for track, saved in self._position_saved.items()
+            if newest - saved < POSITION_SECONDS
+        }
         for table in TABLES:
             telemetry.insert(table, rows[table])
 

@@ -10,7 +10,8 @@
 	"scripts": {
 		"dev": "concurrently \"pnpm run dev:frontend\" \"pnpm run dev:backend\" --kill-others --prefix-colors \"bgBlue.bold,bgMagenta.bold\"",
 		"dev:frontend": "vite dev",
-		"dev:backend": "cd backend && source .venv/bin/activate && uvicorn main:app --reload",
+		"dev:backend": "cd backend && .venv/bin/python -m uvicorn main:app --reload --timeout-graceful-shutdown 1",
+		"start": "./start.sh",
 		"build": "vite build",
 		"preview": "vite preview",
 		"prepare": "svelte-kit sync || echo ''",
@@ -20,8 +21,7 @@
 		"format:check": "prettier --check .",
 		"format": "prettier --write .",
 		"test:unit": "vitest",
-		"test": "npm run test:unit -- --run",
-		"benchmark": "./scripts/benchmark.sh"
+		"test": "npm run test:unit -- --run"
 	},
 	"devDependencies": {
 		"@eslint/compat": "^2.0.2",

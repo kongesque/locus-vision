@@ -15,6 +15,9 @@ RELEASE_URL = "https://github.com/kongesque/locus-vision/releases/download/model
 
 # name -> (label, size in MB). The file is <name>.onnx in the release.
 CATALOG: dict[str, tuple[str, float]] = {
+    "yolo11n-int8": ("YOLO11 Nano INT8", 3.3),
+    "yolo11s-int8": ("YOLO11 Small INT8", 10.2),
+    "yolo11m-int8": ("YOLO11 Medium INT8", 21.1),
     "yolo11n": ("YOLO11 Nano", 10.7),
     "yolo11s": ("YOLO11 Small", 38.1),
     "yolo11m": ("YOLO11 Medium", 80.7),

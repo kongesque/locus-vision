@@ -4,8 +4,36 @@ All notable changes to Locus Vision are documented here.
 
 ## Unreleased
 
-- Fix tracking on fresh installs by pinning `supervision` below 0.31.
-- Download FP32 models instead of INT8, which found nothing. If you downloaded a model before, download it again in **Settings > Models**.
+This version is smaller, faster and more stable, above all on a Raspberry Pi. You have to sign in again after the upgrade.
+
+### New
+
+- INT8 models that work. On a Raspberry Pi 5, YOLO11 Nano is now about twice as fast as before.
+- One address: the web app on port 3000 also serves the API. Other devices in your network can use it without setup. Port 8000 is no longer open, so change the address if you use the API or Prometheus.
+- `./start.sh` runs the app without Docker. FFmpeg no longer has to be installed.
+- The class list comes from the model, so your own models show the right names.
+- Accounts with the role "viewer" can look at everything, but only admins can change cameras, models and videos.
+- Sessions last 30 days. Before, a page that stayed open stopped working after 15 minutes.
+- Cameras run all the time. They start with the app and reconnect by themselves. Before, a camera only counted after someone had opened its page.
+
+### Fixed
+
+- Zone events were repeated when nothing moved, objects that disappeared never left their zone, and live totals went down again.
+- Lines often counted the wrong direction.
+- Result videos played slower than the original, and videos with an odd size failed.
+- The daily archive overwrote older files of the same month.
+- Saving events could stop a camera for seconds.
+- Heatmaps were only right for 640×480 cameras.
+- Model upload accepted files the app cannot read.
+- Tracking failed on fresh installs, because a new `supervision` version removed the tracker. The app now has its own.
+
+### Removed
+
+- Hailo, CoreML (Mac), CUDA, FP16, TFLite and `.pt` support. Hailo never worked. Models now run with ONNX Runtime on the CPU.
+- ONVIF discovery, which found cameras but gave no video. USB cameras are still found.
+- Zone capacity alerts and "still in zone" events.
+- The settings `LOCUS_JWT_SECRET`, `LOCUS_CORS_*` and `ORIGIN`, which are no longer needed.
+- Some Prometheus metrics have new names, see `/api/metrics`.
 
 ## [0.1.0-beta.1] - 2026-09-04
 

@@ -61,7 +61,7 @@ def main() -> None:
     for name in names:
         times = measure(name, frames)
         p50, p99 = np.percentile(times, [50, 99])
-        print(f"| {name} | {1000 / np.mean(times):.1f} | {p50:.1f} ms | {p99:.1f} ms |", flush=True)
+        print(f"| {name} | {1000 / p50:.1f} | {p50:.1f} ms | {p99:.1f} ms |", flush=True)
 
 
 if __name__ == "__main__":

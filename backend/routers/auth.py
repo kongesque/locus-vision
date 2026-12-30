@@ -1,74 +1,61 @@
 """Sign up, sign in, sessions and sign out."""
 
 import sqlite3
-from datetime import datetime, timezone
-from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+import time
 
-from auth import (
-    hash_password,
-    verify_password,
-    needs_rehash,
-    create_access_token,
-    create_refresh_token,
-    decode_access_token,
-    decode_refresh_token,
-)
-from database import get_app_setting, get_db, get_user, has_users
-from config import settings
+from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.security import HTTPBearer
+
+from auth import hash_password, hash_token, new_token, verify_password
+from database import USER_COLUMNS, get_app_setting, get_db, get_user, has_users
 from models import (
+    MessageResponse,
+    SetupStatusResponse,
+    SignupStatusResponse,
+    TokenResponse,
     UserCreate,
     UserLogin,
     UserResponse,
-    TokenResponse,
-    SetupStatusResponse,
-    MessageResponse,
 )
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
+SESSION_DAYS = 30  # since the last visit
+MAX_LOGIN_ATTEMPTS = 5
+LOGIN_WINDOW_SECONDS = 300
+
 _bearer = HTTPBearer(auto_error=False)
-
-# ── Simple in-memory rate limiter ────────────────────────
-_login_attempts: dict[str, list[float]] = {}
+_failed_logins: dict[str, list[float]] = {}
 
 
-def _check_rate_limit(ip: str, max_attempts: int = 5, window: int = 300) -> bool:
-    """Returns True if request is allowed, False if rate limited."""
-    now = datetime.now(timezone.utc).timestamp()
-    attempts = _login_attempts.get(ip, [])
-    # Remove old attempts outside the window
-    attempts = [t for t in attempts if now - t < window]
-    _login_attempts[ip] = attempts
-    return len(attempts) < max_attempts
+# ── Dependencies ─────────────────────────────────────────────────
 
 
-def _record_attempt(ip: str):
-    """Record a login attempt for rate limiting."""
-    now = datetime.now(timezone.utc).timestamp()
-    if ip not in _login_attempts:
-        _login_attempts[ip] = []
-    _login_attempts[ip].append(now)
+def get_token(request: Request, credentials=Depends(_bearer)) -> str | None:
+    """From the Authorization header or the cookie of the web app."""
+    return credentials.credentials if credentials else request.cookies.get("access_token")
 
 
-# ── Dependencies ─────────────────────────────────────────
-
-async def get_current_user(
-    request: Request,
-    credentials: HTTPAuthorizationCredentials | None = Depends(_bearer),
-):
-    """Extract and validate the current user from a bearer token or HttpOnly cookie."""
-    token = credentials.credentials if credentials else request.cookies.get("access_token")
+async def get_current_user(token: str | None = Depends(get_token)) -> dict:
     if not token:
         raise HTTPException(status_code=401, detail="Not authenticated")
-
-    payload = decode_access_token(token)
-    if not payload:
-        raise HTTPException(status_code=401, detail="Invalid or expired token")
-
-    user = await get_user(int(payload["sub"]))
-    if not user or not user["is_active"]:
-        raise HTTPException(status_code=401, detail="User not found or inactive")
+    async with get_db() as db:
+        cursor = await db.execute(
+            f"SELECT {USER_COLUMNS}, expires_at < datetime('now', ?) AS extend "
+            "FROM sessions JOIN users ON users.id = user_id "
+            "WHERE token_hash = ? AND expires_at > datetime('now') AND is_active",
+            (f"+{SESSION_DAYS - 1} days", hash_token(token)),
+        )
+        row = await cursor.fetchone()
+        if not row:
+            raise HTTPException(status_code=401, detail="Session expired")
+        user = dict(row)
+        if user.pop("extend"):
+            await db.execute(
+                "UPDATE sessions SET expires_at = datetime('now', ?) WHERE token_hash = ?",
+                (f"+{SESSION_DAYS} days", hash_token(token)),
+            )
+            await db.commit()
     return user
 
 
@@ -78,43 +65,42 @@ async def require_admin(user: dict = Depends(get_current_user)) -> dict:
     return user
 
 
-# ── Endpoints ────────────────────────────────────────────
+# ── Routes ───────────────────────────────────────────────────────
+
 
 @router.get("/setup-status", response_model=SetupStatusResponse)
 async def setup_status():
-    """Check if initial setup is needed (no users exist)."""
-    users_exist = await has_users()
-    return SetupStatusResponse(needs_setup=not users_exist)
+    """Without users, the web app asks for the first admin account."""
+    return {"needs_setup": not await has_users()}
 
 
-@router.get("/signup-status")
+@router.get("/signup-status", response_model=SignupStatusResponse)
 async def signup_status():
-    """Check if public signup is allowed (public endpoint)."""
-    allow_signup = await get_app_setting("allow_signup", "false")
-    return {"allow_signup": allow_signup == "true"}
+    return {"allow_signup": await get_app_setting("allow_signup") == "true"}
 
 
 @router.post("/register", response_model=UserResponse, status_code=201)
-async def register(
-    data: UserCreate,
-    request: Request,
-    credentials: HTTPAuthorizationCredentials | None = Depends(_bearer),
-):
+async def register(data: UserCreate, token: str | None = Depends(get_token)):
     """
     Create an account. The first one is the admin, the others are viewers.
     After the first account this needs an admin, or signup must be enabled.
     """
     first = not await has_users()
     if not first and await get_app_setting("allow_signup") != "true":
-        if not credentials:
+        if not token:
             raise HTTPException(status_code=403, detail="Public registration is disabled")
-        await require_admin(await get_current_user(request, credentials))
+        await require_admin(await get_current_user(token))
 
     async with get_db() as db:
         try:
             cursor = await db.execute(
                 "INSERT INTO users (email, name, password_hash, role) VALUES (?, ?, ?, ?)",
-                (data.email, data.name, hash_password(data.password), "admin" if first else "viewer"),
+                (
+                    data.email,
+                    data.name,
+                    hash_password(data.password),
+                    "admin" if first else "viewer",
+                ),
             )
         except sqlite3.IntegrityError:
             raise HTTPException(status_code=409, detail="Email already registered")
@@ -124,131 +110,48 @@ async def register(
 
 @router.post("/login", response_model=TokenResponse)
 async def login(data: UserLogin, request: Request):
-    """Authenticate user and return JWT tokens."""
-    client_ip = request.client.host if request.client else "unknown"
-
-    # Rate limiting
-    if not _check_rate_limit(
-        client_ip,
-        max_attempts=settings.login_max_attempts,
-        window=settings.login_lockout_seconds,
-    ):
+    """Start a session. The token goes in the Authorization header or the access_token cookie."""
+    # The web server passes on the address of the visitor.
+    visitor = request.client.host if request.client else ""
+    since = time.monotonic() - LOGIN_WINDOW_SECONDS
+    failed = [t for t in _failed_logins.get(visitor, []) if t > since]
+    if len(failed) >= MAX_LOGIN_ATTEMPTS:
         raise HTTPException(
-            status_code=429,
-            detail="Too many login attempts. Please try again later.",
+            status_code=429, detail="Too many login attempts. Please try again later."
         )
 
     async with get_db() as db:
         cursor = await db.execute(
-            "SELECT id, email, name, password_hash, role, is_active FROM users WHERE email = ?",
-            (data.email,),
+            "SELECT id, password_hash, is_active FROM users WHERE email = ?", (data.email.strip(),)
         )
         user = await cursor.fetchone()
-
-        if not user or not verify_password(data.password, user[3]):
-            _record_attempt(client_ip)
+        if not user or not verify_password(data.password, user["password_hash"]):
+            _failed_logins[visitor] = [*failed, time.monotonic()]
             raise HTTPException(status_code=401, detail="Invalid email or password")
-
-        if not user[5]:  # is_active
+        if not user["is_active"]:
             raise HTTPException(status_code=403, detail="Account is deactivated")
+        _failed_logins.pop(visitor, None)
 
-        user_id = user[0]
-        role = user[4]
-        _login_attempts.pop(client_ip, None)
-
-        # Rehash password if Argon2 params have changed
-        if needs_rehash(user[3]):
-            new_hash = hash_password(data.password)
-            await db.execute(
-                "UPDATE users SET password_hash = ?, updated_at = datetime('now') WHERE id = ?",
-                (new_hash, user_id),
-            )
-            await db.commit()
-
-        # Create tokens
-        access_token = create_access_token(user_id, role)
-        refresh_token = create_refresh_token(user_id)
-
-        # Store refresh token hash in sessions
-        refresh_hash = hash_password(refresh_token)
+        token = new_token()
+        await db.execute("DELETE FROM sessions WHERE expires_at <= datetime('now')")
         await db.execute(
-            """INSERT INTO sessions (user_id, refresh_token_hash, expires_at)
-               VALUES (?, ?, datetime('now', ?))""",
-            (user_id, refresh_hash, f"+{settings.refresh_token_expire_days} days"),
+            "INSERT INTO sessions (token_hash, user_id, expires_at) "
+            "VALUES (?, ?, datetime('now', ?))",
+            (hash_token(token), user["id"], f"+{SESSION_DAYS} days"),
         )
         await db.commit()
-
-        return TokenResponse(access_token=access_token, refresh_token=refresh_token)
-
-
-@router.post("/refresh", response_model=TokenResponse)
-async def refresh_token(request: Request):
-    """Refresh access token using a valid refresh token."""
-    body = await request.json()
-    token = body.get("refresh_token")
-    if not token:
-        raise HTTPException(status_code=400, detail="Refresh token required")
-
-    payload = decode_refresh_token(token)
-    if not payload:
-        raise HTTPException(status_code=401, detail="Invalid or expired refresh token")
-
-    user_id = int(payload["sub"])
-
-    async with get_db() as db:
-        # Verify user exists and is active
-        cursor = await db.execute(
-            "SELECT id, role, is_active FROM users WHERE id = ?", (user_id,)
-        )
-        user = await cursor.fetchone()
-        if not user or not user[2]:
-            raise HTTPException(status_code=401, detail="User not found or inactive")
-
-        # A signed refresh token is not enough: it must still belong to an
-        # active server-side session so logout/revocation takes effect.
-        await db.execute(
-            "DELETE FROM sessions WHERE user_id = ? AND expires_at <= datetime('now')",
-            (user_id,),
-        )
-        cursor = await db.execute(
-            "SELECT id, refresh_token_hash FROM sessions WHERE user_id = ?",
-            (user_id,),
-        )
-        sessions = await cursor.fetchall()
-        session_id = next(
-            (session[0] for session in sessions if verify_password(token, session[1])),
-            None,
-        )
-        if session_id is None:
-            raise HTTPException(status_code=401, detail="Refresh session is no longer active")
-
-        # Create new tokens (rotation)
-        new_access = create_access_token(user[0], user[1])
-        new_refresh = create_refresh_token(user[0])
-
-        # Rotate only the matching session, preserving other signed-in devices.
-        await db.execute("DELETE FROM sessions WHERE id = ?", (session_id,))
-        refresh_hash = hash_password(new_refresh)
-        await db.execute(
-            """INSERT INTO sessions (user_id, refresh_token_hash, expires_at)
-               VALUES (?, ?, datetime('now', ?))""",
-            (user_id, refresh_hash, f"+{settings.refresh_token_expire_days} days"),
-        )
-        await db.commit()
-
-        return TokenResponse(access_token=new_access, refresh_token=new_refresh)
+    return {"access_token": token}
 
 
 @router.post("/logout", response_model=MessageResponse)
-async def logout(current_user: dict = Depends(get_current_user)):
-    """Logout by invalidating all sessions for the user."""
+async def logout(token: str | None = Depends(get_token)):
+    """End this session. Other devices stay signed in."""
     async with get_db() as db:
-        await db.execute("DELETE FROM sessions WHERE user_id = ?", (current_user["id"],))
+        await db.execute("DELETE FROM sessions WHERE token_hash = ?", (hash_token(token or ""),))
         await db.commit()
-        return MessageResponse(message="Logged out successfully")
+    return {"message": "Logged out successfully"}
 
 
 @router.get("/me", response_model=UserResponse)
-async def get_me(current_user: dict = Depends(get_current_user)):
-    """Get current authenticated user info."""
-    return current_user
+async def get_me(user: dict = Depends(get_current_user)):
+    return user

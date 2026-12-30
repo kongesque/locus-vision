@@ -1,5 +1,4 @@
 import json
-import shutil
 
 import cv2
 import pytest
@@ -7,8 +6,6 @@ from conftest import make_video
 
 from config import settings
 from services.job_queue import VideoJobQueue, task_file
-
-needs_ffmpeg = pytest.mark.skipif(not shutil.which("ffmpeg"), reason="ffmpeg is missing")
 
 
 def upload(api, video, task_id="task-1", **form):
@@ -25,7 +22,6 @@ def run_next(api, task_id="task-1") -> dict:
     return api.get(f"/api/video/{task_id}/status").json()
 
 
-@needs_ffmpeg
 def test_process_a_video(api, fake_model, tmp_path):
     # An odd size, and 30 fps in but 12 fps out
     video = make_video(tmp_path / "v.mp4", frames=60, fps=30, size=(161, 121))

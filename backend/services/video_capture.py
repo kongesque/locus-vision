@@ -3,6 +3,7 @@
 import fcntl
 import struct
 import threading
+import time
 from pathlib import Path
 
 import cv2
@@ -10,11 +11,12 @@ import numpy as np
 
 NETWORK_SCHEMES = ("rtsp://", "rtsps://", "http://", "https://")
 TIMEOUT_MS = 10_000
+MAX_AGE_SECONDS = 0.1
 
 
 class LiveCapture:
     """
-    Opens and reads a camera in its own thread and only keeps the newest frame,
+    Opens and reads a camera in its own thread and only keeps a fresh frame,
     so a slow detector does not fall behind the camera.
     """
 
@@ -27,8 +29,16 @@ class LiveCapture:
 
     def _reader(self, *source) -> None:
         capture = cv2.VideoCapture(*source)
+        taken = 0.0
         while self._running:
-            ok, frame = capture.read()
+            ok = capture.grab()
+            # Converting a picture costs more than decoding it, so skip what nobody needs.
+            if ok and self._frame is not None and time.monotonic() - taken < MAX_AGE_SECONDS:
+                continue
+            frame = None
+            if ok:
+                ok, frame = capture.retrieve()
+                taken = time.monotonic()
             with self._changed:
                 self._running = self._running and ok
                 self._frame = frame if ok else None
@@ -52,7 +62,12 @@ class LiveCapture:
 def open_capture(source: str) -> LiveCapture:
     """Open a stream URL or a local camera (/dev/video0 or 0). Does not wait for it."""
     if source.startswith(NETWORK_SCHEMES):
-        timeouts = [cv2.CAP_PROP_OPEN_TIMEOUT_MSEC, TIMEOUT_MS, cv2.CAP_PROP_READ_TIMEOUT_MSEC, TIMEOUT_MS]
+        timeouts = [
+            cv2.CAP_PROP_OPEN_TIMEOUT_MSEC,
+            TIMEOUT_MS,
+            cv2.CAP_PROP_READ_TIMEOUT_MSEC,
+            TIMEOUT_MS,
+        ]
         return LiveCapture(source, cv2.CAP_FFMPEG, timeouts)
     if source.isdigit():
         return LiveCapture(int(source))

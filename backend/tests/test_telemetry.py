@@ -7,7 +7,7 @@ import duckdb
 from config import settings
 from services.analytics_engine import FrameResult
 from services.archiver import Archiver
-from services.telemetry import TelemetryBuffer, telemetry
+from services.telemetry import Telemetry, TelemetryBuffer, telemetry
 
 DAY = datetime(2026, 3, 1)
 
@@ -32,7 +32,13 @@ def test_buffer_writes_all_events():
     buffer.add(
         FrameResult(
             zone_events=[
-                {"timestamp": 1.0, "zone_id": "z", "event_type": "enter", "track_id": 1, "dwell_time": 0.0}
+                {
+                    "timestamp": 1.0,
+                    "zone_id": "z",
+                    "event_type": "enter",
+                    "track_id": 1,
+                    "dwell_time": 0.0,
+                }
             ],
             line_events=[{"timestamp": 2.0, "line_id": "l", "direction": "in", "track_id": 1}],
             track_events=[{"timestamp": 3.0, "track_id": 1, "class_id": 2, "x": 0.5, "y": 0.5}],
@@ -44,6 +50,30 @@ def test_buffer_writes_all_events():
     assert telemetry.query("FROM zone_events") == [(time(1), "cam1", "z", "enter", 1, 0.0)]
     assert telemetry.query("FROM line_events") == [(time(2), "cam1", "l", "in", 1)]
     assert telemetry.query("FROM object_tracks") == [(time(3), "cam1", 1, 2, 0.5, 0.5)]
+
+
+def test_positions_are_saved_every_two_seconds():
+    buffer = TelemetryBuffer("cam1")
+    for i in range(50):  # 5 seconds, 2 objects
+        events = [
+            {"timestamp": 10 + i / 10, "track_id": t, "class_id": 0, "x": 0, "y": 0} for t in (1, 2)
+        ]
+        buffer.add(FrameResult(track_events=events))
+        if i == 25:
+            buffer.flush()
+    buffer.flush()
+    assert telemetry.query(
+        "SELECT track_id, count(*) FROM object_tracks GROUP BY 1 ORDER BY 1"
+    ) == [(1, 3), (2, 3)]
+
+
+def test_damaged_file_is_replaced(tmp_path):
+    path = tmp_path / "t.duckdb"
+    path.write_bytes(b"damaged" * 5000)
+    store = Telemetry(path)
+    assert store.query("SELECT count(*) FROM zone_events") == [(0,)]
+    store.close()
+    assert len(list(tmp_path.glob("t-broken-*.duckdb"))) == 1
 
 
 def test_peak_hours(api):
@@ -86,7 +116,11 @@ def test_times_with_a_time_zone(api):
 
 
 def test_heatmap(api):
-    rows = [(DAY, "cam1", 1, 0, 0.25, 0.5), (DAY, "cam1", 1, 0, 640.0, 300.0), (DAY, "cam2", 1, 0, 0.1, 0.1)]
+    rows = [
+        (DAY, "cam1", 1, 0, 0.25, 0.5),
+        (DAY, "cam1", 1, 0, 640.0, 300.0),
+        (DAY, "cam2", 1, 0, 0.1, 0.1),
+    ]
     telemetry.insert("object_tracks", rows)
     assert query(api, "heatmap", camera_id="cam1") == {"points": [{"x": 0.25, "y": 0.5}]}
 
@@ -102,7 +136,9 @@ def test_archive_keeps_every_row():
 
     files = list(settings.archives_dir.glob("zone_events_*.parquet"))
     assert len(files) == 2
-    saved = duckdb.sql(f"SELECT camera_id, count(*) FROM '{settings.archives_dir}/*.parquet' GROUP BY 1")
+    saved = duckdb.sql(
+        f"SELECT camera_id, count(*) FROM '{settings.archives_dir}/*.parquet' GROUP BY 1"
+    )
     assert sorted(saved.fetchall()) == [("first", 4), ("second", 4)]
     assert telemetry.query("SELECT DISTINCT camera_id FROM zone_events") == [("cam1",)]
 

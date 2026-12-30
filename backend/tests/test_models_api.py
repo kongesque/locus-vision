@@ -15,12 +15,14 @@ def no_old_jobs():
 
 
 def upload(api, path, filename=None):
-    return api.post("/api/models/upload", files={"file": (filename or path.name, path.read_bytes())})
+    return api.post(
+        "/api/models/upload", files={"file": (filename or path.name, path.read_bytes())}
+    )
 
 
 def test_list(api, fake_model):
     result = api.get("/api/models").json()
-    assert result["default_model"] == "yolo11n"
+    assert result["default_model"] == "yolo11n-int8"
     models = {m["name"]: m for m in result["models"]}
     assert not models["yolo11n"]["installed"] and not models["yolo11n"]["custom"]
     assert models["fake"]["installed"] and models["fake"]["custom"]

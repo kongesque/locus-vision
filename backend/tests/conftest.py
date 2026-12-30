@@ -49,16 +49,17 @@ def clean_data():
 def anonymous():
     """The API without a signed-in user."""
     from main import app
-    from routers.auth import _login_attempts
+    from routers.auth import _failed_logins
 
-    _login_attempts.clear()
+    _failed_logins.clear()
     return TestClient(app)
 
 
-def sign_in(client: TestClient, email: str) -> dict:
-    tokens = client.post("/api/auth/login", json={"email": email, "password": "beta-pass-123"}).json()
-    client.headers["Authorization"] = f"Bearer {tokens['access_token']}"
-    return tokens
+def sign_in(client: TestClient, email: str) -> str:
+    res = client.post("/api/auth/login", json={"email": email, "password": "beta-pass-123"})
+    token = res.json()["access_token"]
+    client.headers["Authorization"] = f"Bearer {token}"
+    return token
 
 
 @pytest.fixture
