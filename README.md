@@ -22,7 +22,7 @@ Locus Vision turns your own cameras into sensors. It tells you how many people o
 ## Why Locus Vision
 
 - **A sensor, not a recorder.** It keeps numbers about a place. Live video is never recorded and never leaves your network, and it does not recognize faces.
-- **Light by default.** One server, one port and one database file. On a Raspberry Pi 5 it uses about 125 MB of memory when idle and 245 MB with one camera.
+- **Light by default.** One server, one port and one database file. On a Raspberry Pi 5 it uses about 125 MB of memory when idle and 200 MB with one camera.
 
 If you need recordings, security alerts or Home Assistant, [Frigate](https://frigate.video) is the better choice.
 

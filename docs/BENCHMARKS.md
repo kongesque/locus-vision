@@ -42,7 +42,7 @@ Does it still count the same? We replayed videos with known people at the speed 
 
 F1 counts both missed and false events, and 100% is perfect. "People found" is the share of people with a box at a given moment. It is lower in quiet scenes: a person who is hard to see gets fewer tries.
 
-4K cameras get fewer looks than before, about 4 per second and not 6. Use the smaller second stream of such a camera.
+A camera with a smaller stream needs less: 960×540 in place of 1080p takes 93% of processor time and not 105% in the normal scene. 4K cameras get fewer looks than before, about 4 per second and not 6. Use their smaller second stream.
 
 ## Tracking
 
