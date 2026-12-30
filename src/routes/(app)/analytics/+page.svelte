@@ -91,22 +91,21 @@
 <Page title="Analytics">
 	{#snippet actions()}
 		{#if cameras?.length}
-			<label class="field min-w-0 flex-1 text-xs text-muted-foreground">
-				Camera
-				<select class="input max-w-64 text-foreground" bind:value={cameraId} title={camera?.name}>
-					{#each cameras as { id, name } (id)}
-						<option value={id}>{name}</option>
-					{/each}
-				</select>
-			</label>
-			<label class="field text-xs text-muted-foreground">
-				Period
-				<select class="input w-auto text-foreground" bind:value={hours}>
-					{#each PERIODS as period (period.hours)}
-						<option value={period.hours}>{period.label}</option>
-					{/each}
-				</select>
-			</label>
+			<select
+				class="input input-quiet max-w-64 min-w-0"
+				aria-label="Camera"
+				title={camera?.name}
+				bind:value={cameraId}
+			>
+				{#each cameras as { id, name } (id)}
+					<option value={id}>{name}</option>
+				{/each}
+			</select>
+			<select class="input input-quiet" aria-label="Period" bind:value={hours}>
+				{#each PERIODS as period (period.hours)}
+					<option value={period.hours}>{period.label}</option>
+				{/each}
+			</select>
 		{/if}
 	{/snippet}
 

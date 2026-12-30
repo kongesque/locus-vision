@@ -24,6 +24,11 @@
 			['rect', { x: '4', y: '4', width: '16', height: '16', rx: '2' }],
 			['rect', { x: '8', y: '8', width: '8', height: '8', rx: '1' }]
 		],
+		ellipsis: [
+			['circle', { cx: '12', cy: '12', r: '1' }],
+			['circle', { cx: '19', cy: '12', r: '1' }],
+			['circle', { cx: '5', cy: '12', r: '1' }]
+		],
 		film: [
 			['rect', { width: '18', height: '18', x: '3', y: '3', rx: '2' }],
 			['path', { d: 'M7 3v18' }],
@@ -56,6 +61,10 @@
 		'panel-left': [
 			['rect', { width: '18', height: '18', x: '3', y: '3', rx: '2' }],
 			['path', { d: 'M9 3v18' }]
+		],
+		plus: [
+			['path', { d: 'M5 12h14' }],
+			['path', { d: 'M12 5v14' }]
 		],
 		settings: [
 			[

@@ -1,14 +1,11 @@
 import { expect, it } from 'vitest';
-import { formatClock, formatDuration, formatMb, parseUtc, relativeTime } from './format.ts';
+import { formatClock, formatDuration, formatMb, formatTime, parseUtc } from './format.ts';
 
-it('relativeTime', () => {
-	const now = 1_000_000_000_000;
-	const ago = (seconds: number) => relativeTime(now / 1000 - seconds, now);
-	expect(ago(-5)).toBe('just now');
-	expect(ago(59)).toBe('just now');
-	expect(ago(60)).toBe('1 min ago');
-	expect(ago(3600 * 2)).toBe('2 h ago');
-	expect(ago(86400 * 3)).toBe('3 d ago');
+it('formatTime shows the date of events that are older than a day', () => {
+	const now = new Date(2026, 0, 2, 13, 4, 5).getTime();
+	expect(formatTime(new Date(now), now)).toBe('13:04:05');
+	expect(formatTime(new Date(now - 86_400_000), now)).toMatch(/1/);
+	expect(formatTime(new Date(now - 86_400_000), now)).not.toContain(':');
 });
 
 it('formatClock', () => {

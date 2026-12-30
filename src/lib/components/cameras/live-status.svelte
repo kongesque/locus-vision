@@ -6,7 +6,9 @@
 </script>
 
 {#if live.state === 'live'}
-	<Status kind="success">Live{live.fps ? ` · ${live.fps.toFixed(1)} fps` : ''}</Status>
+	<Status kind="success">
+		Live{#if live.fps}<span class="max-sm:hidden">· {live.fps.toFixed(1)} fps</span>{/if}
+	</Status>
 {:else if live.state === 'connecting'}
 	<Status kind="warning">Connecting</Status>
 {:else}

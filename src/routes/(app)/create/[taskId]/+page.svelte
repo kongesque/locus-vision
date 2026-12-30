@@ -3,6 +3,7 @@
 	import { page } from '$app/state';
 	import { Action } from '#lib/action.svelte.ts';
 	import { api, errorMessage, upload } from '#lib/api.ts';
+	import { refreshCameras } from '#lib/cameras.svelte.ts';
 	import CameraPreview from '#lib/components/cameras/camera-preview.svelte';
 	import ClassPicker from '#lib/components/editor/class-picker.svelte';
 	import DetectionSettings from '#lib/components/editor/detection-settings.svelte';
@@ -110,6 +111,7 @@
 	async function saveCamera() {
 		const json = { ...settings(), status: 'active' };
 		await api(`/api/cameras/${id}`, { method: 'PUT', json });
+		refreshCameras();
 		await goto(`/livestream/${id}`);
 	}
 
