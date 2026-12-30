@@ -17,7 +17,7 @@ This version is smaller, faster and more stable, above all on a Raspberry Pi. Af
 - Accounts with the role "viewer" can look at everything, but only admins can change cameras, models and videos.
 - Sessions last 30 days. Before, a page that stayed open stopped working after 15 minutes.
 - Live pictures are faster and more reliable. All cameras play at the same time, where a browser stopped after a few before. A slow network gets fewer pictures instead of late ones, and the page connects again by itself after a power cut.
-- A new, calmer look. The pictures are as large as the window allows, the counts are next to them, and your cameras are in the sidebar.
+- A new, calmer look. The pictures are as large as the window allows, the counts are next to them, your cameras are in the sidebar, and the settings open on top of the page.
 - The browser draws the boxes and names on a live picture, so they are sharp on every screen.
 - The app opens on your cameras, with the count of each one. The overview page only repeated other pages and is gone.
 - Cameras run all the time. They start with the app and reconnect by themselves. Before, a camera only counted after someone had opened its page.

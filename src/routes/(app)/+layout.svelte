@@ -1,9 +1,10 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { refreshCameras } from '#lib/cameras.svelte.ts';
+	import SettingsDialog from '#lib/components/settings/settings-dialog.svelte';
 	import Sidebar from '#lib/components/sidebar.svelte';
 
-	let { children } = $props();
+	let { data, children } = $props();
 
 	// The Cameras page loads them itself.
 	if (page.url.pathname !== '/livestream') refreshCameras();
@@ -22,3 +23,4 @@
 		{#key page.params.taskId}{@render children()}{/key}
 	</main>
 </div>
+<SettingsDialog user={data.user} />

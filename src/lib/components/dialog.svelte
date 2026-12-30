@@ -4,10 +4,12 @@
 	interface Props {
 		open: boolean;
 		title: string;
+		/** Fills its box itself, without the title and the space around it. */
+		large?: boolean;
 		children: Snippet;
 	}
 
-	let { open = $bindable(), title, children }: Props = $props();
+	let { open = $bindable(), title, large = false, children }: Props = $props();
 	let dialog = $state<HTMLDialogElement>();
 
 	$effect(() => {
@@ -29,13 +31,18 @@
 
 <dialog
 	bind:this={dialog}
-	class="m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-lg border bg-surface p-5 text-foreground"
+	class={[
+		'm-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] rounded-lg border text-foreground',
+		large
+			? 'h-160 max-w-3xl overflow-hidden bg-background'
+			: 'max-w-md overflow-y-auto bg-surface p-5'
+	]}
 	aria-label={title}
 	onclose={() => (open = false)}
 	onpointerdown={closeOnBackdrop}
 >
 	{#if open}
-		<h2 class="mb-4 text-base font-medium">{title}</h2>
+		{#if !large}<h2 class="mb-4 text-base font-medium">{title}</h2>{/if}
 		{@render children()}
 	{/if}
 </dialog>

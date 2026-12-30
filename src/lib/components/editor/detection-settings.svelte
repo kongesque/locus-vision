@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { settings } from '#lib/settings.svelte.ts';
 	import type { Model } from '#lib/types.ts';
 
 	interface Props {
@@ -33,7 +34,9 @@
 {#if !isInstalled}
 	<p class="notice">
 		This model is not installed.
-		<a class="link" href="/settings?tab=models">Install it in the settings</a> or choose another one.
+		<button class="link" onclick={() => (settings.tab = 'models')}>
+			Install it in the settings
+		</button> or choose another one.
 	</p>
 {/if}
 <label class="field">

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import Icon, { type IconName } from '#lib/components/icon.svelte';
 	import { cameras } from '#lib/cameras.svelte.ts';
+	import { settings } from '#lib/settings.svelte.ts';
 	import { page } from '$app/state';
 	import Logo from './logo.svelte';
 
@@ -8,8 +9,7 @@
 		{ href: '/livestream', label: 'Cameras', icon: 'video' },
 		{ href: '/video-analytics', label: 'Videos', icon: 'film' },
 		{ href: '/analytics', label: 'Analytics', icon: 'chart-column' },
-		{ href: '/system', label: 'System', icon: 'cpu' },
-		{ href: '/settings', label: 'Settings', icon: 'settings' }
+		{ href: '/system', label: 'System', icon: 'cpu' }
 	];
 	const KEY = 'sidebar';
 
@@ -35,7 +35,7 @@
 
 {#snippet nav(withText: boolean, desktop = false)}
 	{const inList = $derived(withText && running.some((c) => c.id === page.params.taskId))}
-	<nav class="grid grid-cols-1 gap-5 overflow-y-auto px-2 pb-2" aria-label="Main">
+	<nav class="grid flex-1 grid-cols-1 content-start gap-5 overflow-y-auto px-2" aria-label="Main">
 		<ul class="grid grid-cols-1 gap-0.5">
 			{#each links as { href, label, icon } (href)}
 				<li>
@@ -81,6 +81,22 @@
 			</section>
 		{/if}
 	</nav>
+	<div class="p-2">
+		<button
+			class="nav-link w-full"
+			aria-label={withText ? undefined : 'Settings'}
+			title={desktop ? 'Settings' : undefined}
+			onclick={() => {
+				menu?.close();
+				settings.tab = 'account';
+			}}
+		>
+			<Icon name="settings" />
+			{#if withText}<span class={desktop ? 'sr-only lg:not-sr-only' : undefined}>
+					Settings
+				</span>{/if}
+		</button>
+	</div>
 {/snippet}
 
 <aside
@@ -124,15 +140,17 @@
 	aria-label="Menu"
 	onclick={(e) => e.target === menu && menu.close()}
 >
-	<div class="flex h-12 items-center justify-between px-2">
-		<Logo class="mx-2 size-6" />
-		<button
-			class="btn btn-quiet btn-icon"
-			aria-label="Close the menu"
-			onclick={() => menu?.close()}
-		>
-			<Icon name="x" />
-		</button>
+	<div class="flex h-full flex-col">
+		<div class="flex h-12 shrink-0 items-center justify-between px-2">
+			<Logo class="mx-2 size-6" />
+			<button
+				class="btn btn-quiet btn-icon"
+				aria-label="Close the menu"
+				onclick={() => menu?.close()}
+			>
+				<Icon name="x" />
+			</button>
+		</div>
+		{@render nav(true)}
 	</div>
-	{@render nav(true)}
 </dialog>
