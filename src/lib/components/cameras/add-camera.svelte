@@ -66,15 +66,17 @@
 					<option value={camera.device}>{camera.name} ({camera.device})</option>
 				{/each}
 			</select>
-			<span class="note" role="status">
-				{#if search.busy}
-					Looking for USB cameras
-				{:else if search.error}
-					{search.error}
-				{:else if usbCameras.length === 0}
-					No USB camera found
-				{/if}
-			</span>
+			{#if search.busy || search.error || usbCameras.length === 0}
+				<span class="note" role="status">
+					{#if search.busy}
+						Looking for USB cameras
+					{:else if search.error}
+						{search.error}
+					{:else}
+						No USB camera found
+					{/if}
+				</span>
+			{/if}
 		</label>
 		{#if source === NETWORK}
 			<div class="flex items-end gap-2">

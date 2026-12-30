@@ -29,11 +29,11 @@
 		<li>
 			<div class="flex items-center gap-1">
 				<button
-					class="flex min-h-10 min-w-0 flex-1 items-center gap-2 text-left"
+					class="flex min-h-11 min-w-0 flex-1 items-center gap-2 text-left md:min-h-9"
 					aria-expanded={isOpen}
 					onclick={() => (selectedId = isOpen ? null : zone.id)}
 				>
-					<span class="size-2 shrink-0 rounded-full" style:background-color={zone.color}></span>
+					<span class="size-2 shrink-0 rounded-xs" style:background-color={zone.color}></span>
 					<span class={['truncate', isOpen && 'font-medium']}>{zone.name}</span>
 					<span class="note ml-auto max-w-1/2 truncate">
 						{zone.classes.join(', ') || 'All objects'}

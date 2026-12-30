@@ -182,7 +182,8 @@
 		field-sizing: content;
 		@apply w-auto border-transparent bg-transparent pl-2 text-muted-foreground hover:border-transparent hover:bg-muted hover:text-foreground;
 	}
-	select.input {
+	select.input,
+	summary.input {
 		appearance: none;
 		padding-right: 1.75rem;
 		background: right 0.6rem center / 0.75rem no-repeat
