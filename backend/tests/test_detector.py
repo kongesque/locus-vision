@@ -9,11 +9,11 @@ from services.onnx_detector import OnnxDetector, get_detector, letterbox, model_
 
 def test_letterbox_keeps_the_shape_of_the_picture():
     frame = np.full((100, 200, 3), 255, dtype=np.uint8)
-    blob, scale, pad_x, pad_y = letterbox(frame, 64, 64)
-    assert blob.shape == (1, 3, 64, 64)
+    picture, scale, pad_x, pad_y = letterbox(frame, 64, 64)
+    assert picture.shape == (64, 64, 3)
     assert (scale, pad_x, pad_y) == (0.32, 0, 16)
-    assert blob[0, 0, 32, 32] == 1
-    assert blob[0, 0, 0, 0] == pytest.approx(114 / 255)
+    assert picture[32, 32, 0] == 255
+    assert picture[0, 0, 0] == 114
 
 
 def test_boxes_are_in_frame_pixels(tmp_path):
@@ -29,13 +29,50 @@ def test_boxes_are_in_frame_pixels(tmp_path):
     assert detector.detect(frame, conf=0.95).shape == (0, 6)
 
 
-def test_nms_suppresses_an_overlapping_box_with_a_different_class():
+def test_nms_suppresses_an_overlapping_box_with_a_different_class(tmp_path):
+    detector = OnnxDetector(make_model(tmp_path / "m.onnx"))
     rows = np.array(
         [[40, 40, 22, 32, 0.95, 0.01], [41, 40, 22, 32, 0.01, 0.9], [85, 50, 12, 16, 0.01, 0.78]]
     )
-    kept = OnnxDetector._decode(rows, 1, 0, 0, 0.1, None)
+    detector.run = lambda picture: [rows.T[None]]
+    kept = detector.look(np.zeros((64, 128, 3), np.uint8), [(0, 0, 128, 64)], 0.1)
     assert kept[:, 5].tolist() == [0, 1]
     assert kept[:, 4].tolist() == [0.95, 0.78]
+
+
+def test_only_the_best_class_of_a_box_counts():
+    rows = np.array([[40, 40, 20, 20, 0.8, 0.6], [90, 90, 20, 20, 0.1, 0.7]])
+    assert OnnxDetector._decode(rows.T, 0.5, [1])[:, 4].tolist() == [0.7]
+    assert OnnxDetector._decode(rows.T, 0.5, [9]).shape == (0, 6)
+
+
+def test_models_with_a_free_size(tmp_path):
+    path = tmp_path / "m.onnx"
+    detector = OnnxDetector(make_model(path, size=("height", "width"), best_size="[96, 160]"))
+    assert detector.any_size and (detector.input_h, detector.input_w) == (96, 160)
+    assert OnnxDetector(make_model(path, size=("height", "width"))).input_w == 640
+    assert not OnnxDetector(make_model(path)).any_size
+
+
+def test_picture_size(tmp_path):
+    path = tmp_path / "m.onnx"
+    detector = OnnxDetector(make_model(path, size=("height", "width"), best_size="[288, 480]"))
+    wide, upright = np.zeros((108, 192, 3), np.uint8), np.zeros((192, 108, 3), np.uint8)
+    assert detector.fit(wide)[0].shape == (288, 480, 3)
+    assert detector.fit(upright)[0].shape == (480, 288, 3)
+    assert detector.fit(wide, small_objects=True)[0].shape == (384, 640, 3)
+    fixed = OnnxDetector(make_model(path, size=(96, 160)))
+    assert fixed.fit(upright, small_objects=True)[0].shape == (96, 160, 3)
+
+
+def test_boxes_at_the_edge_of_an_area_are_left_out(tmp_path):
+    boxes = [(20, 32, 16, 16, 1), (58, 32, 12, 16, 1), (6, 32, 12, 16, 0)]
+    path = make_model(tmp_path / "m.onnx", boxes=boxes, size=("height", "width"))
+    detector = OnnxDetector(path)
+    picture = np.zeros((128, 128, 3), dtype=np.uint8)
+    # Two are cut on the left and right, but at x = 0 the picture itself ends.
+    assert detector.look(picture, [(32, 32, 96, 96)], 0.5)[:, :4].tolist() == [[44, 56, 60, 72]]
+    assert len(detector.look(picture, [(0, 0, 64, 64)], 0.5)) == 2
 
 
 def test_class_names(tmp_path):
@@ -86,7 +123,7 @@ def test_model_names_stay_in_the_folder(name):
 def test_real_model(real_model):
     detector = get_detector(real_model)
     assert detector.names[0] == "person" and len(detector.names) == 80
-    assert (detector.input_w, detector.input_h) == (640, 640)
+    assert (detector.input_w, detector.input_h) == (480, 288)
     noise = np.random.default_rng(42).integers(0, 255, (48, 64, 3), dtype=np.uint8)
     found = detector.detect(cv2.resize(noise, (640, 480)), conf=0.01)
     assert found.shape[1] == 6

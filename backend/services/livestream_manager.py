@@ -10,7 +10,7 @@ from services.activity_feed import ActivityFeed
 from services.analytics_engine import AnalyticsEngine
 from services.history import CameraHistory
 from services.metrics_collector import metrics_collector
-from services.video_capture import encode_jpeg, open_capture, shrink
+from services.video_capture import FRAME, encode_jpeg, open_capture, shrink
 from services.viewer import Viewer, status_message
 
 logger = logging.getLogger(__name__)
@@ -33,6 +33,7 @@ class LiveStream:
             "zones": camera["zones"],
             "classes": camera["classes"],
             "confidence": camera["confidence_threshold"],
+            "small_objects": camera["small_objects"],
         }
         self._viewers: tuple[Viewer, ...] = ()  # replaced, never changed
         self._viewers_lock = threading.Lock()
@@ -86,10 +87,9 @@ class LiveStream:
                 logger.warning("Camera %s: %s", self.stats.name, message)
 
     def _update(self) -> dict:
-        """Counts and object positions for the live page."""
+        """Counts for the live page."""
         return {
             "type": "update",
-            "fps": round(self.stats.fps, 1),
             **self._counts,
         }
 
@@ -122,21 +122,29 @@ class LiveStream:
         capture = open_capture(self.source)
         seen_picture = False
         next_save = time.monotonic() + SAVE_SECONDS
-        next_update = 0.0
+        next_update = next_look = took = 0.0
         try:
             while not self._stop.is_set():
-                started = time.monotonic()
                 ok, frame = capture.read()
+                started = time.monotonic()
                 if not ok:
                     return "Connection lost." if seen_picture else "No signal from the camera."
                 seen_picture = True
                 self._set_status("live")
 
                 now = time.time()
-                result = engine.process_frame(frame, now, clock=time.monotonic())
-                self.stats.add_frame()
-                self._publish(result, now)
+                # At the set speed, or when this picture is probably done.
+                capture.next = max(capture.next + 1 / self.fps, started + took - FRAME)
+                if started < next_look - FRAME / 2:  # only for the page
+                    result = engine.follow(started)
+                else:
+                    result = engine.process_frame(frame, now, clock=started)
+                    next_look = started + engine.wait
+                    self.stats.add_frame()
+                    self._publish(result, now)
                 waiting = [(v, v.wanted_width) for v in self._viewers if v.wanted_width]
+                if not self._viewers:
+                    capture.next = max(capture.next, next_look)
                 if waiting:
                     boxes = self._boxes(result, frame)
                     widths = {width for _, width in waiting}
@@ -157,7 +165,7 @@ class LiveStream:
                 if started >= next_save:
                     next_save = started + SAVE_SECONDS
                     self._save()
-                self._stop.wait(max(0.0, started + 1 / self.fps - time.monotonic()))
+                took = time.monotonic() - started
         finally:
             capture.release()
         return "Stopped."
@@ -188,7 +196,7 @@ class LiveStream:
         }
 
     def _publish(self, result, now: float) -> None:
-        self._history.add(result)
+        self._history.add(result, now)
         events = self.feed.add(result, now)
         if events:
             self._send({"type": "events", "events": events})

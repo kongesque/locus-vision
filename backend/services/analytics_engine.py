@@ -7,13 +7,14 @@ from math import hypot
 import cv2
 import numpy as np
 
+from services.changes import Changes
 from services.onnx_detector import DEFAULT_CONFIDENCE, get_detector
-from services.tracker import ByteTrack
+from services.tracker import ByteTrack, share_inside
 
-MOTION_WIDTH = 320  # frames are shrunk to this width to look for motion
-MOTION_PIXELS = 60  # changed pixels that count as motion
-MOTION_GRACE = 0.35
-STILL_CHECK = 0.8
+WHOLE_SECONDS = 0.8  # at least this often, look at the whole picture
+STILL_SECONDS = 2.0  # the same when nothing changes at all
+WAIT_SECONDS = 0.15  # longest wait to the next look
+WAIT_DISTANCE = 0.4  # or until an object moved by this part of its size
 BOUNDARY_FRACTION = 0.05
 VEHICLES = {"car", "truck", "bus", "train"}
 
@@ -38,7 +39,7 @@ class FrameResult:
     zone_now: dict[str, int] = field(default_factory=dict)  # objects inside, not for lines
     zone_events: list[dict] = field(default_factory=list)
     line_events: list[dict] = field(default_factory=list)
-    track_events: list[dict] = field(default_factory=list)
+    positions: list[tuple[float, float]] = field(default_factory=list)  # 0 to 1
 
 
 @dataclass(slots=True)
@@ -89,14 +90,14 @@ class AnalyticsEngine:
         zones: list[dict] | None = None,
         classes: list[str] | None = None,
         confidence: float = DEFAULT_CONFIDENCE,
+        small_objects: bool = False,
     ):
         self.detector = get_detector(model_name)
         self.confidence = confidence
+        self.small_objects = small_objects
         self.detection_floor = min(confidence, max(0.1, min(0.25, confidence / 2)))
         self.tracker = ByteTrack(threshold=confidence)
-        self.motion = cv2.createBackgroundSubtractorMOG2(
-            history=500, varThreshold=16, detectShadows=False
-        )
+        self.changes = Changes()
         self.zones = [z for z in map(self._parse_zone, zones or []) if z]
         self.classes = self._class_ids(classes)
         self._wanted = self._wanted_classes()
@@ -107,7 +108,8 @@ class AnalyticsEngine:
         self._detection_classes = sorted(detection_classes) or None
         self._size = (0, 0)
         self._shapes = []
-        self._moving_until = self._next_detection = float("-inf")
+        self._last_whole = float("-inf")
+        self._still = False
 
         self.total_count = 0
         self.zone_counts = {z.id: 0 for z in self.zones}
@@ -144,6 +146,11 @@ class AnalyticsEngine:
 
     # ── Processing ───────────────────────────────────────────────
 
+    @property
+    def wait(self) -> float:
+        """Seconds until it is worth to look again. Only for live cameras."""
+        return self.tracker.quiet_seconds(WAIT_DISTANCE, WAIT_SECONDS)
+
     def process_frame(
         self, frame: np.ndarray, now: float | None = None, *, clock: float | None = None
     ) -> FrameResult:
@@ -153,12 +160,14 @@ class AnalyticsEngine:
             clock = time.monotonic() if clock is None else clock
         elif clock is None:
             clock = now
-        if self._has_motion(frame):
-            self._moving_until = clock + MOTION_GRACE
-        elif clock > self._moving_until and clock < self._next_detection:
-            return self._repeat_last(clock)
+        detections = self._detect(frame, clock)
+        if detections is None:
+            self.tracker.stay(clock)
+            for track in self.tracker.visible():
+                obj = self._objects[track.id]
+                obj.timestamp, obj.clock = now, clock
+            return self.follow(clock)
 
-        self._next_detection = clock + STILL_CHECK
         h, w = frame.shape[:2]
         if self._size != (w, h):
             self._size = (w, h)
@@ -173,7 +182,6 @@ class AnalyticsEngine:
                 else:
                     self._shapes.append((zone, points, float(np.ptp(points, axis=0).min()) / 5))
 
-        detections = self.detector.detect(frame, self.detection_floor, self._detection_classes)
         result = FrameResult()
         for row, track_id in self.tracker.update(detections, clock):
             x1, y1, x2, y2, conf, class_id = (float(v) for v in detections[row])
@@ -199,22 +207,53 @@ class AnalyticsEngine:
             self._forget(result, track_id)
         return result
 
-    def _has_motion(self, frame: np.ndarray) -> bool:
-        h, w = frame.shape[:2]
-        size = (MOTION_WIDTH, max(1, MOTION_WIDTH * h // w))
-        mask = self.motion.apply(cv2.resize(frame, size, interpolation=cv2.INTER_AREA))
-        mask = cv2.dilate(cv2.erode(mask, None, iterations=1), None, iterations=2)
-        return cv2.countNonZero(mask) >= MOTION_PIXELS
+    def _detect(self, frame: np.ndarray, clock: float) -> np.ndarray | None:
+        """All objects in the frame. Only looks where something changed. None if nothing did."""
+        picture, scale, pad_x, pad_y = self.detector.fit(frame, self.small_objects)
+        h, w = picture.shape[:2]
+        offset = np.array([pad_x, pad_y, pad_x, pad_y])
 
-    def _repeat_last(self, clock: float) -> FrameResult:
+        def in_picture(boxes: list) -> np.ndarray:
+            return np.clip(np.reshape(boxes, (-1, 4)) * scale + offset, 0, [w, h, w, h])
+
+        known = self.tracker.visible()
+        boxes = in_picture([t.box for t in known])
+        areas = self.changes.find(
+            picture, boxes, in_picture([t.box for t in self.tracker.uncertain()])
+        )
+        whole = [(0, 0, w, h)]
+        self._still &= not areas and not any(t.lost for t in self.tracker.tracks)
+        due = self._last_whole + (STILL_SECONDS if self._still else WHOLE_SECONDS)
+        if clock >= due or (areas and not self.detector.any_size):
+            self._still = not areas
+            areas = whole
+        if not areas:
+            return None
+        if areas == whole:
+            self._last_whole = clock
+
+        found = self.detector.look(picture, areas, self.detection_floor, self._detection_classes)
+        self.changes.looked(areas)
+        # Nothing changed at objects that are not inside an area, so they are still there.
+        left, top, right, bottom = np.array(areas).T[:, :, None]
+        x1, y1, x2, y2 = boxes.T
+        inside = (x1 >= left) & (y1 >= top) & (x2 <= right) & (y2 <= bottom)
+        still = np.flatnonzero(~inside.any(axis=0))
+        # A box on top of them is a part of the same object, cut by the edge of the area.
+        found = found[(share_inside(found, boxes[still]) < 0.6).all(axis=1)]
+        found[:, :4] = (found[:, :4] - offset) / scale
+        return np.concatenate([found, np.reshape([known[i].row for i in still], (-1, 6))])
+
+    def follow(self, clock: float) -> FrameResult:
+        """The last result, with the objects where they should be by now."""
+        tracks = {t.id: t for t in self.tracker.tracks}
         boxes = []
         for box in self.last_result.boxes:
             entered = self._objects[box["id"]].entered
             dwell = clock - min(entered.values()) if entered else 0.0
-            boxes.append({**box, "dwell_time": dwell})
-        return replace(
-            self.last_result, boxes=boxes, zone_events=[], line_events=[], track_events=[]
-        )
+            x, y, _, _ = tracks[box["id"]].predict(clock)
+            boxes.append({**box, "x": round(x, 1), "y": round(y, 1), "dwell_time": dwell})
+        return replace(self.last_result, boxes=boxes, zone_events=[], line_events=[])
 
     @staticmethod
     def _cross_line(obj, zone_id, previous, first_center, center, a, b, band) -> str | None:
@@ -253,7 +292,7 @@ class AnalyticsEngine:
         wanted = not self._wanted or class_id in self._wanted
         if wanted:
             w, h = self._size
-            result.track_events.append({"timestamp": now, "x": center[0] / w, "y": center[1] / h})
+            result.positions.append((center[0] / w, center[1] / h))
 
         inside: list[str] = []
         crossed_line = False

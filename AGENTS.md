@@ -5,7 +5,7 @@ A sensor for places: it turns your own cameras into data about how a place is us
 - If it is not a reading about a place, do not build it. No live recording, no faces or identity, no cloud, no accelerators.
 - Light by default. Everything has to run well on a Raspberry Pi 5 with several cameras. Prefer less: fewer features, fewer dependencies, less code.
 - Exact comes before new. A wrong number is worse than no number.
-- Now, on a Pi 5: 125 MB of memory when idle, 245 MB with one camera, 240 KB of JavaScript. Do not go up without a good reason.
+- Now, on a Pi 5: 125 MB of memory when idle, 200 MB with one camera, 240 KB of JavaScript. Do not go up without a good reason.
 
 ## Map
 
@@ -15,6 +15,7 @@ A sensor for places: it turns your own cameras into data about how a place is us
 - `backend/services/livestream_manager.py`: one thread per camera: read, detect, count.
 - `backend/services/viewer.py`: the WebSocket to an open page.
 - `backend/services/analytics_engine.py`: tracking, zones and lines, for cameras and videos.
+- `backend/services/changes.py`: which parts of a picture have to be looked at again.
 - `backend/services/job_queue.py`: uploaded videos.
 - `backend/database.py`: the SQLite tables.
 
@@ -31,7 +32,7 @@ Run the ones for the part you changed. CI runs all of them, on x64 and ARM.
 
 ## Good to know
 
-- Work in the camera thread costs FPS on every picture. Measure on a Pi before and after.
+- Work in the camera thread costs FPS on every picture. The model costs the most, so do not run it on parts where nothing changed. Measure on a Pi before and after.
 - An SD card wears out: do not write or log for every frame or request.
 - Nobody depends on an older version yet: no migrations, no code for old data.
 - After a change of `backend/requirements.in`, update the lock file with the command at its top.

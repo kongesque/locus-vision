@@ -37,13 +37,15 @@
 	let model = $state('');
 	let fps = $state(VIDEO_FPS);
 	let confidence = $state(0.25);
+	let smallObjects = $state(false);
 	/** Objects to count when there are no zones */
 	let pictureClasses = $state.raw<string[]>([]);
 	let classes = $state.raw<string[]>([]);
 	/** Name and progress of the file that is being sent */
 	let sending = $state<{ name: string; percent: number }>();
 
-	const isInstalled = $derived(models.list.some((m) => m.name === model && m.installed));
+	const chosenModel = $derived(models.list.find((m) => m.name === model));
+	const isInstalled = $derived(chosenModel?.installed ?? false);
 	const isActive = $derived(camera?.status === 'active');
 	const title = $derived(
 		isVideo
@@ -71,6 +73,7 @@
 			model = camera.model_name;
 			fps = camera.fps;
 			confidence = camera.confidence_threshold;
+			smallObjects = camera.small_objects;
 		} catch (error) {
 			loadError = errorMessage(error);
 		}
@@ -106,7 +109,8 @@
 			classes: editor.zones.length > 0 ? [] : pictureClasses,
 			model_name: model,
 			fps,
-			confidence_threshold: confidence
+			confidence_threshold: confidence,
+			small_objects: smallObjects && !chosenModel?.custom
 		};
 	}
 
@@ -238,7 +242,13 @@
 		<section class="grid gap-4">
 			<h2 class="section-title">Detection</h2>
 			{#if models.loaded && model}
-				<DetectionSettings models={models.list} bind:model bind:fps bind:confidence />
+				<DetectionSettings
+					models={models.list}
+					bind:model
+					bind:fps
+					bind:confidence
+					bind:smallObjects
+				/>
 			{:else if models.error}
 				<p class="notice notice-danger" role="alert">{models.error}</p>
 			{:else}

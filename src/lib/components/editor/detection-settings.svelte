@@ -8,45 +8,55 @@
 		fps: number;
 		/** 0 to 1 */
 		confidence: number;
+		smallObjects: boolean;
 	}
 
 	let {
 		models,
 		model = $bindable(),
 		fps = $bindable(),
-		confidence = $bindable()
+		confidence = $bindable(),
+		smallObjects = $bindable()
 	}: Props = $props();
 
-	const isInstalled = $derived(models.some((m) => m.name === model && m.installed));
+	const chosen = $derived(models.find((m) => m.name === model));
 	const choices = $derived(models.filter((m) => m.installed || m.name === model));
-	const isKnown = $derived(models.some((m) => m.name === model));
 </script>
 
-<label class="field">
-	Model
-	<select class="input" bind:value={model} aria-describedby="fps-note">
-		{#if !isKnown}<option value={model}>{model}</option>{/if}
-		{#each choices as choice (choice.name)}
-			<option value={choice.name}>{choice.label}</option>
-		{/each}
-	</select>
-</label>
-{#if !isInstalled}
+{#if choices.length > 1 || !chosen}
+	<label class="field">
+		Model
+		<select class="input" bind:value={model}>
+			{#if !chosen}<option value={model}>{model}</option>{/if}
+			{#each choices as choice (choice.name)}
+				<option value={choice.name}>{choice.label}</option>
+			{/each}
+		</select>
+	</label>
+{/if}
+{#if !chosen?.installed}
 	<p class="notice">
-		This model is not installed.
+		The detection model is not installed.
 		<button class="link" onclick={() => (settings.tab = 'models')}>
 			Install it in the settings
-		</button> or choose another one.
+		</button>
 	</p>
+{/if}
+{#if chosen && !chosen.custom}
+	<label class="field">
+		<span class="check">
+			<input type="checkbox" bind:checked={smallObjects} aria-describedby="small-note" />
+			Small or distant objects
+		</span>
+		<span id="small-note" class="note"> Finds more of them, but uses more processing power. </span>
+	</label>
 {/if}
 <label class="field">
 	<span class="flex justify-between">
 		Frames per second <span>{fps}</span>
 	</span>
 	<input type="range" min="1" max="60" bind:value={fps} aria-describedby="fps-note" />
-	<span id="fps-note" class="note">
-		Smaller models and lower frame rates use less processing power.
-	</span>
+	<span id="fps-note" class="note"> Lower frame rates use less processing power. </span>
 </label>
 <label class="field">
 	<span class="flex justify-between">

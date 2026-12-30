@@ -3,10 +3,12 @@ import sys
 import cv2
 import numpy as np
 import onnx
+import onnxruntime as ort
+import pytest
 from onnx import TensorProto, helper, numpy_helper
 
 from scripts import quantize_model
-from services.onnx_detector import OnnxDetector, letterbox
+from services.onnx_detector import OnnxDetector
 
 
 def make_yolo(path):
@@ -61,16 +63,47 @@ def test_int8_model_gives_the_same_boxes_and_scores(tmp_path, monkeypatch):
         cv2.imwrite(str(photos / f"{i}.png"), photo)
 
     source, result = tmp_path / "yolo.onnx", tmp_path / "yolo-int8.onnx"
+    for_arm = tmp_path / "yolo-int8-arm.onnx"
     make_yolo(source)
     monkeypatch.setattr(sys, "argv", ["quantize_model.py", str(source), str(photos), str(result)])
     quantize_model.main()
 
-    blob = letterbox(photo, 64, 64)[0]
-    before, after = (
-        OnnxDetector(p).session.run(None, {"images": blob})[0][0] for p in (source, result)
-    )
+    photo[:, :, 0] //= 4  # so that red and blue are not the same
+    before = OnnxDetector(source).run(photo)[0][0]
     assert before[4:].std() > 0.05
-    np.testing.assert_allclose(after[4:], before[4:], atol=0.05)
-    np.testing.assert_allclose(after[:4], before[:4], atol=15)
-    weights = [w for w in onnx.load(result).graph.initializer if w.name.endswith("w_quantized")]
-    assert weights and all(w.data_type == TensorProto.UINT8 for w in weights)
+    for path, kind in ((result, TensorProto.UINT8), (for_arm, TensorProto.INT8)):
+        after = OnnxDetector(path).run(photo)[0][0]
+        np.testing.assert_allclose(after[4:], before[4:], atol=0.05)
+        np.testing.assert_allclose(after[:4], before[:4], atol=15)
+        weights = [w for w in onnx.load(path).graph.initializer if w.name.endswith("w_quantized")]
+        assert weights and all(w.data_type == kind for w in weights)
+
+
+@pytest.mark.parametrize("size", [(4, 6), ("height", "width")])
+def test_faster_nodes_give_the_same_result(size):
+    rng = np.random.default_rng(3)
+    x = rng.random((1, 8, 4, 6), dtype=np.float32)
+    nodes = [
+        helper.make_node("Split", ["x", "sizes"], ["unused", "half"], "split", axis=1),
+        helper.make_node("Resize", ["half", "", "scales"], ["y"], "resize", mode="nearest"),
+    ]
+    values = [
+        numpy_helper.from_array(np.array([3, 5]), "sizes"),
+        numpy_helper.from_array(np.array([1, 1, 2, 2], np.float32), "scales"),
+    ]
+    shapes = {"x": (1, 8, *size), "y": (1, 5, None, None), "half": (1, 5, *size)}
+    x_info, y_info, half_info = (
+        helper.make_tensor_value_info(name, TensorProto.FLOAT, shape)
+        for name, shape in shapes.items()
+    )
+    graph = helper.make_graph(nodes, "g", [x_info], [y_info], values, value_info=[half_info])
+    model = helper.make_model(graph, opset_imports=[helper.make_opsetid("", 17)], ir_version=8)
+
+    def run() -> np.ndarray:
+        return ort.InferenceSession(model.SerializeToString()).run(None, {"x": x})[0]
+
+    before = run()
+    quantize_model.use_faster_nodes(model)
+    assert {"Slice", "Tile"} < {n.op_type for n in model.graph.node}
+    assert not {"Split", "Resize"} & {n.op_type for n in model.graph.node}
+    np.testing.assert_array_equal(run(), before)

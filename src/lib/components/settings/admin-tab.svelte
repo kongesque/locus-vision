@@ -64,7 +64,7 @@
 				onchange={(e) => send('/api/admin/app-settings', { allow_signup: e.currentTarget.checked })}
 			/>
 		</label>
-		{#if choices.length > 0}
+		{#if choices.length > 1}
 			<label class="setting">
 				Default model
 				<select

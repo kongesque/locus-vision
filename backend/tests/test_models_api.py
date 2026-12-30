@@ -24,10 +24,10 @@ def test_list(api, fake_model):
     result = api.get("/api/models").json()
     assert result["default_model"] in mm.CATALOG
     models = {m["name"]: m for m in result["models"]}
-    assert not models["yolo26s-int8"]["installed"] and not models["yolo26s-int8"]["custom"]
+    assert not models["yolo26-small"]["installed"] and not models["yolo26-small"]["custom"]
     assert models["fake"]["installed"] and models["fake"]["custom"]
     assert api.get("/api/models/fake/classes").json() == ["person", "car"]
-    assert api.get("/api/models/yolo26s-int8/classes").status_code == 404
+    assert api.get("/api/models/yolo26-small/classes").status_code == 404
 
 
 def test_upload_and_delete(api, tmp_path):
@@ -91,25 +91,26 @@ def release(monkeypatch, tmp_path):
 
 def wait_for_download(api) -> dict:
     for _ in range(100):
-        job = api.get("/api/models/downloads").json()["yolo26s-int8"]
+        job = api.get("/api/models/downloads").json()["yolo26-small"]
         if job["status"] != "downloading":
             return job
         time.sleep(0.05)
     raise TimeoutError
 
 
-def test_download(api, release):
+def test_download(api, release, monkeypatch):
+    monkeypatch.setattr(mm, "FILE_ENDING", "-arm.onnx")
     assert api.post("/api/models/unknown/download").status_code == 404
-    assert api.post("/api/models/yolo26s-int8/download").status_code == 200
+    assert api.post("/api/models/yolo26-small/download").status_code == 200
     assert wait_for_download(api) == {"status": "done", "progress": 100, "error": None}
-    assert release["urls"] == [f"{mm.RELEASE_URL}/yolo26s-int8.onnx"]
-    assert [p.name for p in settings.models_dir.iterdir()] == ["yolo26s-int8.onnx"]
+    assert release["urls"] == [f"{mm.RELEASE_URL}/yolo26-small-arm.onnx"]
+    assert [p.name for p in settings.models_dir.iterdir()] == ["yolo26-small.onnx"]
 
 
 @pytest.mark.parametrize("change", [{"body": None}, {"body": b"no model"}, {"length": 10**6}])
 def test_failed_download_leaves_no_file(api, release, change):
     release.update(change)
-    api.post("/api/models/yolo26s-int8/download")
+    api.post("/api/models/yolo26-small/download")
     job = wait_for_download(api)
     assert job["status"] == "error" and job["error"]
     assert list(settings.models_dir.iterdir()) == []

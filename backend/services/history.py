@@ -11,6 +11,7 @@ logger = logging.getLogger(__name__)
 
 RETENTION_DAYS = 90
 COLUMNS, ROWS = 64, 36  # of the heatmap
+HEATMAP_SECONDS = 1  # one point for each object, so a busy camera does not count more
 
 
 class CameraHistory:
@@ -21,8 +22,9 @@ class CameraHistory:
         # The limit only matters when saving fails for a long time.
         self._visits: deque[tuple] = deque(maxlen=50_000)
         self._heatmap: Counter[tuple[int, int]] = Counter()
+        self._next_points = 0.0
 
-    def add(self, result: FrameResult) -> None:
+    def add(self, result: FrameResult, now: float) -> None:
         for e in result.zone_events:
             if e["event_type"] == "exit":
                 came = e["timestamp"] - e["dwell_time"]
@@ -31,10 +33,13 @@ class CameraHistory:
             self._visits.append(
                 (self.camera_id, e["line_id"], e["timestamp"], None, e["direction"])
             )
-        for e in result.track_events:
-            column = min(max(int(e["x"] * COLUMNS), 0), COLUMNS - 1)
-            row = min(max(int(e["y"] * ROWS), 0), ROWS - 1)
-            self._heatmap[int(e["timestamp"] // 3600), row * COLUMNS + column] += 1
+        if self._next_points - HEATMAP_SECONDS <= now < self._next_points:
+            return
+        self._next_points = now + HEATMAP_SECONDS
+        for x, y in result.positions:
+            column = min(max(int(x * COLUMNS), 0), COLUMNS - 1)
+            row = min(max(int(y * ROWS), 0), ROWS - 1)
+            self._heatmap[int(now // 3600), row * COLUMNS + column] += 1
 
     def save(self) -> None:
         if not self._visits and not self._heatmap:

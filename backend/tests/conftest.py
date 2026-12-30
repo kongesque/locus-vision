@@ -14,11 +14,11 @@ import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 from onnx import TensorProto, helper  # noqa: E402
 
-from config import BASE_DIR, settings  # noqa: E402
+from config import BASE_DIR, DEFAULT_MODEL, settings  # noqa: E402
 from database import connect, init_db  # noqa: E402
 from services import onnx_detector  # noqa: E402
 
-REAL_MODEL = BASE_DIR / "data" / "models" / "yolo11n.onnx"
+REAL_MODEL = BASE_DIR / "data" / "models" / f"{DEFAULT_MODEL}.onnx"
 
 
 @pytest.fixture(autouse=True)
@@ -64,11 +64,11 @@ def query(sql: str, *params) -> list[tuple]:
 
 @pytest.fixture
 def real_model() -> str:
-    """Name of the real YOLO11n model."""
+    """Name of the default model, if it is installed."""
     if not REAL_MODEL.exists():
         pytest.skip(f"{REAL_MODEL} is missing")
-    (settings.models_dir / "yolo11n.onnx").symlink_to(REAL_MODEL)
-    return "yolo11n"
+    (settings.models_dir / REAL_MODEL.name).symlink_to(REAL_MODEL)
+    return DEFAULT_MODEL
 
 
 def make_model(
@@ -78,6 +78,8 @@ def make_model(
     boxes: tuple = (),
     shape: tuple | None = None,
     task: str | None = None,
+    size: tuple = (64, 64),
+    best_size: str | None = None,
 ) -> Path:
     """
     Write a small model that always gives the same output, like a YOLO export.
@@ -90,11 +92,11 @@ def make_model(
     graph = helper.make_graph(
         [helper.make_node("Constant", [], ["output"], value=onnx.numpy_helper.from_array(output))],
         "yolo",
-        [helper.make_tensor_value_info("images", TensorProto.FLOAT, [1, 3, 64, 64])],
+        [helper.make_tensor_value_info("images", TensorProto.FLOAT, [1, 3, *size])],
         [helper.make_tensor_value_info("output", TensorProto.FLOAT, output.shape)],
     )
     model = helper.make_model(graph, opset_imports=[helper.make_opsetid("", 17)], ir_version=8)
-    for key, value in (("names", names), ("task", task)):
+    for key, value in (("names", names), ("task", task), ("imgsz", best_size)):
         if value:
             entry = model.metadata_props.add()
             entry.key, entry.value = key, value

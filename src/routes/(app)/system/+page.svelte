@@ -53,7 +53,7 @@
 						<thead>
 							<tr>
 								<th>Camera</th>
-								<th class="number">FPS</th>
+								<th class="number">Looks per second</th>
 							</tr>
 						</thead>
 						<tbody>

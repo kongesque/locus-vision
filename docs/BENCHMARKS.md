@@ -2,30 +2,57 @@
 
 ## Raspberry Pi 5 (8 GB)
 
-Time for one 1280×720 frame, with motion check, detection, tracking and counting. Measured for 15 seconds per model with ONNX Runtime 1.32.0 on Raspberry Pi OS (Debian 13).
+Time to look at one whole 1280×720 picture with YOLO26 Small. Measured for 15 seconds with ONNX Runtime 1.32.0 on Raspberry Pi OS (Debian 13).
 
-| Model                |  FPS |   Median | 99% of frames |
-| -------------------- | ---: | -------: | ------------: |
-| yolo26s-480x288-int8 | 17.6 |  57.0 ms |       57.5 ms |
-| yolo26s-640x384-int8 | 10.1 |  99.4 ms |      100.3 ms |
-| yolo26s-int8         |  6.1 | 162.7 ms |      163.8 ms |
-| yolo26m-int8         |  2.7 | 364.0 ms |      366.4 ms |
+| Setting                  |  FPS |  Median | 99% of frames |
+| ------------------------ | ---: | ------: | ------------: |
+| Normal                   | 24.1 | 41.5 ms |       42.0 ms |
+| Small or distant objects | 13.7 | 73.1 ms |       74.2 ms |
+
+This is the file for ARM processors. On the 5,000 photos of COCO val2017, run on the Raspberry Pi, it gets 38.7 mAP with the normal setting.
 
 The app uses three of the four cores for detection, so one is left for the cameras and the web app. All four would be 4% faster and use 40% more CPU.
 
-## Tracking and counting
+## Cameras
 
-With the default model and a 1080p stream on a Pi 5, the updated tracker delivered 13.6–13.8 FPS with one camera and 7.2–7.4 FPS per camera with two. Each camera had a live viewer.
+The app looks only at the parts of a picture where something changed, and less often when everything moves slowly. So the work depends on the scene. This is the whole app with 1080p cameras at 15 FPS and the default model, without a viewer. A Pi 5 has 400% of processor time.
+
+| Scene                       | Cameras | Looks per second, all cameras |   Processor |       Memory |
+| --------------------------- | ------: | ----------------------------: | ----------: | -----------: |
+| Quiet, one person at a time |       1 |                        15 → 7 |  128% → 32% | 220 → 197 MB |
+| Quiet                       |       4 |                       30 → 25 | 327% → 168% | 435 → 300 MB |
+| Normal, a few people        |       1 |                       15 → 12 | 209% → 107% | 220 → 198 MB |
+| Normal                      |       2 |                       21 → 21 | 359% → 221% | 290 → 240 MB |
+| Normal                      |       4 |                       17 → 24 | 382% → 340% | 440 → 310 MB |
+| Busy, 20 to 40 people       |       1 |                       15 → 12 | 219% → 167% | 218 → 196 MB |
+| Busy                        |       2 |                       20 → 17 | 356% → 309% | 291 → 239 MB |
+| Busy                        |       4 |                       16 → 17 | 382% → 381% | 438 → 308 MB |
+
+Left is the app before this, which looked at the whole picture as soon as something moved. A viewer adds 10 to 15%. Between two looks the boxes move on, so the page still shows 15 pictures per second. A busy place with many people gains the least, because something moves everywhere.
+
+Does it still count the same? We replayed videos with known people at the speed of a Pi 5, three times each. The settings were chosen on other videos.
+
+| Scenes          |       Line F1 | Zone entry F1 | ID switches |  People found |
+| --------------- | ------------: | ------------: | ----------: | ------------: |
+| Busy, 2 videos  | 85.0% → 85.0% | 73.1% → 72.3% |     61 → 57 | 41.2% → 45.0% |
+| Normal, 4 parts | 83.2% → 84.5% | 68.7% → 71.8% |     22 → 17 | 80.4% → 78.8% |
+| Quiet, 5 parts  | 93.5% → 95.1% | 88.0% → 98.4% |      17 → 6 | 87.2% → 80.8% |
+
+F1 counts both missed and false events, and 100% is perfect. "People found" is the share of people with a box at a given moment. It is lower in quiet scenes: a person who is hard to see gets fewer tries.
+
+A camera with a smaller stream needs less: 960×540 in place of 1080p takes 93% of processor time and not 105% in the normal scene. 4K cameras get fewer looks than before, about 4 per second and not 6. Use their smaller second stream.
+
+## Tracking
 
 We replayed the same detections through both trackers at fixed rates and with irregular gaps. A crossing matched when the line and direction agreed and the times were within 0.6 seconds. MOT17-04 and PETS09 were held out while tuning.
 
 | Held-out replay | Line F1 before | Line F1 after | Repeated crossings by nearly still people |
-| --------------- | -------------: | ------------: | ------------------------------------------ |
-| 25 FPS          |          79.8% |         86.1% | 35 → 7                                     |
-| 7.5 FPS         |          80.8% |         85.1% | 27 → 8                                     |
-| Irregular gaps  |          82.2% |         84.5% | 17 → 7                                     |
+| --------------- | -------------: | ------------: | ----------------------------------------- |
+| 25 FPS          |          79.8% |         86.1% | 35 → 7                                    |
+| 7.5 FPS         |          80.8% |         85.1% | 27 → 8                                    |
+| Irregular gaps  |          82.2% |         84.5% | 17 → 7                                    |
 
-F1 counts both missed and false crossings, and 100% is perfect. PETS09 was capped at its source rate of 7 FPS. At 7.5 FPS on the held-out clips, ID switches rose from 43 to 50 and matched zone entries fell from 46 to 44.
+PETS09 was capped at its source rate of 7 FPS. At 7.5 FPS on the held-out clips, ID switches rose from 43 to 50 and matched zone entries fell from 46 to 44.
 
 ## Measure it yourself
 

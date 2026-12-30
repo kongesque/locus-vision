@@ -39,6 +39,7 @@ export interface Camera {
 	model_name: string;
 	fps: number;
 	confidence_threshold: number;
+	small_objects: boolean;
 	/** "draft" until it has been set up. */
 	status: string;
 	zones: Zone[];
@@ -82,6 +83,8 @@ export interface Model {
 	label: string;
 	size_mb: number;
 	installed: boolean;
+	/** The user's own file */
+	custom: boolean;
 }
 
 export interface ModelList {

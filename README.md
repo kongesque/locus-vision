@@ -22,7 +22,7 @@ Locus Vision turns your own cameras into sensors. It tells you how many people o
 ## Why Locus Vision
 
 - **A sensor, not a recorder.** It keeps numbers about a place. Live video is never recorded and never leaves your network, and it does not recognize faces.
-- **Light by default.** One server, one port and one database file. On a Raspberry Pi 5 it uses about 125 MB of memory when idle and 245 MB with one camera.
+- **Light by default.** One server, one port and one database file. On a Raspberry Pi 5 it uses about 125 MB of memory when idle and 200 MB with one camera.
 
 If you need recordings, security alerts or Home Assistant, [Frigate](https://frigate.video) is the better choice.
 
@@ -37,7 +37,7 @@ docker compose up --build -d
 ```
 
 1. Open <http://localhost:3000>, or port 3000 at the address of your Raspberry Pi, and create the admin account.
-2. In **Settings > Models**, download **YOLO26 Small** (11 MB).
+2. In **Settings > Models**, download **YOLO26 Small** (10 MB).
 3. Add a camera or upload a video.
 
 <details>
@@ -93,14 +93,18 @@ All settings are in [.env.example](.env.example). The API docs are at <http://lo
 
 ## Speed on a Raspberry Pi 5
 
-One 1080p camera, with detection, tracking, counting and someone who watches:
+The app looks only at the parts of a picture where something changed, so a quiet camera needs little. With 1080p cameras and the default model:
 
-| Model                           | FPS |
-| ------------------------------- | --: |
-| YOLO26 Small, the default       |  13 |
-| YOLO26 Small, for small objects |   8 |
+| Scene                       | Cameras | Looks per second, each | Processor |
+| --------------------------- | ------: | ---------------------: | --------: |
+| Quiet, one person at a time |       1 |                      7 |        8% |
+| Quiet                       |       4 |                      6 |       42% |
+| Normal, a few people        |       1 |                     12 |       27% |
+| Normal                      |       4 |                      6 |       85% |
+| Busy, 20 to 40 people       |       1 |                     12 |       42% |
+| Busy                        |       2 |                      9 |       77% |
 
-Two cameras get 7 FPS each with the default. One camera uses about 250 MB of memory. All cameras and videos share the processor. For more speed, use the smaller second stream that most cameras have, and lower the FPS setting of a camera. More numbers: [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
+All cameras and videos share the processor. For more speed, use the smaller second stream that most cameras have, and lower the FPS setting of a camera. More numbers: [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
 
 ## Limits
 
@@ -112,7 +116,7 @@ Two cameras get 7 FPS each with the default. One camera uses about 250 MB of mem
 
 ## More
 
-- [Models](docs/MODELS.md): the full list, and how to add your own
+- [Models](docs/MODELS.md): accuracy, speed, and how to add your own
 - [Changelog](CHANGELOG.md)
 - [Issues](https://github.com/kongesque/locus-vision/issues): known problems, bug reports and ideas
 

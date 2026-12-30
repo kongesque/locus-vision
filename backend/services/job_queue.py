@@ -100,6 +100,7 @@ class VideoJobQueue:
             zones=task["zones"],
             classes=task["classes"],
             confidence=task["confidence_threshold"],
+            small_objects=task["small_objects"],
         )
 
         capture = cv2.VideoCapture(str(task_file("input", task_id)))

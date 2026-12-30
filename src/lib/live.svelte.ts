@@ -13,7 +13,6 @@ type Message =
 	| { type: 'status'; state: 'connecting' | 'live' | 'offline'; message: string }
 	| {
 			type: 'update';
-			fps: number;
 			/** Null until the first picture */
 			total_count: number | null;
 			zone_counts: Record<string, number>;
@@ -45,7 +44,6 @@ export class Live {
 	picture = $state('');
 	/** Objects in the picture on the screen */
 	boxes = $state.raw<Box[]>([]);
-	fps = $state(0);
 	/** Undefined until it is known */
 	total = $state<number>();
 	counts = $state.raw<Record<string, number>>({});
@@ -159,7 +157,6 @@ export class Live {
 			if (message.state !== 'live') this.now = {};
 		} else if (message.type === 'update') {
 			this.#failures = 0;
-			this.fps = message.fps;
 			this.total = message.total_count ?? undefined;
 			this.counts = message.zone_counts;
 			this.now = message.zone_now;
