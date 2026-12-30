@@ -55,6 +55,7 @@ Wants=network-online.target
 [Service]
 User=pi
 WorkingDirectory=/home/pi/locus-vision
+Environment=MALLOC_ARENA_MAX=2
 ExecStart=/home/pi/locus-vision/backend/.venv/bin/python backend/main.py
 Restart=always
 
@@ -89,14 +90,14 @@ One 1080p camera, with detection, tracking and counting:
 | YOLO11 Nano INT8 |  10 |
 | YOLO11 Nano      |   6 |
 
-It uses about 350 MB of memory. All cameras and videos share the processor. For more speed, use the smaller second stream that most cameras have, and lower the FPS setting of a camera. More numbers: [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
+It uses about 300 MB of memory. All cameras and videos share the processor. For more speed, use the smaller second stream that most cameras have, and lower the FPS setting of a camera. More numbers: [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
 
 ## Limits
 
 - This is a beta. Back up `backend/data/` or the Docker volume before you upgrade.
 - Models run on the CPU only.
 - Only give accounts to people you trust.
-- Use it in your own network. To reach it from the internet, put it behind a VPN or an HTTPS proxy.
+- Use it in your own network. To reach it from the internet, use a VPN or an HTTPS proxy that passes on the `Host` header.
 - Events and analytics are kept for 90 days.
 
 ## More
