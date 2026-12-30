@@ -108,7 +108,6 @@ class AnalyticsEngine:
         self._shapes = []
         self._last_whole = float("-inf")
         self._still = False
-        self.wait = 0.0  # seconds until it is worth to look again
 
         self.total_count = 0
         self.zone_counts = {z.id: 0 for z in self.zones}
@@ -144,6 +143,11 @@ class AnalyticsEngine:
         return {c for z in self.zones for c in z.classes}
 
     # ── Processing ───────────────────────────────────────────────
+
+    @property
+    def wait(self) -> float:
+        """Seconds until it is worth to look again. Only for live cameras."""
+        return self.tracker.quiet_seconds(WAIT_DISTANCE, WAIT_SECONDS)
 
     def process_frame(
         self, frame: np.ndarray, now: float | None = None, *, clock: float | None = None
@@ -192,7 +196,6 @@ class AnalyticsEngine:
             for zone_id in obj.entered:
                 result.zone_now[zone_id] += 1
         self.last_result = result
-        self.wait = self.tracker.quiet_seconds(WAIT_DISTANCE, WAIT_SECONDS)
         return result
 
     def finish(self) -> FrameResult:
