@@ -2,7 +2,7 @@ import { formatDate } from './format.ts';
 
 /** An event of a camera, as the API sends it. */
 export interface CameraEvent {
-	/** "zone", "zone_exit", "line_cross", "wrong_way", or the name of an object that appeared. */
+	/** "zone", "zone_exit", "line_cross", "wrong_way", "over_limit", "within_limit", or the name of an object that appeared. */
 	type: string;
 	message: string;
 	zone: string | null;
@@ -16,7 +16,9 @@ const TYPE_LABELS: Record<string, string> = {
 	zone: 'Entered a zone',
 	zone_exit: 'Left a zone',
 	line_cross: 'Crossed a line',
-	wrong_way: 'Wrong way'
+	wrong_way: 'Wrong way',
+	over_limit: 'Over the limit',
+	within_limit: 'Back within the limit'
 };
 
 export function typeLabel(type: string): string {
@@ -24,7 +26,7 @@ export function typeLabel(type: string): string {
 }
 
 export function isAlert(event: CameraEvent): boolean {
-	return event.type === 'wrong_way';
+	return event.type === 'wrong_way' || event.type === 'over_limit';
 }
 
 export function eventKey(event: CameraEvent): string {

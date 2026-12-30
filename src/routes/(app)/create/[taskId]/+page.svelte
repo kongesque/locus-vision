@@ -220,6 +220,7 @@
 					{classes}
 					onchange={editor.change}
 					ondelete={editor.remove}
+					withLimits={!isVideo}
 				/>
 			{:else}
 				<p class="text-muted-foreground">Counting across the whole picture.</p>

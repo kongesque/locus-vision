@@ -16,6 +16,9 @@ Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 Password = Annotated[str, StringConstraints(min_length=8)]
 Fps = Annotated[int, Field(ge=1, le=60)]
 Confidence = Annotated[float, Field(gt=0, lt=1)]
+WebhookUrl = Annotated[
+    str, StringConstraints(strip_whitespace=True, max_length=2000, pattern=r"^(https?://\S+)?$")
+]
 
 
 # ── Users and settings ───────────────────────────────────────────
@@ -50,6 +53,7 @@ class UserUpdate(BaseModel):
 class AppSettingsUpdate(BaseModel):
     allow_signup: bool | None = None
     default_model: str | None = None
+    webhook_url: WebhookUrl | None = None  # empty: off
 
 
 class UserResponse(BaseModel):
@@ -76,6 +80,7 @@ class MessageResponse(BaseModel):
 class AppSettingsResponse(BaseModel):
     allow_signup: bool
     default_model: str
+    webhook_url: str
 
 
 # ── Zones, videos and cameras ────────────────────────────────────
@@ -98,6 +103,7 @@ class Zone(BaseModel):
     color: str = "#00ff00"
     classes: list[str] = []  # empty: all
     direction: Literal["both", "in", "out"] = "both"  # lines only, "in" is from A to B
+    max_objects: Annotated[int, Field(ge=0)] | None = None  # areas only, more is an alert
 
 
 class VideoCreate(BaseModel):

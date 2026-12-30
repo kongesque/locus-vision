@@ -159,7 +159,7 @@ def init_db() -> None:
                     conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
         conn.executemany(
             "INSERT OR IGNORE INTO app_settings (key, value) VALUES (?, ?)",
-            [("allow_signup", "false"), ("default_model", DEFAULT_MODEL)],
+            [("allow_signup", "false"), ("default_model", DEFAULT_MODEL), ("webhook_url", "")],
         )
 
 

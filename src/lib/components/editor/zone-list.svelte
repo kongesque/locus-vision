@@ -9,9 +9,18 @@
 		classes: string[];
 		onchange: (id: string, change: Partial<Zone>) => void;
 		ondelete: (id: string) => void;
+		/** Videos have no limits, because nobody waits for the alert. */
+		withLimits: boolean;
 	}
 
-	let { zones, selectedId = $bindable(), classes, onchange, ondelete }: Props = $props();
+	let {
+		zones,
+		selectedId = $bindable(),
+		classes,
+		onchange,
+		ondelete,
+		withLimits
+	}: Props = $props();
 </script>
 
 <ul>
@@ -71,6 +80,25 @@
 								All crossings are counted.{zone.direction === 'both'
 									? ''
 									: ' The other direction is reported as wrong way.'}
+							</span>
+						</label>
+					{:else if withLimits}
+						<label class="field">
+							Alert when there are more than
+							<input
+								class="input"
+								type="number"
+								min="0"
+								step="1"
+								placeholder="No limit"
+								value={zone.max_objects ?? ''}
+								onchange={(e) => {
+									const value = e.currentTarget.valueAsNumber;
+									onchange(zone.id, { max_objects: value >= 0 ? Math.floor(value) : null });
+								}}
+							/>
+							<span class="note">
+								For at least 5 seconds. The alert is an event, and goes to the webhook in Settings.
 							</span>
 						</label>
 					{/if}

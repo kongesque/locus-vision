@@ -17,6 +17,7 @@
 
 	const models = new Models();
 	const action = new Action();
+	const test = new Action();
 	let selected = $state.raw<Account>();
 	let deletingUser = $state(false);
 	let deletingMedia = $state(false);
@@ -81,6 +82,41 @@
 				</select>
 			</label>
 		{/if}
+		<div class="setting">
+			<label class="min-w-0 flex-1" for="webhook">
+				Webhook
+				<span class="note">
+					{#if test.error}
+						<span class="text-danger">{test.error}</span>
+					{:else if test.done}
+						The test message was sent.
+					{:else}
+						This address gets a message when a zone is over its limit.
+					{/if}
+				</span>
+			</label>
+			<input
+				id="webhook"
+				class="input"
+				type="url"
+				placeholder="https://"
+				value={settings.webhook_url}
+				disabled={action.busy}
+				onchange={(e) => {
+					test.reset();
+					send('/api/admin/app-settings', { webhook_url: e.currentTarget.value });
+				}}
+			/>
+			{#if settings.webhook_url}
+				<button
+					class="btn"
+					disabled={test.busy || action.busy}
+					onclick={() => test.run(() => api('/api/admin/webhook/test', { method: 'POST' }))}
+				>
+					Send test
+				</button>
+			{/if}
+		</div>
 		{#each users as user (user.id)}
 			{const isSelf = $derived(user.id === userId)}
 			<div class="setting flex-nowrap!">
