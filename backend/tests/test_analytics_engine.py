@@ -225,3 +225,16 @@ def test_camera_clock_jump_does_not_change_a_visit_or_track_id(engine):
     assert inside.boxes[0]["dwell_time"] == pytest.approx(0.3)
     assert inside.zone_events == []
     assert inside.track_events[0]["timestamp"] == 100
+
+
+def test_how_many_are_in_a_zone_now(engine):
+    walk = engine([{"id": "z", "points": SQUARE}, {"id": "l", "type": "line", "points": LINE}])
+    assert walk.see(dt=0.1).zone_now == {"z": 0}
+    for _ in range(2):
+        result = walk.see((90, 0), (120, 1), dt=0.1)
+    assert result.zone_now == {"z": 2}
+    # A short miss does not change it, and it goes down without an exit in the picture.
+    assert walk.see((90, 0), dt=0.1).zone_now == {"z": 2}
+    for _ in range(15):
+        result = walk.see((90, 0), dt=0.1)
+    assert result.zone_now == {"z": 1} and result.zone_counts["z"] == 2

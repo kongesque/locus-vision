@@ -125,7 +125,7 @@
 			{/if}
 		</div>
 		<div class="@container flex min-h-32 flex-1 overflow-y-auto px-4 py-5 md:px-5">
-			<ZoneCounts total={live.total} {zones} counts={live.counts} />
+			<ZoneCounts total={live.total} {zones} counts={live.counts} now={live.now} />
 		</div>
 	{:else if !camera.error}
 		<p class="m-auto text-muted-foreground">Loading</p>

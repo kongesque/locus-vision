@@ -17,6 +17,7 @@ type Message =
 			uptime_seconds: number;
 			total_count: number;
 			zone_counts: Record<string, number>;
+			zone_now: Record<string, number>;
 			points: Point[];
 	  }
 	| { type: 'events'; events: CameraEvent[] }
@@ -50,6 +51,8 @@ export class Live {
 	/** Undefined until it is known */
 	total = $state<number>();
 	counts = $state.raw<Record<string, number>>({});
+	/** How many objects are in each zone at the moment, not for lines */
+	now = $state.raw<Record<string, number>>({});
 	/** Where objects are now */
 	points = $state.raw<Point[]>([]);
 	/** Newest first */
@@ -115,6 +118,7 @@ export class Live {
 			this.#close();
 			if (this.state !== 'offline') {
 				this.state = 'offline';
+				this.now = {};
 				this.message = opened ? 'Connection lost.' : 'The server is not reachable.';
 			}
 			if (this.#options.retry?.() === false) return;
@@ -151,12 +155,14 @@ export class Live {
 		if (message.type === 'status') {
 			this.state = message.state;
 			this.message = message.message;
+			if (message.state !== 'live') this.now = {};
 		} else if (message.type === 'update') {
 			this.#failures = 0;
 			this.fps = message.fps;
 			this.uptime = message.uptime_seconds;
 			this.total = message.total_count;
 			this.counts = message.zone_counts;
+			this.now = message.zone_now;
 			this.points = message.points;
 		} else if (message.type === 'boxes') {
 			this.#nextBoxes = message.boxes;
