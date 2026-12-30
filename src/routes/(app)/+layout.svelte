@@ -1,17 +1,14 @@
 <script lang="ts">
-	import * as Sidebar from '$lib/components/ui/sidebar/index.js';
-	import AppSidebar from '$lib/components/app-sidebar.svelte';
-	import Header from '$lib/components/header.svelte';
+	import Sidebar from '$lib/components/sidebar.svelte';
+	import { untrack } from 'svelte';
 
 	let { data, children } = $props();
+	let sidebarOpen = $state(untrack(() => data.sidebarOpen));
 </script>
 
-<Sidebar.Provider open={data.sidebarOpen}>
-	<AppSidebar />
-	<main class="flex h-svh w-full flex-1 flex-col overflow-hidden">
-		<Header />
-		<div class="flex-1 overflow-y-auto">
-			{@render children?.()}
-		</div>
+<div class="md:flex">
+	<Sidebar bind:open={sidebarOpen} />
+	<main class="min-w-0 flex-1">
+		{@render children()}
 	</main>
-</Sidebar.Provider>
+</div>

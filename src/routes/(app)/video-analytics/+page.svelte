@@ -1,164 +1,80 @@
 <script lang="ts">
-	import PageTitle2 from '$lib/components/page-title-2.svelte';
-	import { API_URL, apiFetch } from '$lib/api';
-	import UploadArea from '$lib/components/video-analytics/upload-area.svelte';
-	import SearchInput from '$lib/components/video-analytics/search-input.svelte';
-	import VideoCard from '$lib/components/video-analytics/video-card.svelte';
-	import QueueStatus from '$lib/components/video-analytics/queue-status.svelte';
-	import * as Dialog from '$lib/components/ui/dialog/index.js';
-	import { Button } from '$lib/components/ui/button/index.js';
-	import { AlertTriangle, Loader2, Trash2 } from '@lucide/svelte';
-	import { onMount, onDestroy, untrack } from 'svelte';
+	import { api } from '$lib/api';
+	import ConfirmDialog from '$lib/components/confirm-dialog.svelte';
+	import Empty from '$lib/components/empty.svelte';
+	import Page from '$lib/components/page.svelte';
+	import UploadButton from '$lib/components/videos/upload-button.svelte';
+	import VideoTable from '$lib/components/videos/video-table.svelte';
+	import { canEdit } from '$lib/permissions';
+	import { Polled } from '$lib/polled.svelte';
+	import type { VideoTask } from '$lib/types';
 
 	let { data } = $props();
-	let history = $state<any[]>(untrack(() => data.history || []));
-	let searchQuery = $state('');
-	let refreshTimer: ReturnType<typeof setInterval>;
 
-	// Delete dialog state
-	let isDeleteDialogOpen = $state(false);
-	let taskToDelete: any = $state(null);
-	let isDeleting = $state(false);
-	let deleteError = $state('');
+	const history = new Polled(() => api<VideoTask[]>('/api/video/history'), 5000);
+	let search = $state('');
+	let uploadError = $state('');
+	let deleting = $state(false);
+	let selected = $state.raw<VideoTask>();
 
-	let filteredHistory = $derived(
-		history.filter((item: any) =>
-			(item.name || item.filename || item.id).toLowerCase().includes(searchQuery.toLowerCase())
+	const editable = $derived(canEdit(data.user));
+	const tasks = $derived(history.data ?? []);
+	const found = $derived(
+		tasks.filter((task) =>
+			(task.name || task.filename).toLowerCase().includes(search.trim().toLowerCase())
 		)
 	);
+	const error = $derived(uploadError || history.error);
 
-	async function refreshHistory() {
-		try {
-			const res = await apiFetch('/api/video/history');
-			if (res.ok) {
-				history = await res.json();
-			}
-		} catch {
-			// silent
-		}
-	}
-
-	onMount(() => {
-		// Auto-refresh history every 5s to pick up completed tasks
-		refreshTimer = setInterval(refreshHistory, 5000);
-	});
-
-	onDestroy(() => {
-		if (refreshTimer) clearInterval(refreshTimer);
-	});
-
-	function openDeleteDialog(task: any) {
-		taskToDelete = task;
-		deleteError = '';
-		isDeleteDialogOpen = true;
-	}
-
-	async function deleteTask() {
-		if (!taskToDelete) return;
-
-		isDeleting = true;
-		deleteError = '';
-
-		try {
-			const res = await apiFetch(`/api/video/${taskToDelete.id}`, {
-				method: 'DELETE'
-			});
-
-			if (res.ok) {
-				// Remove from local state
-				history = history.filter((item) => item.id !== taskToDelete.id);
-				isDeleteDialogOpen = false;
-				taskToDelete = null;
-			} else {
-				const data = await res.json();
-				deleteError = data.detail || 'Failed to delete task';
-			}
-		} catch {
-			deleteError = 'Network error. Please try again.';
-		} finally {
-			isDeleting = false;
-		}
+	async function remove() {
+		await api(`/api/video/${selected!.id}`, { method: 'DELETE' });
+		await history.refresh();
 	}
 </script>
 
-<svelte:head>
-	<title>Video Analytics · Locus</title>
-</svelte:head>
+<Page title="Videos">
+	{#snippet actions()}
+		{#if editable}<UploadButton onerror={(message) => (uploadError = message)} />{/if}
+	{/snippet}
 
-<div class="flex flex-1 flex-col gap-4 p-4">
-	<PageTitle2 />
-	<UploadArea />
-	<QueueStatus />
+	{#if error}<p class="notice notice-danger" role="alert">{error}</p>{/if}
 
-	<div class="mt-4 flex flex-col gap-4">
-		<SearchInput bind:value={searchQuery} />
+	{#if tasks.length > 0}
+		<div class="grid gap-3">
+			<input
+				class="input max-w-xs"
+				type="search"
+				placeholder="Search"
+				aria-label="Search videos"
+				bind:value={search}
+			/>
+			{#if found.length > 0}
+				<VideoTable
+					tasks={found}
+					ondelete={editable
+						? (task) => {
+								selected = task;
+								deleting = true;
+							}
+						: undefined}
+				/>
+			{:else}
+				<Empty text="No video with this name" />
+			{/if}
+		</div>
+	{:else if history.data}
+		<Empty text="No videos yet">
+			{#if editable}<p>Upload videos, or drop them on this page.</p>{/if}
+		</Empty>
+	{:else if !error}
+		<p class="text-muted-foreground">Loading</p>
+	{/if}
+</Page>
 
-		{#if filteredHistory.length > 0}
-			<div class="grid grid-cols-1 gap-4 md:grid-cols-4">
-				{#each filteredHistory as item (item.id)}
-					<VideoCard
-						taskId={item.id}
-						name={item.name || item.filename}
-						duration={item.duration || '--:--'}
-						createdAt={new Date(item.created_at).toLocaleString()}
-						format={item.format || 'mp4'}
-						status={item.status}
-						progress={item.progress || 0}
-						thumbnail={`${API_URL}/api/video/${item.id}/thumbnail`}
-						onDelete={() => openDeleteDialog(item)}
-					/>
-				{/each}
-			</div>
-		{:else if history.length === 0}
-			<div
-				class="col-span-full flex flex-col items-center justify-center rounded-xl border border-dashed p-12 text-center"
-			>
-				<p class="text-sm text-muted-foreground">No videos processed yet.</p>
-				<p class="mt-1 text-xs text-muted-foreground">Upload a video above to get started.</p>
-			</div>
-		{:else}
-			<div class="flex h-24 items-center justify-center">
-				<span class="text-muted-foreground">No results found.</span>
-			</div>
-		{/if}
-	</div>
-</div>
-
-<!-- Delete Confirmation Dialog -->
-<Dialog.Root bind:open={isDeleteDialogOpen}>
-	<Dialog.Content class="sm:max-w-[400px]">
-		<Dialog.Header>
-			<Dialog.Title class="flex items-center gap-2 text-red-600">
-				<AlertTriangle class="size-5" />
-				Delete Task
-			</Dialog.Title>
-			<Dialog.Description>
-				Are you sure you want to delete <strong
-					>{taskToDelete?.name || taskToDelete?.filename || 'this task'}</strong
-				>? This action cannot be undone.
-			</Dialog.Description>
-		</Dialog.Header>
-		{#if deleteError}
-			<div class="text-sm text-red-600">{deleteError}</div>
-		{/if}
-		<Dialog.Footer class="gap-2 sm:justify-end">
-			<Button variant="outline" onclick={() => (isDeleteDialogOpen = false)} class="cursor-pointer"
-				>Cancel</Button
-			>
-			<Button
-				variant="destructive"
-				onclick={deleteTask}
-				disabled={isDeleting}
-				class="cursor-pointer"
-			>
-				{#if isDeleting}
-					<Loader2 class="mr-2 size-4 animate-spin" />
-					Deleting...
-				{:else}
-					<Trash2 class="mr-2 size-4" />
-					Delete Task
-				{/if}
-			</Button>
-		</Dialog.Footer>
-	</Dialog.Content>
-</Dialog.Root>
+<ConfirmDialog
+	bind:open={deleting}
+	title="Delete video"
+	text={`“${selected?.name || selected?.filename}” and its results will be deleted. This cannot be undone.`}
+	button="Delete video"
+	onconfirm={remove}
+/>

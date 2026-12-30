@@ -1,9 +1,15 @@
 <script lang="ts">
-	import { ModeWatcher } from 'mode-watcher';
+	import { onMount } from 'svelte';
+	import { applyTheme } from '$lib/theme';
 	import './layout.css';
 
 	let { children } = $props();
+
+	onMount(() => {
+		const system = matchMedia('(prefers-color-scheme: dark)');
+		system.addEventListener('change', applyTheme);
+		return () => system.removeEventListener('change', applyTheme);
+	});
 </script>
 
-<ModeWatcher />
-{@render children?.()}
+{@render children()}

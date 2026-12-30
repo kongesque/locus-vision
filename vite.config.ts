@@ -1,28 +1,14 @@
 import tailwindcss from '@tailwindcss/vite';
-import { defineConfig } from 'vitest/config';
 import { sveltekit } from '@sveltejs/kit/vite';
+import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
 	plugins: [tailwindcss(), sveltekit()],
 	server: {
-		fs: {
-			allow: ['./data', './']
-		}
-	},
-	build: {
-		rollupOptions: {
-			output: {
-				manualChunks: (id) => {
-					if (id.includes('node_modules')) {
-						return 'vendor';
-					}
-				}
-			}
-		},
-		chunkSizeWarningLimit: 1000
+		proxy: { '/api': 'http://127.0.0.1:8000' }
 	},
 	test: {
 		environment: 'node',
-		include: ['src/**/*.{test,spec}.{js,ts}']
+		include: ['src/**/*.test.ts']
 	}
 });
