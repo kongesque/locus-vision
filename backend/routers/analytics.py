@@ -117,8 +117,9 @@ def get_peak_hours(
     end_time: datetime | None = None,
 ):
     """
-    Visits of a zone or line by hour of the day, 0 to 23. "missing" is the part of the time
-    that the camera did not watch, 0 to 1. Fewer visits in such an hour do not mean that fewer came.
+    Visits of a zone or line by hour of the day, 0 to 23. Without a direction, a line has
+    both. "missing" is the part of the time that the camera did not watch, 0 to 1. Fewer
+    visits in such an hour do not mean that fewer came.
     """
     where, params = _where(
         start_time, end_time, camera_id=camera_id, zone_id=zone_id, direction=direction

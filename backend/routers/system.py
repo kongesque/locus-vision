@@ -64,8 +64,8 @@ def prometheus_metrics():
     add("camera_fps", "gauge", "Analysed frames per second", *per_camera("fps"))
     add("camera_frames_total", "counter", "Analysed frames", *per_camera("total_frames"))
     add("zone_objects", "gauge", "Objects in a zone now", *inside)
-    add("zone_visits_total", "counter", "Visits of a zone since midnight", *visits)
-    add("line_crossings_total", "counter", "Crossings of a line since midnight", *crossings)
+    add("zone_visits_today", "gauge", "Visits of a zone since midnight", *visits)
+    add("line_crossings_today", "gauge", "Crossings of a line since midnight", *crossings)
     add(
         "detector_inference_ms",
         "gauge",

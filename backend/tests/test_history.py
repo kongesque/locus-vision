@@ -70,7 +70,15 @@ def test_today_is_counted_like_the_history():
     assert camera.today(noon + 5) == counts
     camera.save()
     assert CameraHistory("cam1", ZONES).today(noon) == counts
-    assert set(camera.today(noon + 86400).values()) == {0}
+
+    # Who comes before midnight and leaves after it belongs to the first day.
+    night = (DAY + timedelta(days=1)).timestamp()
+    camera.add(FrameResult(zone_events=[zone_event("enter", night - 2)]), night - 2)
+    assert camera.today(night - 1)["z"] == 5
+    camera.add(FrameResult(zone_events=[zone_event("exit", night + 2, 4)]), night + 2)
+    camera.save()
+    assert set(camera.today(night + 3).values()) == {0}
+    assert CameraHistory("cam1", ZONES).today(night - 1)["z"] == 5
 
 
 def test_nothing_is_lost_when_saving_fails(monkeypatch):

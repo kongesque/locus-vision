@@ -113,7 +113,7 @@ All cameras and videos share the processor. For more speed, use the smaller seco
 
 - Back up the Docker volume or `backend/data/` before you update.
 - Models run on the CPU only.
-- Only give accounts to people you trust.
+- Only give accounts to people you trust. `/api/metrics` needs no account: everyone in your network can read the names and counts of your zones there.
 - Use it in your own network. To reach it from the internet, use a VPN or an HTTPS proxy that passes on the `Host` header and WebSockets.
 - Events and analytics are kept for 90 days.
 

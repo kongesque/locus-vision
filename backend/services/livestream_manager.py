@@ -10,7 +10,14 @@ from services.activity_feed import ActivityFeed
 from services.analytics_engine import AnalyticsEngine
 from services.history import CameraHistory
 from services.metrics_collector import metrics_collector
-from services.video_capture import FRAME, encode_jpeg, open_capture, shrink, why_no_picture
+from services.video_capture import (
+    FRAME,
+    LiveCapture,
+    encode_jpeg,
+    open_capture,
+    shrink,
+    why_no_picture,
+)
 from services.viewer import Viewer, status_message
 
 logger = logging.getLogger(__name__)
@@ -47,6 +54,7 @@ class LiveStream:
         self._limits = zone_limits.ZoneLimits(self.zones)
         self.stats = metrics_collector.add_camera(self.id, camera["name"])
         self._stop = threading.Event()
+        self._capture: LiveCapture | None = None
         self._thread = threading.Thread(target=self._run, name=f"camera-{self.id}", daemon=True)
 
     def start(self) -> None:
@@ -54,6 +62,8 @@ class LiveStream:
 
     def stop(self) -> None:
         self._stop.set()
+        if self._capture:  # it can wait long for a camera that hangs
+            self._capture.release()
         if self._thread.is_alive():
             self._thread.join(timeout=5)
         for viewer in self._viewers:
@@ -125,13 +135,15 @@ class LiveStream:
 
     def _watch(self, engine: AnalyticsEngine) -> str:
         """Analyse the camera until it stops. Returns the reason."""
-        capture = open_capture(self.source)
+        capture = self._capture = open_capture(self.source)
         seen_picture = False
         next_update = next_look = took = 0.0
         try:
             while not self._stop.is_set():
                 ok, frame = capture.read()
                 started = time.monotonic()
+                if self._stop.is_set():
+                    break
                 if not ok:
                     return "Connection lost." if seen_picture else why_no_picture(self.source)
                 seen_picture = True
