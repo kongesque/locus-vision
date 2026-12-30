@@ -12,6 +12,7 @@ import pytest
 from conftest import query
 from starlette.websockets import WebSocketDisconnect
 
+from config import DEFAULT_MODEL
 from services.activity_feed import ActivityFeed
 from services.analytics_engine import FrameResult
 from services.livestream_manager import livestream_manager
@@ -253,7 +254,7 @@ def test_active_cameras_start_with_the_app(api, camera):
 def test_new_camera_keeps_its_threshold(api):
     body = {"name": "Cam", "url": "rtsp://x", "confidence_threshold": 0.6}
     camera = api.post("/api/cameras", json=body).json()
-    assert (camera["confidence_threshold"], camera["model_name"]) == (0.6, "yolo11n-int8")
+    assert (camera["confidence_threshold"], camera["model_name"]) == (0.6, DEFAULT_MODEL)
 
 
 def test_preview(api, camera, camera_url):

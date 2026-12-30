@@ -137,7 +137,7 @@ class CameraCreate(BaseModel):
     url: str | None = None
     device_id: str | None = None
     model_name: str | None = None
-    fps: Fps = 10
+    fps: Fps = 15
     confidence_threshold: Confidence = 0.25
     status: Literal["draft", "active"] = "draft"
     zones: list[Zone] = []

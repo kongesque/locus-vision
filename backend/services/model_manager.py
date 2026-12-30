@@ -14,11 +14,10 @@ RELEASE_URL = "https://github.com/kongesque/locus-vision/releases/download/model
 
 # name -> (label, size in MB). The file is <name>.onnx in the release.
 CATALOG: dict[str, tuple[str, float]] = {
-    "yolo26s-640x384-int8": ("YOLO26 Small, wide (recommended)", 11.4),
-    "yolo26s-480x288-int8": ("YOLO26 Small, wide and fast", 11.4),
-    "yolo26s-int8": ("YOLO26 Small, square or upright video", 11.5),
-    "yolo26m-int8": ("YOLO26 Medium (slow, finds the most)", 22.5),
-    "yolo11n-int8": ("YOLO11 Nano (old default)", 3.3),
+    "yolo26s-480x288-int8": ("YOLO26 Small (recommended)", 11.4),
+    "yolo26s-640x384-int8": ("YOLO26 Small, for small objects", 11.4),
+    "yolo26s-int8": ("YOLO26 Small, for square or upright pictures", 11.5),
+    "yolo26m-int8": ("YOLO26 Medium, for the most detail", 22.5),
 }
 
 

@@ -27,7 +27,7 @@ docker compose up --build -d
 ```
 
 1. Open <http://localhost:3000>, or port 3000 at the address of your Raspberry Pi, and create the admin account.
-2. In **Settings > Models**, download **YOLO11 Nano INT8** (3 MB).
+2. In **Settings > Models**, download **YOLO26 Small** (11 MB).
 3. Add a camera or upload a video.
 
 <details>
@@ -83,14 +83,14 @@ All settings are in [.env.example](.env.example). The API docs are at <http://lo
 
 ## Speed on a Raspberry Pi 5
 
-One 1080p camera, with detection, tracking and counting:
+One 1080p camera, with detection, tracking, counting and someone who watches:
 
-| Model            | FPS |
-| ---------------- | --: |
-| YOLO11 Nano INT8 |  10 |
-| YOLO11 Nano      |   6 |
+| Model                           | FPS |
+| ------------------------------- | --: |
+| YOLO26 Small, the default       |  13 |
+| YOLO26 Small, for small objects |   8 |
 
-It uses about 300 MB of memory. All cameras and videos share the processor. For more speed, use the smaller second stream that most cameras have, and lower the FPS setting of a camera. More numbers: [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
+Two cameras get 7 FPS each with the default. One camera uses about 250 MB of memory. All cameras and videos share the processor. For more speed, use the smaller second stream that most cameras have, and lower the FPS setting of a camera. More numbers: [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
 
 ## Limits
 
@@ -110,4 +110,4 @@ Built with SvelteKit, FastAPI, ONNX Runtime, ByteTrack and SQLite.
 
 ## License
 
-The code is [MIT](LICENSE). The YOLO11 and YOLOv8 model files come from Ultralytics and use [AGPL-3.0](https://www.ultralytics.com/license). Check that license before you use them in a product or service.
+The code is [MIT](LICENSE). The YOLO model files come from Ultralytics and use [AGPL-3.0](https://www.ultralytics.com/license). Check that license before you use them in a product or service.
