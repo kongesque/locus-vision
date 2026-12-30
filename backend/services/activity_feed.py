@@ -41,13 +41,11 @@ class ActivityFeed:
                 new.append(self._event("zone_exit", message, e["zone"], now))
         for e in result.line_events:
             way = "A → B" if e["direction"] == "in" else "B → A"
-            new.append(
-                self._event(
-                    "line_cross", f"{e['label']} crossed {e['zone']} ({way})", e["zone"], now
-                )
+            kind, way = (
+                ("wrong_way", f"wrong way, {way}") if e["wrong_way"] else ("line_cross", way)
             )
-        for alert in result.alerts:
-            new.append(self._event(alert["type"], alert["message"], alert["zone"], now))
+            message = f"{e['label']} crossed {e['zone']} ({way})"
+            new.append(self._event(kind, message, e["zone"], now))
 
         self.events.extend(new)
         self._unsaved.extend(new)

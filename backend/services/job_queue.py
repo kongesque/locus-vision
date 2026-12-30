@@ -15,11 +15,13 @@ from config import settings
 from database import connect, update
 from services.analytics_engine import AnalyticsEngine
 from services.onnx_detector import DEFAULT_CONFIDENCE
+from services.video_capture import encode_jpeg
 
 logger = logging.getLogger(__name__)
 
 POLL_SECONDS = 2
 FFMPEG_FINISH_SECONDS = 900
+THUMBNAIL_WIDTH = 640
 
 
 def task_file(kind: str, task_id: str) -> Path:
@@ -142,7 +144,7 @@ class VideoJobQueue:
 
         capture = cv2.VideoCapture(str(task_file("input", task_id)))
         writer = None
-        data_path = task_file("data", task_id)
+        data_path, thumbnail = task_file("data", task_id), task_file("thumbnail", task_id)
         try:
             width = int(capture.get(cv2.CAP_PROP_FRAME_WIDTH))
             height = int(capture.get(cv2.CAP_PROP_FRAME_HEIGHT))
@@ -174,11 +176,12 @@ class VideoJobQueue:
                     ok, frame = capture.retrieve()
                     if not ok:
                         break
-                    if index > total_frames // 2 and not task_file("thumbnail", task_id).exists():
-                        cv2.imwrite(str(task_file("thumbnail", task_id)), frame)
+                    if index > total_frames // 2 and not thumbnail.exists():
+                        thumbnail.write_bytes(encode_jpeg(frame, THUMBNAIL_WIDTH))
 
                     result = engine.process_frame(frame, now=seconds)
                     engine.draw_annotations(frame, result)
+                    engine.draw_counts(frame, result)
                     writer.write(frame)
                     entry = {
                         "timestamp": round(seconds, 2),

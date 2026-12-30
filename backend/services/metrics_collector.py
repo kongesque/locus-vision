@@ -114,7 +114,7 @@ class MetricsCollector:
         }
 
     def _own_processes(self) -> list[dict]:
-        """The backend and the ffmpeg processes it started."""
+        """The server and the ffmpeg processes it started."""
         me = psutil.Process()
         current = {p.pid: p for p in [me, *me.children(recursive=True)]}
         # Keep the old objects, they remember the last CPU reading.
@@ -125,7 +125,7 @@ class MetricsCollector:
                 rows.append(
                     {
                         "pid": process.pid,
-                        "name": "backend" if process.pid == me.pid else process.name(),
+                        "name": process.name().split("-")[0],
                         "cpu_percent": process.cpu_percent(),
                         "memory_mb": round(process.memory_info().rss / 1024**2, 1),
                     }

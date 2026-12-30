@@ -58,7 +58,7 @@ class OnnxDetector:
                 str(model_path), _session_options(), providers=["CPUExecutionProvider"]
             )
         except Exception as e:
-            raise ValueError(f"Not a valid ONNX model: {e}") from e
+            raise ValueError("Not a valid ONNX model") from e
 
         inputs = self.session.get_inputs()
         shape = inputs[0].shape

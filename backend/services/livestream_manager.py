@@ -13,22 +13,13 @@ from services.activity_feed import ActivityFeed
 from services.analytics_engine import AnalyticsEngine
 from services.history import CameraHistory
 from services.metrics_collector import metrics_collector
-from services.video_capture import open_capture
+from services.video_capture import encode_jpeg, open_capture
 
 logger = logging.getLogger(__name__)
 
 RETRY_SECONDS = 5
 SAVE_SECONDS = 30  # rarely, to spare the SD card
 UPDATE_SECONDS = 0.5
-MAX_PICTURE_WIDTH = 1280
-
-
-def encode_jpeg(frame: np.ndarray) -> bytes:
-    h, w = frame.shape[:2]
-    if w > MAX_PICTURE_WIDTH:
-        size = (MAX_PICTURE_WIDTH, h * MAX_PICTURE_WIDTH // w)
-        frame = cv2.resize(frame, size, interpolation=cv2.INTER_AREA)
-    return cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 80])[1].tobytes()
 
 
 def _message_frame(text: str) -> bytes:

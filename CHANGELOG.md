@@ -21,6 +21,7 @@ This version is smaller, faster and more stable, above all on a Raspberry Pi. Af
 
 - Zone events were repeated when nothing moved, objects that disappeared never left their zone, and live totals went down again.
 - Lines often counted the wrong direction.
+- Wrong-way crossings showed up twice in the event feed.
 - Result videos played slower than the original, and videos with an odd size failed.
 - Saving events could stop a camera for seconds.
 - Large video uploads could fill the memory of a Raspberry Pi.

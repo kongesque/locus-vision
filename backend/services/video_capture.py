@@ -1,4 +1,4 @@
-"""Live video sources: network streams and USB cameras, read with OpenCV."""
+"""Live video sources (network streams and USB cameras) and JPEG pictures."""
 
 import fcntl
 import struct
@@ -12,6 +12,14 @@ import numpy as np
 NETWORK_SCHEMES = ("rtsp://", "rtsps://", "http://", "https://")
 TIMEOUT_MS = 10_000
 MAX_AGE_SECONDS = 0.1
+
+
+def encode_jpeg(frame: np.ndarray, max_width: int = 1280) -> bytes:
+    h, w = frame.shape[:2]
+    if w > max_width:
+        size = (max_width, h * max_width // w)
+        frame = cv2.resize(frame, size, interpolation=cv2.INTER_AREA)
+    return cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 80])[1].tobytes()
 
 
 class LiveCapture:

@@ -90,13 +90,11 @@ def test_finish_closes_open_visits(engine):
 
 def test_line_direction_and_wrong_way(engine):
     walk = engine([{"id": "l", "name": "Gate", "type": "line", "points": LINE, "direction": "in"}])
-    events, alerts = [], []
+    events = []
     for x in [*range(60, 150, 10), *range(130, 60, -10)]:
         result = walk.see((x, 1))
         events += result.line_events
-        alerts += result.alerts
-    assert [e["direction"] for e in events] == ["in", "out"]
-    assert [a["message"] for a in alerts] == ["car crossed Gate the wrong way"]
+    assert [(e["direction"], e["wrong_way"]) for e in events] == [("in", False), ("out", True)]
     assert result.zone_counts == {"l": 1}  # one object
 
 

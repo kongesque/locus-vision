@@ -10,8 +10,8 @@ from models import CameraCreate, CameraResponse, CameraUpdate, MessageResponse
 from routers.auth import get_current_user, require_admin
 from routers.livestream import get_camera_row, mjpeg_response
 from services import history
-from services.livestream_manager import encode_jpeg, livestream_manager
-from services.video_capture import LiveCapture, list_usb_cameras, open_capture
+from services.livestream_manager import livestream_manager
+from services.video_capture import LiveCapture, encode_jpeg, list_usb_cameras, open_capture
 
 router = APIRouter(prefix="/api/cameras", tags=["cameras"])
 admin_only = [Depends(require_admin)]

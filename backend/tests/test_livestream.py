@@ -202,7 +202,7 @@ def test_feed_messages():
     box = {"id": 1, "label": "car"}
     enter = {"track_id": 1, "event_type": "enter", "label": "car", "zone": "Door", "dwell_time": 0}
     leave = {**enter, "event_type": "exit", "dwell_time": 90}
-    cross = {"track_id": 1, "label": "car", "zone": "Gate", "direction": "in"}
+    cross = {"track_id": 1, "label": "car", "zone": "Gate", "direction": "in", "wrong_way": False}
     steps = [
         (FrameResult(boxes=[box]), "Car entered the view"),
         (FrameResult(boxes=[box]), None),
@@ -210,10 +210,14 @@ def test_feed_messages():
         (FrameResult(zone_events=[leave]), "Car left Door after 1.5m"),
         (FrameResult(zone_events=[{**leave, "dwell_time": 0.2}]), None),
         (FrameResult(line_events=[cross]), "Car crossed Gate (A → B)"),
+        (
+            FrameResult(line_events=[{**cross, "wrong_way": True}]),
+            "Car crossed Gate (wrong way, A → B)",
+        ),
     ]
     for result, message in steps:
         assert [e["message"] for e in feed.add(result, 5.0)] == ([message] if message else [])
     feed.save()
     feed.save()
     assert list(ActivityFeed("cam").events) == list(feed.events)
-    assert len(feed.events) == 4
+    assert len(feed.events) == 5
