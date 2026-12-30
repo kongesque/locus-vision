@@ -21,7 +21,7 @@
 		</dt>
 		<dd
 			class={[
-				'text-4xl leading-none font-medium tracking-tight @lg:text-5xl @lg:leading-none',
+				'-ml-0.5 text-4xl leading-none font-medium tracking-tight proportional-nums @lg:text-5xl @lg:leading-none',
 				total === undefined && 'text-muted-foreground'
 			]}
 		>
@@ -31,7 +31,7 @@
 {/snippet}
 
 <dl
-	class="m-auto grid w-full grid-cols-[repeat(auto-fit,minmax(6rem,1fr))] gap-x-6 gap-y-4 @lg:gap-y-8"
+	class="grid w-full grid-cols-[repeat(auto-fit,minmax(6rem,1fr))] content-start gap-x-6 gap-y-4 @lg:gap-y-8"
 >
 	{@render count('Counted', total ?? 0)}
 	{#each zones as zone (zone.id)}

@@ -16,7 +16,7 @@
 	const DISK_WARNING_PERCENT = 90;
 	const COLUMNS_KEY = 'camera-columns';
 
-	/** 0: chosen by the number of cameras */
+	/** 0: chosen by the number of cameras, so that the pictures are large. Two are best one above the other. */
 	let columns = $state(Number(localStorage.getItem(COLUMNS_KEY)) || 0);
 	let grid = $state<HTMLElement>();
 	let adding = $state(page.url.searchParams.has('add'));
@@ -28,7 +28,10 @@
 	const cameras = $derived(polled.data?.filter((c) => c.status !== 'draft') ?? []);
 	const drafts = $derived(polled.data?.filter((c) => c.status === 'draft') ?? []);
 	const shownColumns = $derived(
-		Math.min(columns || Math.ceil(Math.sqrt(cameras.length)), cameras.length)
+		Math.min(
+			columns || (cameras.length > 2 ? Math.ceil(Math.sqrt(cameras.length)) : 1),
+			cameras.length
+		)
 	);
 </script>
 

@@ -49,7 +49,7 @@
 					counted
 				</span>
 			</div>
-			<div class="counts hidden min-h-0 flex-1 overflow-hidden px-5 pb-3">
+			<div class="counts hidden min-h-0 flex-1 overflow-hidden px-5 pt-2 pb-3">
 				<ZoneCounts total={live.total} zones={camera.zones} counts={live.counts} />
 			</div>
 		</div>

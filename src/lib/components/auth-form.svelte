@@ -42,7 +42,7 @@
 </svelte:head>
 
 <main class="mx-auto flex min-h-svh max-w-sm flex-col justify-center gap-6 px-6 py-16">
-	<span class="absolute top-[18px] left-[18px] flex items-center gap-2.5 font-semibold">
+	<span class="absolute top-3.5 left-[18px] flex items-center gap-2.5 font-semibold">
 		<Logo class="size-5" />Locus
 	</span>
 	<div>
