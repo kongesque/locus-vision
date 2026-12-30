@@ -4,7 +4,7 @@
 
 Count people and track objects from your own cameras with YOLO models. It runs on your own hardware, down to a Raspberry Pi 5, and video never leaves your network.
 
-![A live street camera with tracked cars, zone counts and an activity feed](./assets/demo-2.jpg)
+![A live road camera with tracked cars, counts and events](./assets/demo-2.jpg)
 
 ## Features
 

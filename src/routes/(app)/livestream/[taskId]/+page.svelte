@@ -2,10 +2,14 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { api } from '#lib/api.ts';
+	import { refreshCameras } from '#lib/cameras.svelte.ts';
 	import ActivityFeed from '#lib/components/cameras/activity-feed.svelte';
 	import LiveStatus from '#lib/components/cameras/live-status.svelte';
-	import LiveView from '#lib/components/cameras/live-view.svelte';
+	import LiveHeatmap from '#lib/components/cameras/live-heatmap.svelte';
+	import LivePicture from '#lib/components/cameras/live-picture.svelte';
 	import ConfirmDialog from '#lib/components/confirm-dialog.svelte';
+	import Icon from '#lib/components/icon.svelte';
+	import MoreMenu from '#lib/components/more-menu.svelte';
 	import Page from '#lib/components/page.svelte';
 	import RenameDialog from '#lib/components/rename-dialog.svelte';
 	import ZoneCounts from '#lib/components/zone-counts.svelte';
@@ -23,6 +27,8 @@
 
 	let width = $state(0);
 	let height = $state(0);
+	let screen = $state<HTMLElement>();
+	let showHeatmap = $state(false);
 	let notifications = $state(false);
 	let renaming = $state(false);
 	let deleting = $state(false);
@@ -59,6 +65,7 @@
 
 	async function rename(newName: string) {
 		camera.data = await api<Camera>(path, { method: 'PUT', json: { name: newName } });
+		refreshCameras();
 	}
 
 	async function remove() {
@@ -67,43 +74,73 @@
 	}
 </script>
 
-<Page title={name} back={{ href: '/livestream', label: 'Cameras' }}>
+<Page title={name} back={{ href: '/livestream', label: 'Cameras' }} full {side}>
 	{#snippet status()}
 		{#if camera.data}<LiveStatus {live} />{/if}
 	{/snippet}
 	{#snippet actions()}
 		{#if camera.data}
-			<a class="btn btn-quiet" href="/analytics?camera={id}">Analytics</a>
-		{/if}
-		{#if canEdit(data.user) && camera.data}
-			<button class="btn btn-quiet" onclick={() => (renaming = true)}>Rename</button>
-			<button class="btn btn-quiet" onclick={() => (deleting = true)}>Delete</button>
-			<a class="btn" href="/create/{id}">Edit zones</a>
+			{#if canEdit(data.user)}
+				<a class="btn btn-quiet" href="/create/{id}">Edit zones</a>
+			{/if}
+			<MoreMenu>
+				<a href="/analytics?camera={id}">Analytics</a>
+				{#if canEdit(data.user)}
+					<button onclick={() => (renaming = true)}>Rename</button>
+					<button class="text-danger" onclick={() => (deleting = true)}>Delete</button>
+				{/if}
+			</MoreMenu>
 		{/if}
 	{/snippet}
 
-	{#if camera.error}<p class="notice notice-danger" role="alert">{camera.error}</p>{/if}
+	{#if camera.error}<p class="notice notice-danger m-4" role="alert">{camera.error}</p>{/if}
 
 	{#if camera.data}
-		<div class="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_19rem] xl:gap-6">
-			<div class="grid content-start gap-2">
-				<LiveView {live} {name} {details} bind:width bind:height />
-				{#if hasOneWayLine && canNotify()}
-					<label class="check text-muted-foreground">
-						<input type="checkbox" checked={notifications} onchange={toggleNotifications} />
-						Send wrong-way alerts while this tab is in the background
-					</label>
-				{/if}
-			</div>
-			<div class="grid min-w-0 content-start gap-4">
-				<ZoneCounts total={live.total} {zones} counts={live.counts} />
-				<ActivityFeed events={live.events} />
-			</div>
+		<div bind:this={screen} class="relative aspect-video min-h-0 bg-black text-neutral-400">
+			<LivePicture {live} alt="Live picture of {name}" {zones} bind:width bind:height />
+			{#if showHeatmap && width}
+				<LiveHeatmap points={live.points} {width} {height} />
+			{/if}
+		</div>
+		<div class="flex shrink-0 items-center py-1 pr-2 pl-4 md:pr-3 md:pl-5">
+			<p class="note min-w-0 flex-1 truncate">{details}</p>
+			<button
+				class={['btn btn-quiet btn-icon', showHeatmap && 'bg-muted text-foreground']}
+				aria-pressed={showHeatmap}
+				aria-label="Heatmap"
+				title="Heatmap"
+				onclick={() => (showHeatmap = !showHeatmap)}
+			>
+				<Icon name="flame" />
+			</button>
+			{#if document.fullscreenEnabled}
+				<button
+					class="btn btn-quiet btn-icon"
+					aria-label="Full screen"
+					title="Full screen"
+					onclick={() => screen?.requestFullscreen()}
+				>
+					<Icon name="maximize" />
+				</button>
+			{/if}
+		</div>
+		<div class="@container flex min-h-32 flex-1 overflow-y-auto px-4 py-5 md:px-5">
+			<ZoneCounts total={live.total} {zones} counts={live.counts} />
 		</div>
 	{:else if !camera.error}
-		<p class="text-muted-foreground">Loading</p>
+		<p class="m-auto text-muted-foreground">Loading</p>
 	{/if}
 </Page>
+
+{#snippet side()}
+	<ActivityFeed events={live.events} />
+	{#if hasOneWayLine && canNotify()}
+		<label class="check shrink-0 border-t px-4 py-3 text-muted-foreground">
+			<input type="checkbox" checked={notifications} onchange={toggleNotifications} />
+			Wrong-way alerts while this tab is in the background
+		</label>
+	{/if}
+{/snippet}
 
 <RenameDialog bind:open={renaming} {name} onrename={rename} />
 <ConfirmDialog

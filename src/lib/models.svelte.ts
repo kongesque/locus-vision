@@ -1,6 +1,7 @@
 import { untrack } from 'svelte';
 import { api, errorMessage } from './api.ts';
 import { poll } from './poll.ts';
+import { settings } from './settings.svelte.ts';
 import type { Model, ModelList } from './types.ts';
 
 interface Download {
@@ -23,6 +24,8 @@ export class Models {
 	/** Only admins may see the downloads. */
 	constructor(withDownloads = true) {
 		$effect(() => {
+			// Again when the settings close, where models are added and deleted.
+			void settings.tab;
 			untrack(() => {
 				this.load();
 				if (withDownloads) this.#loadDownloads();

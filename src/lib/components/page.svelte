@@ -10,33 +10,45 @@
 		status?: Snippet;
 		/** Buttons on the right */
 		actions?: Snippet;
+		/** The content reaches the edges of the window. */
+		full?: boolean;
+		/** A second pane on the right. Then the page is as high as the window. */
+		side?: Snippet;
 		children: Snippet;
 	}
 
-	let { title, back, status, actions, children }: Props = $props();
+	let { title, back, status, actions, full = false, side, children }: Props = $props();
 </script>
 
 <svelte:head>
 	<title>{title} · Locus</title>
 </svelte:head>
 
-<div class="mx-auto flex max-w-[90rem] min-w-0 flex-col gap-6 px-4 py-5 md:px-6 md:py-7 xl:px-8">
-	<header class="grid gap-3 border-b pb-4 sm:flex sm:flex-wrap sm:items-end sm:justify-between">
-		<div class="min-w-0">
-			{#if back}
-				<a class="btn btn-quiet mb-1 -ml-2" href={back.href} aria-label="Back to {back.label}">
-					<Icon name="chevron-left" />
-					{back.label}
-				</a>
-			{/if}
-			<div class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-				<h1 class="page-title wrap-anywhere">{title}</h1>
+<div class={['grid grid-cols-1', side && 'lg:h-dvh lg:grid-cols-[minmax(0,1fr)_21rem]']}>
+	<div class={['flex min-w-0 flex-col', side ? 'lg:min-h-0' : 'min-h-dvh']}>
+		<header class="bar sticky top-0 z-10 bg-background max-md:pl-13">
+			<div class="flex min-w-0 flex-1 items-center gap-2">
+				{#if back}
+					<a
+						class="btn btn-quiet btn-icon -ml-2"
+						href={back.href}
+						aria-label="Back to {back.label}"
+					>
+						<Icon name="chevron-left" />
+					</a>
+				{/if}
+				<h1 class="truncate font-semibold" {title}>{title}</h1>
 				{@render status?.()}
 			</div>
+			{@render actions?.()}
+		</header>
+		<div class={['flex min-w-0 flex-1 flex-col', full ? 'min-h-0' : 'gap-5 p-4 md:gap-6 md:p-5']}>
+			{@render children()}
 		</div>
-		{#if actions}
-			<div class="flex min-w-0 flex-wrap items-center gap-2 empty:hidden">{@render actions()}</div>
-		{/if}
-	</header>
-	{@render children()}
+	</div>
+	{#if side}
+		<aside class="flex min-h-0 min-w-0 flex-col max-lg:border-t lg:border-l">
+			{@render side()}
+		</aside>
+	{/if}
 </div>

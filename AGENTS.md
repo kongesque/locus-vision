@@ -7,9 +7,9 @@ Prefer less: fewer features, fewer dependencies, less code. Everything has to ru
 ## Map
 
 - `src/`: SvelteKit web app, built to static files in `build/`.
-- `src/lib/live.svelte.ts`: the browser side of a live camera.
+- `src/lib/live.svelte.ts`: the browser side of a live camera. The browser draws the boxes.
 - `backend/main.py`: one FastAPI server for the API and the web app.
-- `backend/services/livestream_manager.py`: one thread per camera: read, detect, count, draw.
+- `backend/services/livestream_manager.py`: one thread per camera: read, detect, count.
 - `backend/services/viewer.py`: the WebSocket to an open page.
 - `backend/services/analytics_engine.py`: tracking, zones and lines, for cameras and videos.
 - `backend/services/job_queue.py`: uploaded videos.

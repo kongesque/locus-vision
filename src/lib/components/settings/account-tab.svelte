@@ -6,7 +6,6 @@
 	import type { User } from '#lib/types.ts';
 	import { untrack } from 'svelte';
 	import ConfirmDialog from '../confirm-dialog.svelte';
-	import FormResult from '../form-result.svelte';
 
 	let { user }: { user: User } = $props();
 
@@ -21,9 +20,11 @@
 	const session = new Action();
 	let name = $state(untrack(() => user.name));
 	let email = $state(untrack(() => user.email));
+	const isChanged = $derived(name !== user.name || email !== user.email);
 	let currentPassword = $state('');
 	let newPassword = $state('');
 	let repeatedPassword = $state('');
+	let changingPassword = $state(false);
 	let theme = $state(getTheme());
 	let signingOut = $state(false);
 	let deleting = $state(false);
@@ -61,92 +62,112 @@
 	}
 </script>
 
-<form class="grid gap-4 border-b pb-6" onsubmit={saveProfile}>
-	<h2 class="section-title">Profile</h2>
-	<div class="grid gap-4 sm:grid-cols-2">
-		<label class="field">
+<div>
+	<form onsubmit={saveProfile}>
+		<label class="setting">
 			Name
 			<input class="input" bind:value={name} autocomplete="name" required />
 		</label>
-		<label class="field">
+		<label class="setting">
 			Email
 			<input class="input" type="email" bind:value={email} autocomplete="email" required />
 		</label>
-	</div>
-	<FormResult action={profile} />
-	<button class="btn justify-self-start" disabled={profile.busy}>Save profile</button>
-</form>
+		{#if isChanged}
+			<div class="setting">
+				<p class="text-danger" role="alert">{profile.error}</p>
+				<button class="btn" disabled={profile.busy}>Save</button>
+			</div>
+		{/if}
+	</form>
 
-<section class="row border-b pb-6">
-	<h2 class="section-title">Theme</h2>
-	<div class="segments" role="radiogroup" aria-label="Theme">
-		{#each THEMES as { value, label } (value)}
-			<label>
+	<div class="setting">
+		Theme
+		<div class="segments" role="radiogroup" aria-label="Theme">
+			{#each THEMES as { value, label } (value)}
+				<label>
+					<input
+						type="radio"
+						name="theme"
+						{value}
+						bind:group={theme}
+						onchange={() => setTheme(value)}
+					/>
+					{label}
+				</label>
+			{/each}
+		</div>
+	</div>
+
+	{#if changingPassword}
+		<form onsubmit={changePassword}>
+			<input class="hidden" autocomplete="username" value={user.email} readonly tabindex="-1" />
+			<label class="setting">
+				Current password
 				<input
-					type="radio"
-					name="theme"
-					{value}
-					bind:group={theme}
-					onchange={() => setTheme(value)}
+					class="input"
+					type="password"
+					bind:value={currentPassword}
+					autocomplete="current-password"
+					required
 				/>
-				{label}
 			</label>
-		{/each}
-	</div>
-</section>
+			<label class="setting">
+				New password
+				<input
+					class="input"
+					type="password"
+					bind:value={newPassword}
+					autocomplete="new-password"
+					minlength="8"
+					required
+				/>
+			</label>
+			<label class="setting">
+				Repeat the new password
+				<input
+					class="input"
+					type="password"
+					bind:value={repeatedPassword}
+					autocomplete="new-password"
+					required
+				/>
+			</label>
+			<div class="setting">
+				{#if password.error}
+					<p class="text-danger" role="alert">{password.error}</p>
+				{:else}
+					<p class="note">You will be signed out on all devices.</p>
+				{/if}
+				<div class="flex gap-2">
+					<button type="button" class="btn" onclick={() => (changingPassword = false)}>
+						Cancel
+					</button>
+					<button class="btn" disabled={password.busy}>Change password</button>
+				</div>
+			</div>
+		</form>
+	{:else}
+		<div class="setting">
+			Password
+			<button class="btn" onclick={() => (changingPassword = true)}>Change</button>
+		</div>
 
-<form class="grid gap-4 border-b pb-6" onsubmit={changePassword}>
-	<h2 class="section-title">Password</h2>
-	<input class="hidden" autocomplete="username" value={user.email} readonly tabindex="-1" />
-	<label class="field">
-		Current password
-		<input
-			class="input"
-			type="password"
-			bind:value={currentPassword}
-			autocomplete="current-password"
-			required
-		/>
-	</label>
-	<div class="grid gap-4 sm:grid-cols-2">
-		<label class="field">
-			New password
-			<input
-				class="input"
-				type="password"
-				bind:value={newPassword}
-				autocomplete="new-password"
-				minlength="8"
-				required
-			/>
-		</label>
-		<label class="field">
-			Repeat the new password
-			<input
-				class="input"
-				type="password"
-				bind:value={repeatedPassword}
-				autocomplete="new-password"
-				required
-			/>
-		</label>
-	</div>
-	<p class="note">You will be signed out on all devices.</p>
-	{#if password.error}
-		<p class="notice notice-danger" role="alert">{password.error}</p>
+		<div class="setting">
+			<div>
+				Sign out
+				{#if session.error}<p class="text-danger" role="alert">{session.error}</p>{/if}
+			</div>
+			<div class="flex gap-2">
+				<button class="btn" disabled={session.busy} onclick={signOut}>This device</button>
+				<button class="btn" onclick={() => (signingOut = true)}>All devices</button>
+			</div>
+		</div>
+		<div class="setting border-b-0">
+			<div>Delete account <span class="note">Cameras, videos and results stay.</span></div>
+			<button class="btn text-danger!" onclick={() => (deleting = true)}>Delete</button>
+		</div>
 	{/if}
-	<button class="btn justify-self-start" disabled={password.busy}>Change password</button>
-</form>
-
-<section class="grid gap-3">
-	<h2 class="section-title">Session</h2>
-	{#if session.error}<p class="notice notice-danger" role="alert">{session.error}</p>{/if}
-	<div class="flex flex-wrap gap-2">
-		<button class="btn" disabled={session.busy} onclick={signOut}>Sign out</button>
-		<button class="btn" onclick={() => (signingOut = true)}>Sign out everywhere</button>
-		<button class="btn text-danger" onclick={() => (deleting = true)}>Delete account</button>
-	</div>
-</section>
+</div>
 
 <ConfirmDialog
 	bind:open={signingOut}

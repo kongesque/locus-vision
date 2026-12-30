@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { chosen, isVideo } from '#lib/chosen-videos.svelte.ts';
+	import Icon from '#lib/components/icon.svelte';
 
 	let { onerror }: { onerror: (message: string) => void } = $props();
 
@@ -50,11 +51,13 @@
 		input!.value = '';
 	}}
 />
-<button class="btn btn-primary" onclick={() => input?.click()}>Upload videos</button>
+<button class="btn btn-quiet" onclick={() => input?.click()}>
+	<Icon name="plus" />Upload videos
+</button>
 
 {#if dragging}
 	<div
-		class="pointer-events-none fixed inset-4 z-20 grid place-items-center rounded-xl border border-dashed border-foreground bg-background/90"
+		class="pointer-events-none fixed inset-4 z-20 grid place-items-center rounded-lg border border-dashed border-foreground bg-background/90"
 	>
 		Drop the videos here
 	</div>

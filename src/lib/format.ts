@@ -19,12 +19,11 @@ export function formatDuration(seconds: number): string {
 	return `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
 }
 
-export function relativeTime(seconds: number, now = Date.now()): string {
-	const diff = Math.max(0, Math.floor(now / 1000 - seconds));
-	if (diff < 60) return 'just now';
-	if (diff < 3600) return `${Math.floor(diff / 60)} min ago`;
-	if (diff < 86400) return `${Math.floor(diff / 3600)} h ago`;
-	return `${Math.floor(diff / 86400)} d ago`;
+/** The time of the last day, the date before that. */
+export function formatTime(date: Date, now = Date.now()): string {
+	return now - date.getTime() < 86_400_000
+		? date.toLocaleTimeString([], { timeStyle: 'medium', hourCycle: 'h23' })
+		: date.toLocaleDateString([], { day: 'numeric', month: 'short' });
 }
 
 /** SQLite times are UTC, but do not say so. */

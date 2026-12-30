@@ -22,11 +22,11 @@
 	});
 </script>
 
-<section class="card self-start bg-surface">
+<section class="pane">
 	<h2 class="section-title mb-3">Heatmap</h2>
 	{#if grid.points.length > 0}
 		<div
-			class="screen relative aspect-video"
+			class="screen relative -mx-4 aspect-video md:-mx-5"
 			role="img"
 			aria-label="Heatmap of object positions in the camera picture"
 		>
@@ -45,7 +45,7 @@
 				{/each}
 			</svg>
 		</div>
-		<p class="note mt-2">Brighter areas had more detections.</p>
+		<p class="note mt-3">Brighter areas had more detections.</p>
 	{:else}
 		<p class="text-muted-foreground">No objects in this period</p>
 	{/if}

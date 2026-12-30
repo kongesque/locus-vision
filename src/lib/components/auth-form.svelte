@@ -41,8 +41,8 @@
 	<title>{title} · Locus</title>
 </svelte:head>
 
-<main class="mx-auto flex min-h-svh max-w-sm flex-col justify-center gap-6 px-6 py-12">
-	<Logo class="size-8" />
+<main class="mx-auto flex min-h-svh max-w-sm flex-col justify-center gap-6 px-6 py-16">
+	<Logo class="absolute top-3 left-4 size-6" />
 	<div>
 		<h1 class="page-title">{title}</h1>
 		{#if note}<p class="mt-1 text-muted-foreground">{note}</p>{/if}

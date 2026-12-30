@@ -14,13 +14,13 @@
 	let { zones, selectedId = $bindable(), classes, onchange, ondelete }: Props = $props();
 </script>
 
-<ul class="list">
+<ul>
 	{#each zones as zone (zone.id)}
 		{const isOpen = $derived(zone.id === selectedId)}
 		<li>
-			<div class="flex items-center gap-1 pr-1">
+			<div class="flex items-center gap-1">
 				<button
-					class="flex min-w-0 flex-1 items-center gap-2 px-3 py-2.5 text-left"
+					class="flex min-h-10 min-w-0 flex-1 items-center gap-2 text-left"
 					aria-expanded={isOpen}
 					onclick={() => (selectedId = isOpen ? null : zone.id)}
 				>
@@ -31,7 +31,7 @@
 					</span>
 				</button>
 				<button
-					class="btn btn-quiet btn-icon"
+					class="btn btn-quiet btn-icon -mr-2"
 					aria-label="Delete {zone.name}"
 					title="Delete"
 					onclick={() => ondelete(zone.id)}
@@ -40,7 +40,7 @@
 				</button>
 			</div>
 			{#if isOpen}
-				<div class="grid gap-3 px-3 pt-1 pb-3">
+				<div class="grid gap-3 pt-1 pb-5">
 					<label class="field">
 						Name
 						<input

@@ -34,7 +34,7 @@
 
 <video
 	bind:this={video}
-	class={['absolute inset-0 size-full rounded-xl', failed && 'invisible']}
+	class={['absolute inset-0 size-full', failed && 'invisible']}
 	muted
 	loop
 	autoplay

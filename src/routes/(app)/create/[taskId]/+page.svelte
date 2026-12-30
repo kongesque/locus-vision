@@ -3,6 +3,7 @@
 	import { page } from '$app/state';
 	import { Action } from '#lib/action.svelte.ts';
 	import { api, errorMessage, upload } from '#lib/api.ts';
+	import { refreshCameras } from '#lib/cameras.svelte.ts';
 	import CameraPreview from '#lib/components/cameras/camera-preview.svelte';
 	import ClassPicker from '#lib/components/editor/class-picker.svelte';
 	import DetectionSettings from '#lib/components/editor/detection-settings.svelte';
@@ -110,6 +111,7 @@
 	async function saveCamera() {
 		const json = { ...settings(), status: 'active' };
 		await api(`/api/cameras/${id}`, { method: 'PUT', json });
+		refreshCameras();
 		await goto(`/livestream/${id}`);
 	}
 
@@ -141,7 +143,7 @@
 	}
 </script>
 
-<Page {title} {back}>
+<Page {title} {back} full side={ready ? side : undefined}>
 	{#snippet actions()}
 		{#if ready}
 			<button
@@ -162,85 +164,85 @@
 		{/if}
 	{/snippet}
 
-	{#if save.error}<p class="notice notice-danger" role="alert">{save.error}</p>{/if}
+	{#if save.error}<p class="notice notice-danger m-4" role="alert">{save.error}</p>{/if}
 	{#if sending}
-		<div class="notice" role="status">
+		<div class="notice m-4" role="status">
 			<p class="wrap-anywhere">Uploading {sending.name}</p>
 			<Progress class="mt-2" label="Upload" value={sending.percent} />
 			{#if chosen.files.length > 1}<p class="note mt-1">{chosen.files.length - 1} more</p>{/if}
 		</div>
 	{/if}
 	{#if loadError}
-		<p class="notice notice-danger" role="alert">{loadError}</p>
+		<p class="notice notice-danger m-4" role="alert">{loadError}</p>
 	{:else if isVideo && chosen.files.length === 0}
 		<Empty text="No videos chosen">
 			<p><a class="link" href="/video-analytics">Choose the videos</a> again to process them.</p>
 		</Empty>
 	{:else if !camera && !isVideo}
-		<p class="text-muted-foreground">Loading</p>
+		<p class="m-auto text-muted-foreground">Loading</p>
 	{:else}
-		<div class="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_19rem] xl:gap-8">
-			<DrawingArea {editor} {width} {height}>
-				{#if isVideo}
-					<VideoPreview file={chosen.files[0]} bind:width bind:height />
-				{:else if camera}
-					<CameraPreview
-						path="/api/cameras/{id}/preview"
-						alt="Picture of {camera.name}"
-						bind:width
-						bind:height
-					/>
-				{/if}
-			</DrawingArea>
-
-			<div class="grid min-w-0 content-start gap-5">
-				{#if chosen.files.length > 1}
-					<section>
-						<h2 class="section-title mb-2">
-							{plural(chosen.files.length, 'video')}, same settings
-						</h2>
-						<ul class="list max-h-40 overflow-y-auto">
-							{#each chosen.files as file (file)}
-								<li class="truncate px-3 py-2" title={file.name}>{file.name}</li>
-							{/each}
-						</ul>
-					</section>
-				{/if}
-
-				<section class="grid gap-2">
-					<h2 class="section-title">Zones</h2>
-					{#if editor.zones.length > 0}
-						<ZoneList
-							zones={editor.zones}
-							bind:selectedId={editor.selectedId}
-							{classes}
-							onchange={editor.change}
-							ondelete={editor.remove}
-						/>
-					{:else}
-						<p class="text-muted-foreground">Counting across the whole picture.</p>
-						<div class="field">
-							Objects to count
-							<ClassPicker
-								{classes}
-								selected={pictureClasses}
-								onchange={(names) => (pictureClasses = names)}
-							/>
-						</div>
-					{/if}
-				</section>
-
-				<section class="grid gap-3 border-t pt-4">
-					<h2 class="section-title">Detection</h2>
-					{#if models.loaded && model}
-						<DetectionSettings models={models.list} bind:model bind:fps bind:confidence />
-					{:else if models.error}
-						<p class="notice notice-danger" role="alert">{models.error}</p>
-					{:else}
-						<p class="text-muted-foreground">Loading</p>
-					{/if}
-				</section>
-			</div>
-		</div>
+		<DrawingArea {editor} {width} {height}>
+			{#if isVideo}
+				<VideoPreview file={chosen.files[0]} bind:width bind:height />
+			{:else if camera}
+				<CameraPreview
+					path="/api/cameras/{id}/preview"
+					alt="Picture of {camera.name}"
+					bind:width
+					bind:height
+				/>
+			{/if}
+		</DrawingArea>
 	{/if}
 </Page>
+
+{#snippet side()}
+	<div class="bar"><h2 class="font-semibold">Zones</h2></div>
+	<div class="grid flex-1 grid-cols-1 content-start gap-8 overflow-y-auto px-4 py-3 md:px-5">
+		{#if chosen.files.length > 1}
+			<section>
+				<h2 class="section-title mb-2">
+					{plural(chosen.files.length, 'video')}, same settings
+				</h2>
+				<ul class="max-h-40 overflow-y-auto">
+					{#each chosen.files as file (file)}
+						<li class="truncate py-1.5" title={file.name}>{file.name}</li>
+					{/each}
+				</ul>
+			</section>
+		{/if}
+
+		<section class="grid grid-cols-1 gap-2">
+			{#if editor.zones.length > 0}
+				<ZoneList
+					zones={editor.zones}
+					bind:selectedId={editor.selectedId}
+					{classes}
+					onchange={editor.change}
+					ondelete={editor.remove}
+				/>
+			{:else}
+				<p class="text-muted-foreground">Counting across the whole picture.</p>
+				<div class="field">
+					Objects to count
+					<ClassPicker
+						{classes}
+						selected={pictureClasses}
+						onchange={(names) => (pictureClasses = names)}
+					/>
+				</div>
+			{/if}
+		</section>
+
+		<section class="grid gap-4">
+			<h2 class="section-title">Detection</h2>
+			{#if models.loaded && model}
+				<DetectionSettings models={models.list} bind:model bind:fps bind:confidence />
+			{:else if models.error}
+				<p class="notice notice-danger" role="alert">{models.error}</p>
+			{:else}
+				<p class="text-muted-foreground">Loading</p>
+			{/if}
+		</section>
+	</div>
+{/snippet}

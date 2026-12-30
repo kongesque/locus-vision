@@ -9,8 +9,8 @@
 	const polled = new Polled(() => api<SystemStats>('/api/system/stats'), 5000);
 </script>
 
-<Page title="System">
-	{#if polled.error}<p class="notice notice-danger" role="alert">{polled.error}</p>{/if}
+<Page title="System" full>
+	{#if polled.error}<p class="notice notice-danger m-4" role="alert">{polled.error}</p>{/if}
 
 	{#if polled.data}
 		{const { system, storage, detector, cameras } = $derived(polled.data)}
@@ -18,7 +18,7 @@
 			['Videos', formatMb(storage.videos.size_gb * 1024)],
 			['Settings, events and analytics', formatMb(storage.database.size_mb)]
 		])}
-		<dl class="grid grid-cols-2 gap-px overflow-hidden rounded-xl border bg-border lg:grid-cols-4">
+		<dl class="panes grid-cols-2 border-b lg:grid-cols-4">
 			<Stat
 				label="Processor"
 				value="{Math.round(system.cpu_percent)}%"
@@ -45,13 +45,13 @@
 			/>
 		</dl>
 
-		<div class="grid items-start gap-6 lg:grid-cols-[1.25fr_1fr_1fr] [&>section]:min-w-0">
-			<section>
+		<div class="panes flex-1 max-lg:content-start lg:grid-cols-[1.25fr_1fr_1fr]">
+			<section class="pane">
 				<h2 class="section-title mb-2">Running cameras</h2>
 				{#if cameras.length > 0}
 					<!-- svelte-ignore a11y_no_noninteractive_tabindex (Keyboard users need to focus this scroll region.) -->
 					<div
-						class="table-frame focus-visible:-outline-offset-2"
+						class="overflow-x-auto focus-visible:-outline-offset-2"
 						role="region"
 						aria-label="Running cameras"
 						tabindex="0"
@@ -78,63 +78,58 @@
 						</table>
 					</div>
 				{:else}
-					<p class="notice bg-surface text-muted-foreground">No cameras running</p>
+					<p class="text-muted-foreground">No cameras running</p>
 				{/if}
 			</section>
 
-			<section>
+			<section class="pane">
 				<h2 class="section-title mb-2">Storage</h2>
-				<div class="table-frame">
-					<table class="table">
-						<thead>
+				<table class="table">
+					<thead>
+						<tr>
+							<th>Data</th>
+							<th class="number">Size</th>
+						</tr>
+					</thead>
+					<tbody>
+						{#each folders as [label, size] (label)}
 							<tr>
-								<th>Data</th>
-								<th class="number">Size</th>
+								<td>{label}</td>
+								<td class="number">{size}</td>
 							</tr>
-						</thead>
-						<tbody>
-							{#each folders as [label, size] (label)}
-								<tr>
-									<td>{label}</td>
-									<td class="number">{size}</td>
-								</tr>
-							{/each}
-						</tbody>
-					</table>
-				</div>
+						{/each}
+					</tbody>
+				</table>
 				<p class="note mt-2">{plural(storage.videos.file_count, 'file')} with videos and results</p>
 			</section>
 
-			<section>
+			<section class="pane">
 				<h2 class="section-title mb-2">Processes</h2>
-				<div class="table-frame">
-					<table class="table">
-						<thead>
+				<table class="table">
+					<thead>
+						<tr>
+							<th>Process</th>
+							<th class="number">CPU</th>
+							<th class="number">Memory</th>
+						</tr>
+					</thead>
+					<tbody>
+						{#each system.processes as process (process.pid)}
 							<tr>
-								<th>Process</th>
-								<th class="number">CPU</th>
-								<th class="number">Memory</th>
+								<td class="wrap-anywhere">{process.name}</td>
+								<td class="number">{Math.round(process.cpu_percent)}%</td>
+								<td class="number">{formatMb(process.memory_mb)}</td>
 							</tr>
-						</thead>
-						<tbody>
-							{#each system.processes as process (process.pid)}
-								<tr>
-									<td class="wrap-anywhere">{process.name}</td>
-									<td class="number">{Math.round(process.cpu_percent)}%</td>
-									<td class="number">{formatMb(process.memory_mb)}</td>
-								</tr>
-							{/each}
-						</tbody>
-					</table>
-				</div>
-				<p class="note mt-2">100% CPU is one processor core.</p>
+						{/each}
+					</tbody>
+				</table>
+				<p class="note mt-2">
+					100% CPU is one processor core. Prometheus metrics at
+					<a class="link" href="/api/metrics">/api/metrics</a>.
+				</p>
 			</section>
 		</div>
-
-		<p class="note">
-			Prometheus metrics at <a class="link" href="/api/metrics">/api/metrics</a>.
-		</p>
 	{:else if !polled.error}
-		<p class="text-muted-foreground">Loading</p>
+		<p class="m-auto text-muted-foreground">Loading</p>
 	{/if}
 </Page>

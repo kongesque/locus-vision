@@ -1,15 +1,19 @@
 <script lang="ts">
 	import { Live } from '#lib/live.svelte.ts';
 	import type { Camera } from '#lib/types.ts';
+	import ZoneCounts from '../zone-counts.svelte';
 	import LivePicture from './live-picture.svelte';
 
-	let { camera }: { camera: Camera } = $props();
+	/** `alone`: the only camera, so its picture is large. */
+	let { camera, alone }: { camera: Camera; alone: boolean } = $props();
 
 	let tile = $state<HTMLElement>();
 	let visible = $state(false);
 
 	const live = new Live(() => `/api/livestream/${camera.id}`, {
-		small: true,
+		get small() {
+			return !alone;
+		},
 		showPicture: () => visible
 	});
 
@@ -23,25 +27,61 @@
 <a
 	bind:this={tile}
 	href="/livestream/{camera.id}"
-	class="group grid min-w-0 overflow-hidden rounded-xl border bg-surface transition-colors hover:border-input"
+	class="group min-w-0 bg-background focus-visible:-outline-offset-2 md:max-lg:last:odd:col-span-2 lg:last:[grid-column:span_var(--last)]"
 >
-	<div class="relative aspect-video bg-black text-neutral-400">
-		<LivePicture {live} alt="" />
-	</div>
-	<div class="flex items-baseline justify-between gap-3 border-t px-4 py-2.5">
-		<span class="min-w-0 font-medium wrap-anywhere">
-			<span
-				class={[
-					'mr-1.5 inline-block size-1.5 rounded-full align-middle',
-					{ live: 'bg-success', connecting: 'bg-warning', offline: 'bg-danger' }[live.state]
-				]}
-			></span>
-			{camera.name}
-		</span>
-		{#if live.total !== undefined}
-			<span class="text-muted-foreground" title="Since the camera was started">
-				<span class="font-semibold text-foreground">{live.total.toLocaleString()}</span> counted
-			</span>
-		{/if}
+	<div class="tile flex size-full flex-col">
+		<div class="picture relative aspect-video shrink-0 bg-black text-neutral-400">
+			<LivePicture {live} alt="" zones={camera.zones} small />
+		</div>
+		<div class="info flex min-w-0 flex-1 flex-col justify-center">
+			<div class="flex items-baseline gap-2 px-4 py-3 md:px-5">
+				<span
+					class={[
+						'size-1.5 self-center rounded-full',
+						{ live: 'bg-success', connecting: 'bg-warning', offline: 'bg-danger' }[live.state]
+					]}
+				></span>
+				<span class="min-w-0 flex-1 truncate font-medium group-hover:underline" title={camera.name}>
+					{camera.name}
+				</span>
+				<span class="total text-muted-foreground" title="Counted since the camera was started">
+					<span class="font-semibold text-foreground">{live.total?.toLocaleString() ?? '–'}</span>
+					counted
+				</span>
+			</div>
+			<div class="counts hidden min-h-0 flex-1 overflow-hidden px-5 pt-2 pb-3">
+				<ZoneCounts total={live.total} zones={camera.zones} counts={live.counts} />
+			</div>
+		</div>
 	</div>
 </a>
+
+<style>
+	/* The tiles fill the window: a picture as large as possible, and the counts where there is room for them. */
+	@media (width >= 64rem) {
+		a,
+		.info {
+			container-type: size;
+		}
+		.picture {
+			max-height: calc(100% - 2.75rem);
+		}
+		@container (aspect-ratio > 2) {
+			.tile {
+				flex-direction: row;
+			}
+			.picture {
+				max-width: calc(100% - 15rem);
+				max-height: none;
+			}
+		}
+		@container (height > 8rem) {
+			.total {
+				display: none;
+			}
+			.counts {
+				display: flex;
+			}
+		}
+	}
+</style>

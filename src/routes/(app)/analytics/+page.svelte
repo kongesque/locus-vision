@@ -88,30 +88,29 @@
 	}
 </script>
 
-<Page title="Analytics">
+<Page title="Analytics" full>
 	{#snippet actions()}
 		{#if cameras?.length}
-			<label class="field min-w-0 flex-1 text-xs text-muted-foreground">
-				Camera
-				<select class="input max-w-64 text-foreground" bind:value={cameraId} title={camera?.name}>
-					{#each cameras as { id, name } (id)}
-						<option value={id}>{name}</option>
-					{/each}
-				</select>
-			</label>
-			<label class="field text-xs text-muted-foreground">
-				Period
-				<select class="input w-auto text-foreground" bind:value={hours}>
-					{#each PERIODS as period (period.hours)}
-						<option value={period.hours}>{period.label}</option>
-					{/each}
-				</select>
-			</label>
+			<select
+				class="input input-quiet max-w-64 min-w-0"
+				aria-label="Camera"
+				title={camera?.name}
+				bind:value={cameraId}
+			>
+				{#each cameras as { id, name } (id)}
+					<option value={id}>{name}</option>
+				{/each}
+			</select>
+			<select class="input input-quiet" aria-label="Period" bind:value={hours}>
+				{#each PERIODS as period (period.hours)}
+					<option value={period.hours}>{period.label}</option>
+				{/each}
+			</select>
 		{/if}
 	{/snippet}
 
 	{#if error || save.error}
-		<p class="notice notice-danger" role="alert">{error || save.error}</p>
+		<p class="notice notice-danger m-4" role="alert">{error || save.error}</p>
 	{/if}
 
 	{#if cameras?.length === 0}
@@ -120,36 +119,45 @@
 		</Empty>
 	{:else if report}
 		{const { rows, peak, heatmap } = $derived(report)}
-		<dl class="grid grid-cols-3 gap-px overflow-hidden rounded-xl border bg-border">
+		<dl class="panes grid-cols-3 border-b">
 			<Stat label="Busiest hour" value={peak.total_events ? formatHour(peak.peak_hour) : '—'} />
 			<Stat label="Visits and crossings" value={peak.total_events.toLocaleString()} />
 			<Stat
-				label="Time in zone"
+				label="Average time in zone"
 				value={rows.some((row) => row.avg_dwell_time !== null)
 					? formatDuration(averageDwell(rows))
 					: '—'}
-				note="Average"
 			/>
 		</dl>
-		<div class="grid gap-4 *:min-w-0 lg:grid-cols-2">
-			<div class="grid grid-cols-1 content-start gap-4">
+		<div class="panes flex-1 lg:grid-cols-2">
+			<div class="pane grid grid-cols-1 content-start gap-8">
 				<HoursChart {peak} />
 				{#if rows.length > 0}
 					<section>
-						<div class="row mb-2">
+						<div class="row mb-1">
 							<h2 class="section-title">Zones and lines by hour</h2>
-							<div class="flex">
-								<button class="btn btn-quiet" disabled={save.busy} onclick={() => download('csv')}>
-									Download CSV
+							<div class="-mr-2 flex">
+								<button
+									class="btn btn-quiet"
+									aria-label="Download as CSV"
+									disabled={save.busy}
+									onclick={() => download('csv')}
+								>
+									CSV
 								</button>
-								<button class="btn btn-quiet" disabled={save.busy} onclick={() => download('json')}>
-									Download JSON
+								<button
+									class="btn btn-quiet"
+									aria-label="Download as JSON"
+									disabled={save.busy}
+									onclick={() => download('json')}
+								>
+									JSON
 								</button>
 							</div>
 						</div>
 						<!-- svelte-ignore a11y_no_noninteractive_tabindex (Keyboard users need to focus this scroll region.) -->
 						<div
-							class="table-frame max-h-96 overflow-y-auto focus-visible:-outline-offset-2"
+							class="max-h-96 overflow-auto focus-visible:-outline-offset-2"
 							role="region"
 							aria-label="Zones and lines by hour"
 							tabindex="0"
@@ -166,8 +174,8 @@
 								<tbody>
 									{#each rows.slice(0, MAX_ROWS) as row (`${row.bucket} ${row.zone_id} ${row.direction}`)}
 										<tr>
-											<td class="whitespace-nowrap">{formatDate(new Date(row.bucket))}</td>
-											<td class="min-w-28 wrap-anywhere">
+											<td>{formatDate(new Date(row.bucket))}</td>
+											<td class="wrap-anywhere">
 												{row.zone}{row.direction ? `, ${DIRECTIONS[row.direction]}` : ''}
 											</td>
 											<td class="number">{row.visits.toLocaleString()}</td>
@@ -190,6 +198,6 @@
 			<Heatmap grid={heatmap} zones={camera?.zones ?? []} />
 		</div>
 	{:else if !error}
-		<p class="text-muted-foreground" role="status">Loading</p>
+		<p class="m-auto text-muted-foreground" role="status">Loading</p>
 	{/if}
 </Page>

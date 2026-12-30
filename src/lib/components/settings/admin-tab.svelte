@@ -1,153 +1,137 @@
 <script lang="ts">
-	import { refreshAll } from '$app/navigation';
+	import { goto } from '$app/navigation';
 	import { Action } from '#lib/action.svelte.ts';
-	import { api } from '#lib/api.ts';
+	import { api, errorMessage } from '#lib/api.ts';
+	import { refreshCameras } from '#lib/cameras.svelte.ts';
 	import { Models } from '#lib/models.svelte.ts';
 	import type { Account, AppSettings } from '#lib/types.ts';
 	import ConfirmDialog from '../confirm-dialog.svelte';
-	import FormResult from '../form-result.svelte';
+	import Icon from '../icon.svelte';
 
-	interface Props {
-		users: Account[];
-		settings: AppSettings;
-		/** The signed-in user, who cannot change their own row */
-		userId: number;
-	}
+	/** The signed-in user cannot change their own row. */
+	let { userId }: { userId: number } = $props();
 
-	let { users, settings, userId }: Props = $props();
+	let users = $state.raw<Account[]>([]);
+	let settings = $state.raw<AppSettings>();
+	let error = $state('');
 
 	const models = new Models();
-	const appAction = new Action();
-	const userAction = new Action();
-	const mediaAction = new Action();
+	const action = new Action();
 	let selected = $state.raw<Account>();
 	let deletingUser = $state(false);
 	let deletingMedia = $state(false);
 
 	const choices = $derived(
-		models.list.filter((m) => m.installed || m.name === settings.default_model)
+		models.list.filter((m) => m.installed || m.name === settings?.default_model)
 	);
 
+	async function load() {
+		try {
+			[users, settings] = await Promise.all([
+				api<Account[]>('/api/admin/users'),
+				api<AppSettings>('/api/admin/app-settings')
+			]);
+		} catch (e) {
+			error = errorMessage(e);
+		}
+	}
+	load();
+
 	/** Loads the values again after an error too, so that the controls show what is saved. */
-	async function send(action: Action, path: string, json: unknown) {
+	async function send(path: string, json: unknown) {
 		await action.run(() => api(path, { method: 'PUT', json }));
-		await refreshAll();
+		await load();
 	}
 </script>
 
-<section class="card grid gap-4">
-	<h2 class="section-title">General</h2>
-	<label class="check">
-		<input
-			type="checkbox"
-			checked={settings.allow_signup}
-			disabled={appAction.busy}
-			onchange={(e) =>
-				send(appAction, '/api/admin/app-settings', { allow_signup: e.currentTarget.checked })}
-		/>
-		Everyone who can open this page may create a viewer account
-	</label>
-	{#if choices.length > 0}
-		<label class="field max-w-xs">
-			Default model
-			<select
-				class="input"
-				value={settings.default_model}
-				disabled={appAction.busy}
-				onchange={(e) =>
-					send(appAction, '/api/admin/app-settings', { default_model: e.currentTarget.value })}
-			>
-				{#each choices as model (model.name)}
-					<option value={model.name}>
-						{model.label}{model.installed ? '' : ' (not installed)'}
-					</option>
-				{/each}
-			</select>
+{#if error || action.error}
+	<p class="notice notice-danger" role="alert">{error || action.error}</p>
+{/if}
+{#if settings}
+	<div>
+		<label class="setting">
+			<span class="min-w-0 flex-1">
+				Open sign-up
+				<span class="note">Everyone who can open this page may create a viewer account.</span>
+			</span>
+			<input
+				class="switch"
+				type="checkbox"
+				role="switch"
+				checked={settings.allow_signup}
+				disabled={action.busy}
+				onchange={(e) => send('/api/admin/app-settings', { allow_signup: e.currentTarget.checked })}
+			/>
 		</label>
-	{/if}
-	<FormResult action={appAction} />
-</section>
-
-<section class="grid gap-2">
-	<h2 class="section-title">Users</h2>
-	<p class="text-muted-foreground">Viewers can see everything, but only admins can change it.</p>
-	{#if userAction.error}
-		<p class="notice notice-danger" role="alert">{userAction.error}</p>
-	{/if}
-	<div class="table-frame">
-		<table class="table">
-			<thead>
-				<tr>
-					<th>User</th>
-					<th>Role</th>
-					<th>Active</th>
-					<th><span class="sr-only">Actions</span></th>
-				</tr>
-			</thead>
-			<tbody>
-				{#each users as user (user.id)}
-					{const isSelf = $derived(user.id === userId)}
-					<tr>
-						<td class="min-w-28 wrap-anywhere">
-							{user.name}{isSelf ? ' (you)' : ''}
-							<span class="note block">{user.email}</span>
-						</td>
-						<td>
-							<select
-								class="input h-8 w-auto"
-								aria-label="Role of {user.name}"
-								value={user.role}
-								disabled={isSelf || userAction.busy}
-								onchange={(e) =>
-									send(userAction, `/api/admin/users/${user.id}`, {
-										role: e.currentTarget.value
-									})}
-							>
-								<option value="admin">Admin</option>
-								<option value="viewer">Viewer</option>
-							</select>
-						</td>
-						<td>
-							<input
-								type="checkbox"
-								aria-label="{user.name} is active"
-								checked={user.is_active}
-								disabled={isSelf || userAction.busy}
-								onchange={() =>
-									send(userAction, `/api/admin/users/${user.id}`, { is_active: !user.is_active })}
-							/>
-						</td>
-						<td class="number">
-							{#if !isSelf}
-								<button
-									class="btn btn-quiet px-0 sm:px-3"
-									aria-label="Delete {user.name}"
-									onclick={() => {
-										selected = user;
-										deletingUser = true;
-									}}
-								>
-									Delete
-								</button>
-							{/if}
-						</td>
-					</tr>
-				{/each}
-			</tbody>
-		</table>
+		{#if choices.length > 0}
+			<label class="setting">
+				Default model
+				<select
+					class="input"
+					value={settings.default_model}
+					disabled={action.busy}
+					onchange={(e) =>
+						send('/api/admin/app-settings', { default_model: e.currentTarget.value })}
+				>
+					{#each choices as model (model.name)}
+						<option value={model.name}>
+							{model.label}{model.installed ? '' : ' (not installed)'}
+						</option>
+					{/each}
+				</select>
+			</label>
+		{/if}
+		{#each users as user (user.id)}
+			{const isSelf = $derived(user.id === userId)}
+			<div class="setting flex-nowrap!">
+				<div class="min-w-0 flex-1 wrap-anywhere">
+					{user.name}{isSelf ? ' (you)' : ''}
+					<span class="note">{user.email}</span>
+				</div>
+				<select
+					class="input w-28!"
+					aria-label="Access of {user.name}"
+					title="Viewers can see everything, but only admins can change it."
+					value={user.is_active ? user.role : 'blocked'}
+					disabled={isSelf || action.busy}
+					onchange={(e) => {
+						const role = e.currentTarget.value;
+						send(
+							`/api/admin/users/${user.id}`,
+							role === 'blocked' ? { is_active: false } : { is_active: true, role }
+						);
+					}}
+				>
+					<option value="admin">Admin</option>
+					<option value="viewer">Viewer</option>
+					<option value="blocked">Blocked</option>
+				</select>
+				{#if !isSelf}
+					<button
+						class="btn btn-icon -ml-4"
+						aria-label="Delete {user.name}"
+						title="Delete"
+						onclick={() => {
+							selected = user;
+							deletingUser = true;
+						}}
+					>
+						<Icon name="x" />
+					</button>
+				{/if}
+			</div>
+		{/each}
+		<div class="setting border-b-0">
+			<div class="min-w-0 flex-1">
+				Delete all cameras and videos
+				<span class="note">Users and models stay.</span>
+			</div>
+			<button class="btn text-danger!" onclick={() => (deletingMedia = true)}>Delete</button>
+		</div>
 	</div>
-</section>
-
-<section class="card grid gap-3">
-	<h2 class="section-title">Cameras and videos</h2>
-	<p class="text-muted-foreground">
-		Delete all cameras, videos and their results. Users and models stay.
-	</p>
-	<FormResult action={mediaAction} done="All cameras and videos were deleted" />
-	<button class="btn justify-self-start text-danger" onclick={() => (deletingMedia = true)}>
-		Delete all cameras and videos
-	</button>
-</section>
+{:else if !error}
+	<p class="py-4 text-muted-foreground">Loading</p>
+{/if}
 
 <ConfirmDialog
 	bind:open={deletingUser}
@@ -156,7 +140,7 @@
 	button="Delete user"
 	onconfirm={async () => {
 		await api(`/api/admin/users/${selected!.id}`, { method: 'DELETE' });
-		await refreshAll();
+		await load();
 	}}
 />
 <ConfirmDialog
@@ -167,6 +151,7 @@
 	word="DELETE"
 	onconfirm={async () => {
 		await api('/api/admin/media', { method: 'DELETE' });
-		mediaAction.done = true;
+		refreshCameras();
+		await goto('/livestream');
 	}}
 />

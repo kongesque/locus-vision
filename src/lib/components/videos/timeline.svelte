@@ -66,11 +66,11 @@
 	}
 </script>
 
-<section class="card grid min-w-0 gap-3 bg-surface">
+<section class="pane grid shrink-0 gap-3 pt-3!">
 	<div class="row">
 		<h2 class="section-title">Objects in view</h2>
 		{#if labels.length > 1}
-			<select class="input h-8 w-auto" bind:value={label} aria-label="Kind of object">
+			<select class="input input-quiet -mr-2" bind:value={label} aria-label="Kind of object">
 				<option value="">All objects</option>
 				{#each labels as name (name)}
 					<option value={name}>{name}</option>

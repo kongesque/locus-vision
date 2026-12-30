@@ -12,7 +12,7 @@
 </script>
 
 {#if download?.status === 'downloading'}
-	<span class="flex w-36 items-center gap-2 tabular-nums">
+	<span class="flex w-36 items-center gap-2">
 		<Progress label="Download of {label}" value={download.progress} />
 		{download.progress}%
 	</span>

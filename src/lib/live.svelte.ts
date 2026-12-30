@@ -1,7 +1,7 @@
 import { untrack } from 'svelte';
 import { api } from './api.ts';
 import { eventKey, mergeEvents, type CameraEvent } from './events.ts';
-import type { Point } from './types.ts';
+import type { Box, Point } from './types.ts';
 import { pageVisible } from './visibility.ts';
 
 const RETRY_MS = [500, 1000, 2000, 5000];
@@ -19,7 +19,8 @@ type Message =
 			zone_counts: Record<string, number>;
 			points: Point[];
 	  }
-	| { type: 'events'; events: CameraEvent[] };
+	| { type: 'events'; events: CameraEvent[] }
+	| { type: 'boxes'; boxes: Box[] };
 
 interface Options {
 	/** For small tiles, this saves half of the work on the server. */
@@ -42,6 +43,8 @@ export class Live {
 	message = $state('');
 	/** Address of the last picture. Call `shown` when it is on the screen. */
 	picture = $state('');
+	/** Objects in the picture on the screen */
+	boxes = $state.raw<Box[]>([]);
 	fps = $state(0);
 	uptime = $state(0);
 	/** Undefined until it is known */
@@ -57,6 +60,8 @@ export class Live {
 	#timer?: ReturnType<typeof setTimeout>;
 	#failures = 0;
 	#hasEvents = false;
+	/** Objects in the picture that is loading */
+	#nextBoxes: Box[] = [];
 	#showPicture = false;
 	#asked = false;
 
@@ -80,6 +85,7 @@ export class Live {
 	}
 
 	shown = () => {
+		this.boxes = this.#nextBoxes;
 		this.#asked = false;
 		this.#ask();
 	};
@@ -152,6 +158,8 @@ export class Live {
 			this.total = message.total_count;
 			this.counts = message.zone_counts;
 			this.points = message.points;
+		} else if (message.type === 'boxes') {
+			this.#nextBoxes = message.boxes;
 		} else if (message.type === 'events') {
 			// The first message of a connection has the events of the past.
 			const known = this.events.map(eventKey);

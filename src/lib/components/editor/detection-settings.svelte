@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { settings } from '#lib/settings.svelte.ts';
 	import type { Model } from '#lib/types.ts';
 
 	interface Props {
@@ -33,19 +34,21 @@
 {#if !isInstalled}
 	<p class="notice">
 		This model is not installed.
-		<a class="link" href="/settings?tab=models">Install it in the settings</a> or choose another one.
+		<button class="link" onclick={() => (settings.tab = 'models')}>
+			Install it in the settings
+		</button> or choose another one.
 	</p>
 {/if}
 <label class="field">
 	<span class="flex justify-between">
-		Frames per second <span class="tabular-nums">{fps}</span>
+		Frames per second <span>{fps}</span>
 	</span>
 	<input type="range" min="1" max="60" bind:value={fps} aria-describedby="fps-note" />
 </label>
 <p id="fps-note" class="note">Smaller models and lower frame rates use less processing power.</p>
 <label class="field">
 	<span class="flex justify-between">
-		Minimum confidence <span class="tabular-nums">{Math.round(confidence * 100)}%</span>
+		Minimum confidence <span>{Math.round(confidence * 100)}%</span>
 	</span>
 	<input type="range" min="0.05" max="0.95" step="0.05" bind:value={confidence} />
 	<span class="note">Higher values skip more uncertain detections.</span>
