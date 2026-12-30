@@ -14,11 +14,14 @@ NETWORK_SCHEMES = ("rtsp://", "rtsps://", "http://", "https://")
 TIMEOUT_MS = 10_000
 STALL_SECONDS = 5  # without a picture, from a camera that worked
 MAX_AGE_SECONDS = 0.1
+HALF_FRAME = 0.02
 PICTURE_WIDTH = 1280  # of a live picture, larger ones are shrunk
 
 # A camera that is off would fill the log with messages from OpenCV and FFmpeg.
 cv2.utils.logging.setLogLevel(cv2.utils.logging.LOG_LEVEL_ERROR)
 os.environ.setdefault("OPENCV_FFMPEG_LOGLEVEL", "8")  # fatal errors only
+# More threads make resizing a little faster, but need three times the processor time.
+cv2.setNumThreads(1)
 
 
 def shrink(frame: np.ndarray, max_width: int = PICTURE_WIDTH) -> np.ndarray:
@@ -42,6 +45,7 @@ class LiveCapture:
 
     def __init__(self, *source):
         """Takes the arguments of cv2.VideoCapture."""
+        self.next = 0.0  # when the next picture is needed, on the monotonic clock
         self._frame: np.ndarray | None = None
         self._changed = threading.Condition()
         self._running = True
@@ -53,8 +57,10 @@ class LiveCapture:
         taken = 0.0
         while self._running:
             ok = capture.grab()
-            # Converting a picture costs more than decoding it, so skip what nobody needs.
-            if ok and self._frame is not None and time.monotonic() - taken < MAX_AGE_SECONDS:
+            # Converting a picture costs as much as decoding it, so skip what nobody needs.
+            now = time.monotonic()
+            fresh = self._frame is not None and now - taken < MAX_AGE_SECONDS
+            if ok and (fresh or now < self.next - HALF_FRAME):
                 continue
             frame = None
             if ok:
@@ -88,6 +94,8 @@ def open_capture(source: str) -> LiveCapture:
             TIMEOUT_MS,
             cv2.CAP_PROP_READ_TIMEOUT_MSEC,
             TIMEOUT_MS,
+            cv2.CAP_PROP_N_THREADS,
+            1,  # more need up to 60% more processor time
         ]
         return LiveCapture(source, cv2.CAP_FFMPEG, timeouts)
     if source.isdigit():

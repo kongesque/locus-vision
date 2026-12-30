@@ -17,6 +17,7 @@ from services.metrics_collector import metrics_collector
 
 DEFAULT_CONFIDENCE = 0.25
 IOU_THRESHOLD = 0.45
+CUT = 2  # pixels. Closer to the edge of an area, an object may go on outside
 
 SUPPORTED_MODELS = (
     "Use a YOLOv8, YOLO11 or YOLO26 detection model exported to ONNX (FP32 or INT8) "
@@ -77,7 +78,10 @@ class OnnxDetector:
                 f"Cannot read model input {shape} {self._input_type}. {SUPPORTED_MODELS}"
             )
         self.input_name = inputs[0].name
-        self.input_h, self.input_w = (n if isinstance(n, int) else 640 for n in sizes)
+        # Models of any size have names in place of numbers, and their best size in "imgsz".
+        self.any_size = not any(isinstance(n, int) for n in sizes)
+        best = ast.literal_eval(meta.get("imgsz", "")) if self.any_size and "imgsz" in meta else (640, 640)
+        self.input_h, self.input_w = (n if isinstance(n, int) else b for n, b in zip(sizes, best, strict=True))
 
         # Run once: exported shapes are not always written in the file.
         blank = np.zeros((self.input_h, self.input_w, 3), dtype=np.uint8)
@@ -122,7 +126,7 @@ class OnnxDetector:
         elif self._input_type == "tensor(int8)":
             blob = (picture ^ 128).view(np.int8)[None]  # 0 to 255 becomes -128 to 127
         else:
-            blob = picture[None]
+            blob = np.ascontiguousarray(picture)[None]
         return self.session.run(None, {self.input_name: blob})
 
     def detect(
@@ -135,10 +139,42 @@ class OnnxDetector:
         Find objects in a BGR frame. An empty or missing class list means all classes.
         Returns rows of x1, y1, x2, y2, confidence, class.
         """
+        picture, scale, pad_x, pad_y = self.prepare(frame)
+        areas = [(0, 0, picture.shape[1], picture.shape[0])]
+        found = self.look(picture, areas, conf, classes)
+        found[:, :4] = (found[:, :4] - [pad_x, pad_y, pad_x, pad_y]) / scale
+        return found
+
+    def prepare(self, frame: np.ndarray) -> tuple[np.ndarray, float, int, int]:
+        """Shrink a frame to the size of the model. Returns (picture, scale, pad_x, pad_y)."""
+        width, height = self.input_w, self.input_h
+        if self.any_size:  # no empty borders
+            h, w = frame.shape[:2]
+            scale = min(width / w, height / h)
+            width, height = (-(-int(n * scale) // 32) * 32 for n in (w, h))
+        return letterbox(frame, width, height)
+
+    def look(self, picture, areas, conf, classes=None) -> np.ndarray:
+        """Find objects in some areas of a picture. Boxes are in pixels of the picture."""
         start = time.perf_counter()
-        picture, scale, pad_x, pad_y = letterbox(frame, self.input_w, self.input_h)
-        output = self.run(picture)[0]
-        detections = self._decode(output[0], scale, pad_x, pad_y, conf, classes)
+        outputs = []
+        for x1, y1, x2, y2 in areas:
+            output = self.run(picture[y1:y2, x1:x2])[0][0]
+            output = output[:, output[4:].max(axis=0) >= conf]
+            left, top = output[:2] - output[2:4] / 2
+            right, bottom = output[:2] + output[2:4] / 2
+            # An object that is cut by the edge of the area is not in its right place.
+            whole = (
+                ((left > CUT) | (x1 == 0))
+                & ((top > CUT) | (y1 == 0))
+                & ((right < x2 - x1 - CUT) | (x2 == picture.shape[1]))
+                & ((bottom < y2 - y1 - CUT) | (y2 == picture.shape[0]))
+            )
+            output = output[:, whole]
+            output[0] += x1
+            output[1] += y1
+            outputs.append(output)
+        detections = self._decode(np.concatenate(outputs, axis=1), 1, 0, 0, conf, classes)
         metrics_collector.record_detection(
             (time.perf_counter() - start) * 1000, len(detections), self.model_name
         )
@@ -147,6 +183,8 @@ class OnnxDetector:
     @staticmethod
     def _decode(output, scale, pad_x, pad_y, conf, classes) -> np.ndarray:
         """Turn the (4 + classes, N) raw output into boxes in frame pixels."""
+        if not output.shape[1]:
+            return np.empty((0, 6), dtype=np.float32)
         scores = output[4:].max(axis=0)
         found = np.flatnonzero(scores >= conf)  # few, so the rest is fast
         class_ids = output[4:, found].argmax(axis=0)

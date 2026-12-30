@@ -178,6 +178,26 @@ class ByteTrack:
         self.tracks = known
         return seen
 
+    def stay(self, now: float) -> set[int]:
+        """Nothing changed, so all visible objects are where they were. Returns their IDs."""
+        self._time = now
+        visible = [t for t in self.tracks if t.id is not None and not t.lost]
+        for t in visible:
+            t.seen, t.vx, t.vy = now, 0.0, 0.0
+        return {t.id for t in visible}
+
+    def quiet_seconds(self, distance: float, longest: float) -> float:
+        """How long until an object moves by this part of its size. New ones may be fast."""
+        wait = longest
+        for t in self.tracks:
+            if t.id is None or (t.lost and self._time - t.seen < COAST_SECONDS):
+                return 0.0
+            speed = max(abs(t.vx), abs(t.vy))
+            if not t.lost and speed:
+                x1, y1, x2, y2 = t.box
+                wait = min(wait, distance * min(x2 - x1, y2 - y1) / speed)
+        return wait
+
     def ids(self) -> set[int]:
         """IDs of all objects that are visible or lost for a short time."""
         return {t.id for t in self.tracks if t.id is not None}
