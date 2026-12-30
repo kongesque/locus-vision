@@ -86,10 +86,10 @@
 <aside
 	class={['sticky top-0 hidden h-dvh w-14 shrink-0 flex-col bg-sidebar md:flex', open && 'lg:w-58']}
 >
-	<div class="flex h-12 shrink-0 items-center gap-2.5 pr-2 pl-4.5">
-		<Logo class={['size-5 shrink-0', !open && 'lg:hidden']} />
+	<div class="flex h-12 shrink-0 items-center gap-2.5 pr-2 pl-4">
+		<Logo class={['size-6 shrink-0', !open && 'lg:hidden']} />
 		<button
-			class={['btn btn-quiet btn-icon max-lg:hidden', open ? 'ml-auto' : '-ml-2.5']}
+			class={['btn btn-quiet btn-icon max-lg:hidden', open ? 'ml-auto' : '-ml-2']}
 			onclick={toggle}
 			aria-expanded={open}
 			aria-label="Sidebar"
@@ -123,8 +123,8 @@
 	aria-label="Menu"
 	onclick={(e) => e.target === menu && menu.close()}
 >
-	<div class="flex h-12 items-center justify-between pr-2 pl-4.5">
-		<Logo class="size-5" />
+	<div class="flex h-12 items-center justify-between pr-2 pl-4">
+		<Logo class="size-6" />
 		<button
 			class="btn btn-quiet btn-icon"
 			aria-label="Close the menu"
