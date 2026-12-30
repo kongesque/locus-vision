@@ -35,7 +35,7 @@
 {:else if !models.loaded}
 	<p class="py-4 text-muted-foreground">Loading</p>
 {:else}
-	<div>
+	<div class="settings">
 		{#each models.list as model (model.name)}
 			<div class="setting">
 				<div class="min-w-0 flex-1 wrap-anywhere">
@@ -65,14 +65,14 @@
 			</div>
 		{/each}
 		{#if editable}
-			<div class="setting border-b-0">
+			<div class="setting">
 				<div class="min-w-0 flex-1">
 					Your own model
 					{#if upload.error}
 						<span class="note text-danger" role="alert">{upload.error}</span>
 					{:else}
 						<span class="note" role="status">
-							{upload.done ? 'The model was added' : 'A YOLO model as an ONNX file'}
+							{upload.done ? 'The model was added.' : 'A YOLO model as an ONNX file'}
 						</span>
 					{/if}
 				</div>

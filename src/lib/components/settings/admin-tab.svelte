@@ -49,7 +49,7 @@
 	<p class="notice notice-danger" role="alert">{error || action.error}</p>
 {/if}
 {#if settings}
-	<div>
+	<div class="settings">
 		<label class="setting">
 			<span class="min-w-0 flex-1">
 				Open sign-up
@@ -95,27 +95,29 @@
 					{/if}
 				</span>
 			</label>
-			<input
-				id="webhook"
-				class="input"
-				type="url"
-				placeholder="https://"
-				value={settings.webhook_url}
-				disabled={action.busy}
-				onchange={(e) => {
-					test.reset();
-					send('/api/admin/app-settings', { webhook_url: e.currentTarget.value });
-				}}
-			/>
-			{#if settings.webhook_url}
-				<button
-					class="btn"
-					disabled={test.busy || action.busy}
-					onclick={() => test.run(() => api('/api/admin/webhook/test', { method: 'POST' }))}
-				>
-					Send test
-				</button>
-			{/if}
+			<div class="flex w-64 items-center gap-2 max-sm:w-full">
+				<input
+					id="webhook"
+					class="input flex-1"
+					type="url"
+					placeholder="https://"
+					value={settings.webhook_url}
+					disabled={action.busy}
+					onchange={(e) => {
+						test.reset();
+						send('/api/admin/app-settings', { webhook_url: e.currentTarget.value });
+					}}
+				/>
+				{#if settings.webhook_url}
+					<button
+						class="btn"
+						disabled={test.busy || action.busy}
+						onclick={() => test.run(() => api('/api/admin/webhook/test', { method: 'POST' }))}
+					>
+						Send test
+					</button>
+				{/if}
+			</div>
 		</div>
 		{#each users as user (user.id)}
 			{const isSelf = $derived(user.id === userId)}
@@ -124,40 +126,44 @@
 					{user.name}{isSelf ? ' (you)' : ''}
 					<span class="note">{user.email}</span>
 				</div>
-				<select
-					class="input w-28!"
-					aria-label="Access of {user.name}"
-					title="Viewers can see everything, but only admins can change it."
-					value={user.is_active ? user.role : 'blocked'}
-					disabled={isSelf || action.busy}
-					onchange={(e) => {
-						const role = e.currentTarget.value;
-						send(
-							`/api/admin/users/${user.id}`,
-							role === 'blocked' ? { is_active: false } : { is_active: true, role }
-						);
-					}}
-				>
-					<option value="admin">Admin</option>
-					<option value="viewer">Viewer</option>
-					<option value="blocked">Blocked</option>
-				</select>
-				{#if !isSelf}
-					<button
-						class="btn btn-icon -ml-4"
-						aria-label="Delete {user.name}"
-						title="Delete"
-						onclick={() => {
-							selected = user;
-							deletingUser = true;
+				<div class="flex shrink-0 items-center gap-2">
+					<select
+						class="input w-28!"
+						aria-label="Access of {user.name}"
+						title="Viewers can see everything, but only admins can change it."
+						value={user.is_active ? user.role : 'blocked'}
+						disabled={isSelf || action.busy}
+						onchange={(e) => {
+							const role = e.currentTarget.value;
+							send(
+								`/api/admin/users/${user.id}`,
+								role === 'blocked' ? { is_active: false } : { is_active: true, role }
+							);
 						}}
 					>
-						<Icon name="x" />
-					</button>
-				{/if}
+						<option value="admin">Admin</option>
+						<option value="viewer">Viewer</option>
+						<option value="blocked">Blocked</option>
+					</select>
+					{#if isSelf}
+						<span class="w-11 shrink-0 md:w-8" aria-hidden="true"></span>
+					{:else}
+						<button
+							class="btn btn-icon"
+							aria-label="Delete {user.name}"
+							title="Delete"
+							onclick={() => {
+								selected = user;
+								deletingUser = true;
+							}}
+						>
+							<Icon name="x" />
+						</button>
+					{/if}
+				</div>
 			</div>
 		{/each}
-		<div class="setting border-b-0">
+		<div class="setting">
 			<div class="min-w-0 flex-1">
 				Delete all cameras and videos
 				<span class="note">Users and models stay.</span>
