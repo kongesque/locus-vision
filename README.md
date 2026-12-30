@@ -27,7 +27,7 @@ docker compose up --build -d
 ```
 
 1. Open <http://localhost:3000> and create the admin account.
-2. Download [yolo11n.onnx](https://github.com/kongesque/locus-vision/releases/download/models-v1/yolo11n.onnx) (10 MB) and drop it into **Upload Model** in **Settings > Models**. Don't use the Download button yet: it gets a smaller INT8 version that finds nothing.
+2. In **Settings > Models**, download **YOLO11 Nano** (10 MB).
 3. Add a camera or upload a video.
 
 <details>

@@ -99,10 +99,8 @@
 		downloadStatus[modelName] = 'starting';
 
 		try {
-			// Determine best precision for download based on backends
-			let precision = 'fp32';
-			if (backends.includes('onnx_int8')) precision = 'int8';
-			else if (backends.includes('onnx_fp16')) precision = 'fp16';
+			// The released INT8 files detect nothing (#8)
+			const precision = 'fp32';
 
 			const res = await apiFetch('/api/models/download', {
 				method: 'POST',

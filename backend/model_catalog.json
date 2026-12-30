@@ -123,5 +123,5 @@
       }
     }
   },
-  "format_priority": ["hailo", "onnx_int8", "onnx_fp16", "onnx_fp32"]
+  "format_priority": ["hailo", "onnx_fp32", "onnx_fp16"]
 }

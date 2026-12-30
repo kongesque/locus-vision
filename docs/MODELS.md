@@ -4,7 +4,7 @@ The app comes without a model. Add one in **Settings > Models**.
 
 ## Ready to use
 
-Download the file from the [models-v1 release](https://github.com/kongesque/locus-vision/releases/tag/models-v1) and drop it into **Upload Model**. Smaller models are faster, larger ones find more.
+Click **Download** next to a model to get the FP32 file. For FP16, get the file from the [models-v1 release](https://github.com/kongesque/locus-vision/releases/tag/models-v1) and drop it into **Upload Model**. Smaller models are faster, larger ones find more.
 
 | Model   | FP32   | FP16   |
 | ------- | ------ | ------ |
@@ -16,7 +16,7 @@ Download the file from the [models-v1 release](https://github.com/kongesque/locu
 | yolov8n | 12 MB  | -      |
 | yolov8s | 43 MB  | -      |
 
-**Do not use the INT8 files for now.** They run, but find nothing. The Download button in the app also gets INT8.
+**Do not use the INT8 files for now.** They run, but find nothing.
 
 Hailo `.hef` models can't be downloaded or run yet, even though the app lists them.
 

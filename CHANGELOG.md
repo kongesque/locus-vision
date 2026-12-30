@@ -2,6 +2,11 @@
 
 All notable changes to Locus Vision are documented here.
 
+## Unreleased
+
+- Fix tracking on fresh installs by pinning `supervision` below 0.31.
+- Download FP32 models instead of INT8, which found nothing. If you downloaded a model before, download it again in **Settings > Models**.
+
 ## [0.1.0-beta.1] - 2026-09-04
 
 First public beta.
