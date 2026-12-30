@@ -99,5 +99,6 @@ if __name__ == "__main__":
         host=settings.host,
         port=settings.port,
         access_log=False,  # spares the SD card
+        ws_per_message_deflate=False,  # JPEG pictures do not get smaller
         timeout_graceful_shutdown=1,  # open live streams would block the shutdown
     )

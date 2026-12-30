@@ -16,8 +16,9 @@ def _duration(seconds: float) -> str:
 class ActivityFeed:
     """The newest events of one camera."""
 
-    def __init__(self, camera_id: str):
+    def __init__(self, camera_id: str, has_zones: bool = False):
         self.camera_id = camera_id
+        self._has_zones = has_zones
         self.events: deque[dict] = deque(maxlen=MAX_EVENTS)
         self._unsaved: list[dict] = []
         self._newest_id = 0  # track IDs only go up
@@ -26,13 +27,12 @@ class ActivityFeed:
     def add(self, result: FrameResult, now: float) -> list[dict]:
         """Returns the new events of this frame."""
         new = []
-        entered = {e["track_id"] for e in result.zone_events if e["event_type"] == "enter"}
-        for box in result.boxes:
-            if box["id"] > self._newest_id and box["id"] not in entered:
-                label = box["label"]
-                new.append(self._event(label.lower(), f"{label} entered the view", None, now))
-        self._newest_id = max([self._newest_id, *(box["id"] for box in result.boxes)])
-
+        if not self._has_zones:
+            for box in result.boxes:
+                if box["id"] > self._newest_id:
+                    label = box["label"]
+                    new.append(self._event(label.lower(), f"{label} entered the view", None, now))
+            self._newest_id = max([self._newest_id, *(box["id"] for box in result.boxes)])
         for e in result.zone_events:
             if e["event_type"] == "enter":
                 new.append(self._event("zone", f"{e['label']} entered {e['zone']}", e["zone"], now))
