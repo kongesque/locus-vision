@@ -1,49 +1,29 @@
 <script lang="ts">
 	import Icon from '#lib/components/icon.svelte';
-	import type { Point } from '#lib/types.ts';
+	import type { Live } from '#lib/live.svelte.ts';
 	import LiveHeatmap from './live-heatmap.svelte';
 	import LivePicture from './live-picture.svelte';
 
 	interface Props {
-		cameraId: string;
+		live: Live;
 		name: string;
 		/** Facts about the picture, shown below it */
 		details: string;
-		/** Where objects are now */
-		points: Point[];
 		width: number;
 		height: number;
 	}
 
-	let {
-		cameraId,
-		name,
-		details,
-		points,
-		width = $bindable(),
-		height = $bindable()
-	}: Props = $props();
+	let { live, name, details, width = $bindable(), height = $bindable() }: Props = $props();
 
 	let screen = $state<HTMLElement>();
-	let picture = $state<LivePicture>();
 	let showHeatmap = $state(false);
-
-	export function reconnect() {
-		picture?.reconnect();
-	}
 </script>
 
 <div class="grid gap-2">
 	<div bind:this={screen} class="screen relative aspect-video">
-		<LivePicture
-			bind:this={picture}
-			path="/api/livestream/{cameraId}/video"
-			alt="Live picture of {name}"
-			bind:width
-			bind:height
-		/>
+		<LivePicture {live} alt="Live picture of {name}" bind:width bind:height />
 		{#if showHeatmap && width}
-			<LiveHeatmap {points} {width} {height} />
+			<LiveHeatmap points={live.points} {width} {height} />
 		{/if}
 	</div>
 	<div class="row">

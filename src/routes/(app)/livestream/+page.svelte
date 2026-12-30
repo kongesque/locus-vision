@@ -4,6 +4,7 @@
 	import AddCamera from '#lib/components/cameras/add-camera.svelte';
 	import CameraCard from '#lib/components/cameras/camera-card.svelte';
 	import Empty from '#lib/components/empty.svelte';
+	import ModelMissing from '#lib/components/model-missing.svelte';
 	import Page from '#lib/components/page.svelte';
 	import { canEdit } from '#lib/permissions.ts';
 	import { Polled } from '#lib/polled.svelte.ts';
@@ -11,8 +12,7 @@
 
 	let { data } = $props();
 
-	/** Browsers open 6 connections to a server. Two stay free for everything else. */
-	const MAX_LIVE = 4;
+	const DISK_WARNING_PERCENT = 90;
 	const COLUMNS_KEY = 'camera-columns';
 	const COLUMNS = [1, 2, 3, 4, 5, 6];
 	const savedColumns = Number(localStorage.getItem(COLUMNS_KEY));
@@ -22,15 +22,11 @@
 	let adding = $state(page.url.searchParams.has('add'));
 
 	const editable = $derived(canEdit(data.user));
-	const polled = new Polled(async () => {
-		const [cameras, stats] = await Promise.all([
-			api<Camera[]>('/api/cameras'),
-			api<SystemStats>('/api/system/stats')
-		]);
-		return { cameras, running: new Map(stats.cameras.map((c) => [c.id, c.fps])) };
-	}, 5000);
-	const cameras = $derived(polled.data?.cameras.filter((c) => c.status !== 'draft') ?? []);
-	const drafts = $derived(polled.data?.cameras.filter((c) => c.status === 'draft') ?? []);
+	const polled = new Polled(() => api<Camera[]>('/api/cameras'), 5000);
+	const system = new Polled(() => api<SystemStats>('/api/system/stats'), 60_000);
+	const disk = $derived(system.data?.storage.total);
+	const cameras = $derived(polled.data?.filter((c) => c.status !== 'draft') ?? []);
+	const drafts = $derived(polled.data?.filter((c) => c.status === 'draft') ?? []);
 </script>
 
 <Page title="Cameras">
@@ -58,6 +54,12 @@
 	{/snippet}
 
 	{#if polled.error}<p class="notice notice-danger" role="alert">{polled.error}</p>{/if}
+	{#if disk && disk.percent >= DISK_WARNING_PERCENT}
+		<p class="notice notice-danger" role="alert">
+			The disk is almost full, {disk.free_gb} GB are free.
+		</p>
+	{/if}
+	{#if editable}<ModelMissing />{/if}
 
 	{#if cameras.length > 0}
 		<div
@@ -68,14 +70,7 @@
 			]}
 			style:--columns={Math.min(columns, cameras.length)}
 		>
-			<!-- Pictures do not continue by themselves after the server was away. -->
-			{#each cameras as camera, i (camera.id)}
-				<CameraCard
-					{camera}
-					fps={polled.data?.running.get(camera.id)}
-					live={i < MAX_LIVE && !polled.error}
-				/>
-			{/each}
+			{#each cameras as camera (camera.id)}<CameraCard {camera} />{/each}
 		</div>
 	{:else if polled.data}
 		<Empty text="No cameras yet">

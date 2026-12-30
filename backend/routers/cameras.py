@@ -1,17 +1,18 @@
 """Add, change and delete cameras, and preview their picture."""
 
-import asyncio
+import threading
+import time
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, WebSocket
 
 from database import connect, get_app_setting, insert, update
 from models import CameraCreate, CameraResponse, CameraUpdate, MessageResponse
 from routers.auth import get_current_user, require_admin
-from routers.livestream import get_camera_row, mjpeg_response
 from services import history
 from services.livestream_manager import livestream_manager
-from services.video_capture import LiveCapture, encode_jpeg, list_usb_cameras, open_capture
+from services.video_capture import encode_jpeg, list_usb_cameras, open_capture
+from services.viewer import Viewer, status_message
 
 router = APIRouter(prefix="/api/cameras", tags=["cameras"])
 admin_only = [Depends(require_admin)]
@@ -19,28 +20,45 @@ admin_only = [Depends(require_admin)]
 PREVIEW_INTERVAL = 0.1
 
 
+def _get_row(camera_id: str) -> dict:
+    with connect() as conn:
+        camera = conn.execute("SELECT * FROM cameras WHERE id = ?", (camera_id,)).fetchone()
+    if not camera:
+        raise HTTPException(status_code=404, detail="Camera not found")
+    return camera
+
+
 def _visible(camera: dict, user: dict) -> dict:
     """Only admins see the address, which can hold a password."""
     return camera if user["role"] == "admin" else {**camera, "url": None}
 
 
-async def _pictures(capture: LiveCapture):
+def _show_preview(source: str, viewer: Viewer) -> None:
+    """Send pictures without detection, in a thread of its own."""
+    error = "No signal from the camera."
     try:
-        while True:
-            ok, frame = await asyncio.to_thread(capture.read)
-            if not ok:
-                return
-            yield await asyncio.to_thread(encode_jpeg, frame)
-            await asyncio.sleep(PREVIEW_INTERVAL)
-    finally:
-        capture.release()
-
-
-def _preview(source: str):
-    try:
-        return mjpeg_response(_pictures(open_capture(source)))
+        capture = open_capture(source)
     except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        error = str(e)
+    else:
+        while not viewer.closed:
+            ok, frame = capture.read()
+            if not ok:
+                break
+            if viewer.wanted_width:
+                viewer.send(status_message("live"))
+                viewer.send_picture(encode_jpeg(frame))
+            time.sleep(PREVIEW_INTERVAL)
+        capture.release()
+    viewer.send(status_message("offline", error))
+    viewer.close()
+
+
+async def _preview(socket: WebSocket, source: str) -> None:
+    await socket.accept()
+    viewer = Viewer()
+    threading.Thread(target=_show_preview, args=(source, viewer), daemon=True).start()
+    await viewer.serve(socket)
 
 
 @router.get("/discover", dependencies=admin_only)
@@ -49,17 +67,16 @@ def discover_cameras() -> list[dict[str, str]]:
     return list_usb_cameras()
 
 
-@router.get("/preview", dependencies=admin_only)
-def preview_source(source: str):
+@router.websocket("/preview", dependencies=admin_only)
+async def preview_source(socket: WebSocket, source: str):
     """Picture of a camera that is not saved yet."""
-    return _preview(source)
+    await _preview(socket, source)
 
 
-@router.get("/{camera_id}/preview-stream", dependencies=admin_only)
-def preview_camera(camera_id: str):
+@router.websocket("/{camera_id}/preview", dependencies=admin_only)
+async def preview_camera(socket: WebSocket, camera: dict = Depends(_get_row)):
     """Picture of a saved camera, without detection."""
-    camera = get_camera_row(camera_id)
-    return _preview(camera["device_id"] or camera["url"] or "")
+    await _preview(socket, camera["device_id"] or camera["url"] or "")
 
 
 @router.get("", response_model=list[CameraResponse])
@@ -71,7 +88,7 @@ def list_cameras(user: dict = Depends(get_current_user)):
 
 @router.get("/{camera_id}", response_model=CameraResponse)
 def get_camera(camera_id: str, user: dict = Depends(get_current_user)):
-    return _visible(get_camera_row(camera_id), user)
+    return _visible(_get_row(camera_id), user)
 
 
 @router.post("", response_model=CameraResponse, status_code=201, dependencies=admin_only)
@@ -95,7 +112,7 @@ def update_camera(camera_id: str, data: CameraUpdate):
 
 def _apply(camera_id: str, restart: bool = False) -> dict:
     """An active camera runs all the time, a draft does not."""
-    camera = get_camera_row(camera_id)
+    camera = _get_row(camera_id)
     if restart or camera["status"] != "active":
         livestream_manager.stop(camera_id)
     if camera["status"] == "active":
@@ -105,7 +122,7 @@ def _apply(camera_id: str, restart: bool = False) -> dict:
 
 @router.delete("/{camera_id}", response_model=MessageResponse, dependencies=admin_only)
 def delete_camera(camera_id: str):
-    get_camera_row(camera_id)
+    _get_row(camera_id)
     livestream_manager.stop(camera_id)
     with connect() as conn:
         conn.execute("DELETE FROM cameras WHERE id = ?", (camera_id,))

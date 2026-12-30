@@ -97,7 +97,7 @@ It uses about 300 MB of memory. All cameras and videos share the processor. For 
 - This is a beta. Back up `backend/data/` or the Docker volume before you upgrade.
 - Models run on the CPU only.
 - Only give accounts to people you trust.
-- Use it in your own network. To reach it from the internet, use a VPN or an HTTPS proxy that passes on the `Host` header.
+- Use it in your own network. To reach it from the internet, use a VPN or an HTTPS proxy that passes on the `Host` header and WebSockets.
 - Events and analytics are kept for 90 days.
 
 ## More

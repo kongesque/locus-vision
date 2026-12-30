@@ -3,6 +3,8 @@
 import pytest
 from conftest import query, sign_in
 from fastapi.testclient import TestClient
+from starlette.testclient import WebSocketDenialResponse
+from starlette.websockets import WebSocketDisconnect
 
 VIEWER = {"name": "Viewer", "email": "viewer@example.com", "password": "beta-pass-123"}
 PASSWORD = VIEWER["password"]
@@ -135,6 +137,23 @@ def test_admin_manages_users(api):
     assert api.post("/api/auth/login", json=login).status_code == 401
 
 
+def can_connect(client, path: str, **headers) -> bool:
+    try:
+        with client.websocket_connect(path, headers=headers):
+            return True
+    except (WebSocketDisconnect, WebSocketDenialResponse):
+        return False
+
+
+def test_websockets_need_a_user_and_this_website(api):
+    path = "/api/livestream/none"
+    assert can_connect(api, path)
+    assert can_connect(api, path, origin="http://testserver")
+    assert not can_connect(api, path, origin="http://other.example")
+    api.cookies.clear()
+    assert not can_connect(api, path)
+
+
 def test_viewers_can_look_but_not_change(api):
     url = "rtsp://user:p@ss@10.0.0.2/live"
     cam = api.post("/api/cameras", json={"name": "Gate", "url": url}).json()["id"]
@@ -144,24 +163,19 @@ def test_viewers_can_look_but_not_change(api):
 
     assert api.get(f"/api/cameras/{cam}").json()["url"] is None
     assert api.get("/api/cameras").json()[0]["url"] is None
-    for path in (
-        "/api/models",
-        "/api/videos",
-        "/api/system/stats",
-        f"/api/livestream/{cam}/status",
-    ):
+    for path in ("/api/models", "/api/videos", "/api/system/stats"):
         assert api.get(path).status_code == 200
+    with api.websocket_connect(f"/api/livestream/{cam}"):
+        pass
+    for path in ("/api/cameras/preview?source=rtsp://x", f"/api/cameras/{cam}/preview"):
+        assert not can_connect(api, path)
 
     # Every other route that changes something or opens an address
     own = ("/api/settings/", "/api/auth/")
     checked = 0
     for path, methods in api.app.openapi()["paths"].items():
         for method in methods:
-            admin_page = path.startswith("/api/admin/") or path in (
-                "/api/cameras/discover",
-                "/api/cameras/preview",
-                "/api/cameras/{camera_id}/preview-stream",
-            )
+            admin_page = path.startswith("/api/admin/") or path in ("/api/cameras/discover",)
             if path.startswith(own) or (method == "get" and not admin_page):
                 continue
             res = api.request(

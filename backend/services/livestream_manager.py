@@ -1,73 +1,21 @@
-"""Live cameras: capture, analysis, and delivery to the browsers that watch."""
+"""Live cameras: capture, analysis, and delivery to the pages that watch."""
 
-import asyncio
 import logging
 import threading
 import time
-from collections.abc import AsyncIterator
-
-import cv2
-import numpy as np
 
 from services.activity_feed import ActivityFeed
 from services.analytics_engine import AnalyticsEngine
 from services.history import CameraHistory
 from services.metrics_collector import metrics_collector
-from services.video_capture import encode_jpeg, open_capture
+from services.video_capture import encode_jpeg, open_capture, shrink
+from services.viewer import Viewer, status_message
 
 logger = logging.getLogger(__name__)
 
-RETRY_SECONDS = 5
+RETRY_SECONDS = 5  # the first tries are faster
 SAVE_SECONDS = 30  # rarely, to spare the SD card
 UPDATE_SECONDS = 0.5
-
-
-def _message_frame(text: str) -> bytes:
-    """A picture with a text, shown when there is no camera picture."""
-    frame = np.full((360, 640, 3), 40, dtype=np.uint8)
-    (width, _), _ = cv2.getTextSize(text, cv2.FONT_HERSHEY_SIMPLEX, 0.6, 1)
-    position = (max(10, (640 - width) // 2), 185)
-    cv2.putText(
-        frame, text, position, cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 255), 1, cv2.LINE_AA
-    )
-    return encode_jpeg(frame)
-
-
-class Broadcast:
-    """Sends items from the camera thread to any number of requests."""
-
-    def __init__(self, queue_size: int):
-        self._queue_size = queue_size
-        self._clients: dict[asyncio.Queue, asyncio.AbstractEventLoop] = {}
-
-    def __bool__(self) -> bool:
-        return bool(self._clients)
-
-    def send(self, item) -> None:
-        for queue, loop in list(self._clients.items()):
-            try:
-                loop.call_soon_threadsafe(self._put, queue, item)
-            except RuntimeError:
-                pass  # the server is shutting down
-
-    @staticmethod
-    def _put(queue: asyncio.Queue, item) -> None:
-        if queue.full():
-            queue.get_nowait()  # a slow client skips old items
-        queue.put_nowait(item)
-
-    def close(self) -> None:
-        """End all listeners."""
-        self.send(None)
-
-    async def listen(self) -> AsyncIterator:
-        queue: asyncio.Queue = asyncio.Queue(self._queue_size)
-        self._clients[queue] = asyncio.get_running_loop()
-        try:
-            while (item := await queue.get()) is not None:
-                yield item
-        finally:
-            self._clients.pop(queue, None)
 
 
 class LiveStream:
@@ -84,11 +32,12 @@ class LiveStream:
             "classes": camera["classes"],
             "confidence": camera["confidence_threshold"],
         }
-        self.started_at = time.time()
-        self.video = Broadcast(queue_size=2)
-        self.events = Broadcast(queue_size=100)
-        self.last_picture: bytes | None = None
-        self.feed = ActivityFeed(self.id)
+        self._started = time.monotonic()
+        self._viewers: tuple[Viewer, ...] = ()  # replaced, never changed
+        self._viewers_lock = threading.Lock()
+        self.status = status_message("connecting")
+        self._counts = {"zone_counts": {}, "total_count": 0, "points": []}
+        self.feed = ActivityFeed(self.id, has_zones=bool(camera["zones"]))
         self._history = CameraHistory(self.id)
         self.stats = metrics_collector.add_camera(self.id, camera["name"])
         self._stop = threading.Event()
@@ -101,31 +50,66 @@ class LiveStream:
         self._stop.set()
         if self._thread.is_alive():
             self._thread.join(timeout=5)
-        self.video.close()
-        self.events.close()
+        for viewer in self._viewers:
+            viewer.close()
         metrics_collector.remove_camera(self.id)
+
+    # ── Viewers ──────────────────────────────────────────────────
+
+    def add_viewer(self, viewer: Viewer) -> None:
+        with self._viewers_lock:
+            self._viewers += (viewer,)
+        viewer.send(self.status)
+        viewer.send(self._update())
+        viewer.send({"type": "events", "events": list(self.feed.events)})
+        if self._stop.is_set():
+            viewer.close()
+
+    def remove_viewer(self, viewer: Viewer) -> None:
+        with self._viewers_lock:
+            self._viewers = tuple(v for v in self._viewers if v is not viewer)
+
+    def _send(self, message: dict) -> None:
+        for viewer in self._viewers:
+            viewer.send(message)
+
+    def _set_status(self, state: str, message: str = "") -> None:
+        status = status_message(state, message)
+        if status != self.status:
+            self.status = status
+            self._send(status)
+            if state == "offline":  # once, a camera can be off for days
+                logger.warning("Camera %s: %s", self.stats.name, message)
+
+    def _update(self) -> dict:
+        """Counts and object positions for the live page."""
+        return {
+            "type": "update",
+            "fps": round(self.stats.fps, 1),
+            "uptime_seconds": round(time.monotonic() - self._started),
+            **self._counts,
+        }
 
     # ── Camera thread ────────────────────────────────────────────
 
     def _run(self) -> None:
-        self._show_message("Connecting...")
         engine = None
-        logged = ""
-        while not self._stop.is_set():
+        wait = 0.0
+        while not self._stop.wait(wait):
+            wait = min(RETRY_SECONDS, 2 * wait or 1)
             try:
                 engine = engine or AnalyticsEngine(**self._engine_options)
                 message = self._watch(engine)
+                if self.status["state"] == "live":
+                    wait = 1  # it worked until now
             except (FileNotFoundError, ValueError) as e:
                 message = str(e)  # the model is missing or not usable
             except Exception as e:
                 logger.exception("Camera %s failed", self.id)
+                wait = RETRY_SECONDS
                 message = f"Error: {e}"
             if not self._stop.is_set():
-                if message != logged:  # once, a camera can be off for days
-                    logger.warning("Camera %s: %s", self.stats.name, message)
-                    logged = message
-                self._show_message(message)
-                self._stop.wait(RETRY_SECONDS)
+                self._set_status("offline", message)
         if engine:
             self._publish(engine.finish(), time.time())
         self._save()
@@ -143,17 +127,28 @@ class LiveStream:
                 if not ok:
                     return "Connection lost." if seen_picture else "No signal from the camera."
                 seen_picture = True
+                self._set_status("live")
 
                 now = time.time()
                 result = engine.process_frame(frame, now)
                 self.stats.add_frame()
                 self._publish(result, now)
-                if self.video:
+                waiting = [(v, v.wanted_width) for v in self._viewers if v.wanted_width]
+                if waiting:
                     engine.draw_annotations(frame, result)
-                    self._show(encode_jpeg(frame))
-                if self.events and started >= next_update:
+                    widths = {width for _, width in waiting}
+                    pictures = {w: encode_jpeg(shrink(frame, w)) for w in widths}
+                    for viewer, width in waiting:
+                        viewer.send_picture(pictures[width])
+                if started >= next_update:
                     next_update = started + UPDATE_SECONDS
-                    self.events.send(self._update(result, now))
+                    self._counts = {
+                        "zone_counts": result.zone_counts,
+                        "total_count": result.total_count,
+                        "points": [{"x": e["x"], "y": e["y"]} for e in result.track_events],
+                    }
+                    if self._viewers:
+                        self._send(self._update())
                 if started >= next_save:
                     next_save = started + SAVE_SECONDS
                     self._save()
@@ -164,19 +159,9 @@ class LiveStream:
 
     def _publish(self, result, now: float) -> None:
         self._history.add(result)
-        for event in self.feed.add(result, now):
-            self.events.send(event)
-
-    @staticmethod
-    def _update(result, now: float) -> dict:
-        """Counts and object positions for the live page."""
-        return {
-            "type": "zone_update",
-            "zone_counts": result.zone_counts,
-            "total_count": result.total_count,
-            "points": [{"x": e["x"], "y": e["y"]} for e in result.track_events],
-            "timestamp": now,
-        }
+        events = self.feed.add(result, now)
+        if events:
+            self._send({"type": "events", "events": events})
 
     def _save(self) -> None:
         try:
@@ -184,13 +169,6 @@ class LiveStream:
             self.feed.save()
         except Exception:
             logger.exception("Could not save the events of camera %s", self.id)
-
-    def _show(self, picture: bytes) -> None:
-        self.last_picture = picture
-        self.video.send(picture)
-
-    def _show_message(self, text: str) -> None:
-        self._show(_message_frame(text))
 
 
 class LivestreamManager:
