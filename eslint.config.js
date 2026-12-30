@@ -25,7 +25,8 @@ export default defineConfig(
 			'no-undef': 'off',
 			// Adopt the newer Svelte/TypeScript recommendations incrementally during beta.
 			'@typescript-eslint/no-explicit-any': 'warn',
-			'svelte/no-navigation-without-resolve': 'warn',
+			// The app always runs at the root of its address, so links need no base path.
+			'svelte/no-navigation-without-resolve': 'off',
 			'svelte/require-each-key': 'warn',
 			'svelte/prefer-svelte-reactivity': 'warn',
 			'svelte/prefer-writable-derived': 'warn'
