@@ -10,6 +10,7 @@
 		type Report
 	} from '#lib/analytics.ts';
 	import { api, apiResponse, errorMessage } from '#lib/api.ts';
+	import { loadCameras } from '#lib/cameras.svelte.ts';
 	import Heatmap from '#lib/components/analytics/heatmap.svelte';
 	import HoursChart from '#lib/components/analytics/hours-chart.svelte';
 	import Empty from '#lib/components/empty.svelte';
@@ -42,7 +43,7 @@
 
 	onMount(async () => {
 		try {
-			cameras = (await api<Camera[]>('/api/cameras')).filter((c) => c.status !== 'draft');
+			cameras = (await loadCameras()).filter((c) => c.status !== 'draft');
 			const wanted = page.url.searchParams.get('camera');
 			cameraId = (cameras.find((c) => c.id === wanted) ?? cameras[0])?.id ?? '';
 		} catch (e) {
