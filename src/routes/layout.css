@@ -147,6 +147,18 @@
 	.nav-current {
 		@apply bg-muted text-foreground hover:bg-muted;
 	}
+	.collapsed > svg {
+		@apply transition-opacity;
+	}
+	.collapsed > svg:last-child {
+		@apply absolute opacity-0;
+	}
+	.collapsed:is(:hover, :focus-visible) > svg:first-child {
+		@apply opacity-0;
+	}
+	.collapsed:is(:hover, :focus-visible) > svg:last-child {
+		@apply text-foreground opacity-100;
+	}
 
 	.btn {
 		@apply inline-flex h-9 shrink-0 items-center justify-center gap-2 rounded-md border border-input/45 px-3 font-medium whitespace-nowrap hover:bg-muted md:h-8;
@@ -185,9 +197,13 @@
 	select.input,
 	summary.input {
 		appearance: none;
+		list-style: none;
 		padding-right: 1.75rem;
 		background: right 0.6rem center / 0.75rem no-repeat
 			url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23888' stroke-width='1.5'%3E%3Cpath d='m2.5 4.5 3.5 3.5 3.5-3.5'/%3E%3C/svg%3E");
+		&::-webkit-details-marker {
+			display: none;
+		}
 		& option {
 			@apply bg-surface;
 		}
@@ -244,15 +260,11 @@
 	/* A setting: what it is on the left, the control on the right */
 	.setting {
 		@apply flex min-h-14 flex-wrap items-center justify-between gap-x-6 gap-y-2 border-b py-2.5;
-		& .input,
+		& .input {
+			@apply border-transparent bg-muted hover:border-input/50;
+		}
 		& .btn:not(.btn-primary) {
-			@apply border-transparent bg-muted;
-		}
-		& .input:hover {
-			@apply border-input/50;
-		}
-		& .btn:not(.btn-primary):hover {
-			@apply bg-foreground/15 text-foreground;
+			@apply border-transparent bg-muted hover:bg-foreground/15 hover:text-foreground;
 		}
 		& > .input {
 			@apply w-64 max-sm:w-full;
@@ -326,6 +338,10 @@
 		.check,
 		summary {
 			min-height: 2.75rem;
+		}
+		.table td > a,
+		.row > a {
+			@apply inline-flex min-h-11 items-center;
 		}
 		.segments {
 			height: auto;

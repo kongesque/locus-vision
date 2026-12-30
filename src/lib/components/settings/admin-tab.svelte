@@ -126,41 +126,37 @@
 					{user.name}{isSelf ? ' (you)' : ''}
 					<span class="note">{user.email}</span>
 				</div>
-				<div class="flex shrink-0 items-center gap-2">
-					<select
-						class="input w-28!"
-						aria-label="Access of {user.name}"
-						title="Viewers can see everything, but only admins can change it."
-						value={user.is_active ? user.role : 'blocked'}
-						disabled={isSelf || action.busy}
-						onchange={(e) => {
-							const role = e.currentTarget.value;
-							send(
-								`/api/admin/users/${user.id}`,
-								role === 'blocked' ? { is_active: false } : { is_active: true, role }
-							);
+				<select
+					class={['input w-28!', isSelf && 'mr-13 md:mr-10']}
+					aria-label="Access of {user.name}"
+					title="Viewers can see everything, but only admins can change it."
+					value={user.is_active ? user.role : 'blocked'}
+					disabled={isSelf || action.busy}
+					onchange={(e) => {
+						const role = e.currentTarget.value;
+						send(
+							`/api/admin/users/${user.id}`,
+							role === 'blocked' ? { is_active: false } : { is_active: true, role }
+						);
+					}}
+				>
+					<option value="admin">Admin</option>
+					<option value="viewer">Viewer</option>
+					<option value="blocked">Blocked</option>
+				</select>
+				{#if !isSelf}
+					<button
+						class="btn btn-icon -ml-4"
+						aria-label="Delete {user.name}"
+						title="Delete"
+						onclick={() => {
+							selected = user;
+							deletingUser = true;
 						}}
 					>
-						<option value="admin">Admin</option>
-						<option value="viewer">Viewer</option>
-						<option value="blocked">Blocked</option>
-					</select>
-					{#if isSelf}
-						<span class="w-11 shrink-0 md:w-8" aria-hidden="true"></span>
-					{:else}
-						<button
-							class="btn btn-icon"
-							aria-label="Delete {user.name}"
-							title="Delete"
-							onclick={() => {
-								selected = user;
-								deletingUser = true;
-							}}
-						>
-							<Icon name="x" />
-						</button>
-					{/if}
-				</div>
+						<Icon name="x" />
+					</button>
+				{/if}
 			</div>
 		{/each}
 		<div class="setting">

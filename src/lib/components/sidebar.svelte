@@ -106,27 +106,14 @@
 	<div class="flex h-12 shrink-0 items-center justify-between px-2">
 		<Logo class={['mx-2 size-6 shrink-0', !open && 'lg:hidden']} />
 		<button
-			class={[
-				'btn btn-quiet btn-icon group max-lg:hidden',
-				!open && 'relative w-10! focus-visible:text-foreground'
-			]}
+			class={['btn btn-quiet btn-icon max-lg:hidden', !open && 'collapsed relative w-10!']}
 			onclick={toggle}
 			aria-expanded={open}
 			aria-label="Sidebar"
 			title={open ? 'Collapse' : 'Expand'}
 		>
-			{#if open}
-				<Icon name="panel-left" />
-			{:else}
-				<Logo
-					class="size-6! text-foreground transition-opacity group-hover:opacity-0 group-focus-visible:opacity-0"
-				/>
-				<span
-					class="absolute inset-0 grid place-items-center opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
-				>
-					<Icon name="panel-left" />
-				</span>
-			{/if}
+			{#if !open}<Logo class="size-6! text-foreground" />{/if}
+			<Icon name="panel-left" />
 		</button>
 	</div>
 	{@render nav(open, true)}

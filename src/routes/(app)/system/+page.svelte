@@ -9,9 +9,7 @@
 	const polled = new Polled(() => api<SystemStats>('/api/system/stats'), 5000);
 </script>
 
-<Page title="System" full>
-	{#if polled.error}<p class="notice notice-danger m-4 md:mx-5" role="alert">{polled.error}</p>{/if}
-
+<Page title="System" full error={polled.error} loading={!polled.data}>
 	{#if polled.data}
 		{const { system, disk, detector, cameras } = $derived(polled.data)}
 		<dl class="panes grid-cols-2 border-b lg:grid-cols-4">
@@ -62,12 +60,7 @@
 							{#each cameras as camera (camera.id)}
 								<tr>
 									<td class="wrap-anywhere">
-										<a
-											class="inline-flex items-center hover:underline max-md:min-h-11"
-											href="/livestream/{camera.id}"
-										>
-											{camera.name}
-										</a>
+										<a class="hover:underline" href="/livestream/{camera.id}">{camera.name}</a>
 									</td>
 									<td class="number">{camera.fps.toFixed(1)}</td>
 								</tr>
@@ -82,7 +75,5 @@
 				Prometheus metrics are at <a class="link" href="/api/metrics">/api/metrics</a>.
 			</p>
 		</section>
-	{:else if !polled.error}
-		<p class="m-auto text-muted-foreground">Loading</p>
 	{/if}
 </Page>

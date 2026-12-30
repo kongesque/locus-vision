@@ -27,6 +27,11 @@
 	const save = new Action();
 
 	const preview = $derived(source === NETWORK ? tested : source);
+	const usbNote = $derived(
+		search.busy
+			? 'Looking for USB cameras'
+			: search.error || (usbCameras.length ? '' : 'No USB camera found')
+	);
 
 	$effect(() => {
 		if (open) {
@@ -66,17 +71,7 @@
 					<option value={camera.device}>{camera.name} ({camera.device})</option>
 				{/each}
 			</select>
-			{#if search.busy || search.error || usbCameras.length === 0}
-				<span class="note" role="status">
-					{#if search.busy}
-						Looking for USB cameras
-					{:else if search.error}
-						{search.error}
-					{:else}
-						No USB camera found
-					{/if}
-				</span>
-			{/if}
+			{#if usbNote}<span class="note" role="status">{usbNote}</span>{/if}
 		</label>
 		{#if source === NETWORK}
 			<div class="flex items-end gap-2">

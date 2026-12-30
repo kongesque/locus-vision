@@ -23,7 +23,7 @@
 
 <details class="rounded-md border border-input hover:border-muted-foreground">
 	<summary
-		class="input flex h-auto! min-h-[2.125rem] list-none items-center border-0 py-1 wrap-anywhere md:min-h-[1.875rem] [&::-webkit-details-marker]:hidden"
+		class="input flex h-auto! min-h-11 items-center border-0 py-1 wrap-anywhere md:min-h-[1.875rem]"
 	>
 		{selected.length > 0 ? selected.join(', ') : 'All objects'}
 	</summary>

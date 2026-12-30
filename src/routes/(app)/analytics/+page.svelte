@@ -88,7 +88,7 @@
 	}
 </script>
 
-<Page title="Analytics" full>
+<Page title="Analytics" full error={error || save.error} loading={!report && cameras?.length !== 0}>
 	{#snippet actions()}
 		{#if cameras?.length}
 			<select
@@ -108,10 +108,6 @@
 			</select>
 		{/if}
 	{/snippet}
-
-	{#if error || save.error}
-		<p class="notice notice-danger m-4 md:mx-5" role="alert">{error || save.error}</p>
-	{/if}
 
 	{#if cameras?.length === 0}
 		<Empty text="No cameras yet">
@@ -137,22 +133,16 @@
 						<div class="row mb-1">
 							<h2 class="section-title">Zones and lines by hour</h2>
 							<div class="-mr-2 flex">
-								<button
-									class="btn btn-quiet"
-									aria-label="Download as CSV"
-									disabled={save.busy}
-									onclick={() => download('csv')}
-								>
-									CSV
-								</button>
-								<button
-									class="btn btn-quiet"
-									aria-label="Download as JSON"
-									disabled={save.busy}
-									onclick={() => download('json')}
-								>
-									JSON
-								</button>
+								{#each ['csv', 'json'] as const as format (format)}
+									<button
+										class="btn btn-quiet uppercase"
+										aria-label="Download as {format.toUpperCase()}"
+										disabled={save.busy}
+										onclick={() => download(format)}
+									>
+										{format}
+									</button>
+								{/each}
 							</div>
 						</div>
 						<!-- svelte-ignore a11y_no_noninteractive_tabindex (Keyboard users need to focus this scroll region.) -->
@@ -197,7 +187,5 @@
 			</div>
 			<Heatmap grid={heatmap} zones={camera?.zones ?? []} />
 		</div>
-	{:else if !error}
-		<p class="m-auto text-muted-foreground" role="status">Loading</p>
 	{/if}
 </Page>

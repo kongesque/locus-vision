@@ -4,6 +4,7 @@
 	import { loadCameras } from '#lib/cameras.svelte.ts';
 	import AddCamera from '#lib/components/cameras/add-camera.svelte';
 	import CameraCard from '#lib/components/cameras/camera-card.svelte';
+	import Empty from '#lib/components/empty.svelte';
 	import Icon from '#lib/components/icon.svelte';
 	import ModelMissing from '#lib/components/model-missing.svelte';
 	import Page from '#lib/components/page.svelte';
@@ -28,7 +29,7 @@
 	const columns = $derived(cameras.length > 2 ? Math.ceil(Math.sqrt(cameras.length)) : 1);
 </script>
 
-<Page title="Cameras" full>
+<Page title="Cameras" full error={polled.error} loading={!polled.data}>
 	{#snippet actions()}
 		{#if cameras.length > 0 && document.fullscreenEnabled}
 			<button
@@ -48,7 +49,6 @@
 	{/snippet}
 
 	<div class="contents *:m-4 md:*:mx-5">
-		{#if polled.error}<p class="notice notice-danger" role="alert">{polled.error}</p>{/if}
 		{#if disk && disk.percent >= DISK_WARNING_PERCENT}
 			<p class="notice notice-danger" role="alert">
 				The disk is almost full, {disk.free_gb} GB are free.
@@ -71,16 +71,14 @@
 				/>{/each}
 		</div>
 	{:else if polled.data && drafts.length === 0}
-		<div class="m-auto grid justify-items-center gap-4 p-6 text-center">
-			<p class="text-muted-foreground">
-				{editable ? 'Add a network or USB camera to start counting.' : 'No cameras yet'}
-			</p>
+		<Empty text="No cameras yet">
 			{#if editable}
-				<button class="btn btn-primary" onclick={() => (adding = true)}>Add camera</button>
+				<p>Add a network or USB camera to start counting.</p>
+				<button class="btn btn-primary mt-3 justify-self-center" onclick={() => (adding = true)}>
+					Add camera
+				</button>
 			{/if}
-		</div>
-	{:else if !polled.data && !polled.error}
-		<p class="m-auto text-muted-foreground">Loading</p>
+		</Empty>
 	{/if}
 
 	{#if editable && drafts.length > 0}
@@ -90,9 +88,7 @@
 				{#each drafts as camera (camera.id)}
 					<li class="row py-1.5">
 						<span class="min-w-0 wrap-anywhere">{camera.name}</span>
-						<a class="link inline-flex items-center max-md:min-h-11" href="/create/{camera.id}">
-							Finish setup
-						</a>
+						<a class="link" href="/create/{camera.id}">Finish setup</a>
 					</li>
 				{/each}
 			</ul>
