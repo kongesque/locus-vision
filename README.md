@@ -111,7 +111,7 @@ All cameras and videos share the processor. For more speed, use the smaller seco
 
 ## Limits
 
-- Version 1.0 is not out yet. Until then, back up the Docker volume or `backend/data/` before you update. An update can need a new, empty one.
+- Back up the Docker volume or `backend/data/` before you update.
 - Models run on the CPU only.
 - Only give accounts to people you trust.
 - Use it in your own network. To reach it from the internet, use a VPN or an HTTPS proxy that passes on the `Host` header and WebSockets.
