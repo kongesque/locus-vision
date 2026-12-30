@@ -1,4 +1,4 @@
-![Locus Vision](./banner.png)
+![Locus Vision counts people and objects on your own cameras, on a Raspberry Pi 5](./banner.png)
 
 # Locus Vision
 
