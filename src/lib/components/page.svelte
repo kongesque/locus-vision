@@ -21,7 +21,7 @@
 </svelte:head>
 
 <div class="mx-auto flex max-w-7xl flex-col gap-6 p-4 md:p-6">
-	<header class="row">
+	<header class="row min-h-9">
 		<div class="min-w-0">
 			{#if back}
 				<a class="link mb-1 inline-flex items-center gap-1 text-xs" href={back.href}>

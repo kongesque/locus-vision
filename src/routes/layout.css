@@ -8,8 +8,8 @@
  *           Sentence case. No subtitle that repeats the title.
  * Spacing   Steps of 4 px. Page 16 px, 24 px from tablets on. 24 px between sections, 12 to 16 px inside.
  * Radius    6 px for everything with a border.
- * Colour    Greys and one accent (primary): main button, links, focus, selection, progress, charts.
- *           Zones have their own colours, see src/lib/zones.ts.
+ * Color     Grays and one accent (primary): main button, links, focus, selection, progress, charts.
+ *           Zones have their own colors, see src/lib/zones.ts.
  * Status    success, warning, danger. Only for a state, always next to a word. See status.svelte.
  * Buttons   One .btn-primary in a view. Everything else is .btn, or .btn-quiet inside rows and lists.
  *           .btn-danger only in the dialog that confirms. Buttons with only an icon have a label.

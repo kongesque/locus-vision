@@ -1,3 +1,4 @@
+import { untrack } from 'svelte';
 import { errorMessage } from './api';
 
 /** State of something the user started, such as saving a form. */
@@ -8,7 +9,8 @@ export class Action {
 
 	/** Returns true when the task worked. */
 	run = async (task: () => Promise<unknown>): Promise<boolean> => {
-		if (this.busy) return false;
+		// An effect that calls this must not run again when it ends.
+		if (untrack(() => this.busy)) return false;
 		this.busy = true;
 		this.error = '';
 		this.done = false;

@@ -76,7 +76,7 @@
 </form>
 
 <fieldset class="card">
-	<legend class="section-title float-left mb-3">Colours</legend>
+	<legend class="section-title float-left mb-3">Theme</legend>
 	<div class="clear-both flex flex-wrap gap-x-6 gap-y-2">
 		{#each THEMES as { value, label } (value)}
 			<label class="check">

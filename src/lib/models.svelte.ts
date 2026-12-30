@@ -1,3 +1,4 @@
+import { untrack } from 'svelte';
 import { api, errorMessage } from './api';
 import { poll } from './poll';
 import type { Model, ModelList } from './types';
@@ -21,8 +22,10 @@ export class Models {
 
 	constructor() {
 		$effect(() => {
-			this.load();
-			this.#loadDownloads();
+			untrack(() => {
+				this.load();
+				this.#loadDownloads();
+			});
 		});
 		$effect(() => {
 			if (this.#downloading) return poll(this.#loadDownloads, 1500);

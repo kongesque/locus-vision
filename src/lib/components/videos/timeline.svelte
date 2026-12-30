@@ -5,7 +5,7 @@
 
 	interface Props {
 		taskId: string;
-		/** Position and length of the video in seconds */
+		/** Position and length of the video in seconds. The length is 0 until it is known. */
 		time: number;
 		duration: number;
 		onseek: (seconds: number) => void;
@@ -15,7 +15,7 @@
 
 	/** Long videos have hundreds of MB of data, too much for a phone. */
 	const MAX_MB = 25;
-	const PARTS = 200;
+	const MAX_PARTS = 200;
 
 	let data = $state.raw<VideoData>();
 	let error = $state('');
@@ -23,8 +23,11 @@
 	let label = $state('');
 	let hovered = $state<number>();
 
+	/** Short videos have fewer frames than this chart has room for. */
+	const parts = $derived(Math.min(MAX_PARTS, data?.frames.length ?? 1));
 	const labels = $derived(data ? labelsIn(data) : []);
-	const counts = $derived(data ? objectsOverTime(data, PARTS, label) : []);
+	const counts = $derived(data ? objectsOverTime(data, parts, label) : []);
+	const length = $derived(duration || data?.frames.at(-1)?.timestamp || 0);
 	const max = $derived(Math.max(...counts, 1));
 
 	$effect(() => {
@@ -50,8 +53,8 @@
 
 	function partAt(e: PointerEvent & { currentTarget: SVGSVGElement }): number {
 		const box = e.currentTarget.getBoundingClientRect();
-		const part = Math.floor(((e.clientX - box.left) / box.width) * PARTS);
-		return Math.min(PARTS - 1, Math.max(0, part));
+		const part = Math.floor(((e.clientX - box.left) / box.width) * parts);
+		return Math.min(parts - 1, Math.max(0, part));
 	}
 </script>
 
@@ -79,32 +82,33 @@
 		<div>
 			<!-- For the mouse only: the player has its own time slider. -->
 			<svg
-				viewBox="0 0 {PARTS} {max}"
+				viewBox="0 0 {parts} {max}"
 				preserveAspectRatio="none"
 				class="h-20 w-full cursor-pointer border-b"
+				shape-rendering="crispEdges"
 				role="img"
 				aria-label="Objects in view over time, at most {Math.max(...counts)} at once"
 				onpointermove={(e) => (hovered = partAt(e))}
 				onpointerleave={() => (hovered = undefined)}
-				onpointerdown={(e) => onseek((partAt(e) / PARTS) * duration)}
+				onpointerdown={(e) => onseek((partAt(e) / parts) * length)}
 			>
-				<rect width={PARTS} height={max} fill="transparent" />
+				<rect width={parts} height={max} fill="transparent" />
 				{#each counts as count, i (i)}
 					{#if count > 0}
 						<rect
 							x={i}
 							y={max - count}
-							width="1.02"
+							width="1"
 							height={count}
 							class="fill-primary"
 							opacity={i === hovered ? 1 : 0.6}
 						/>
 					{/if}
 				{/each}
-				{#if duration}
+				{#if length}
 					<line
-						x1={(time / duration) * PARTS}
-						x2={(time / duration) * PARTS}
+						x1={(time / length) * parts}
+						x2={(time / length) * parts}
 						y2={max}
 						class="stroke-foreground"
 						stroke-width="2"
@@ -116,9 +120,9 @@
 				{#if hovered === undefined}
 					<span>0:00</span>
 					<span>Most at once: {Math.max(...counts)}</span>
-					<span>{formatClock(duration)}</span>
+					<span>{formatClock(length)}</span>
 				{:else}
-					<span>{formatClock((hovered / PARTS) * duration)}</span>
+					<span>{formatClock((hovered / parts) * length)}</span>
 					<span>{counts[hovered]} in view</span>
 				{/if}
 			</p>

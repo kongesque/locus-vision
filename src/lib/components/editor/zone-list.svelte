@@ -26,8 +26,8 @@
 				>
 					<span class="size-2.5 shrink-0" style:background-color={zone.color}></span>
 					<span class={['truncate', isOpen && 'font-medium']}>{zone.name}</span>
-					<span class="note ml-auto shrink-0">
-						{zone.classes.length > 0 ? zone.classes.length : 'All'} objects
+					<span class="note ml-auto max-w-1/2 truncate">
+						{zone.classes.join(', ') || 'All objects'}
 					</span>
 				</button>
 				<button
@@ -68,7 +68,9 @@
 								<option value="out">B to A</option>
 							</select>
 							<span class="note">
-								All crossings are counted. The other direction is reported as wrong way.
+								All crossings are counted.{zone.direction === 'both'
+									? ''
+									: ' The other direction is reported as wrong way.'}
 							</span>
 						</label>
 					{/if}

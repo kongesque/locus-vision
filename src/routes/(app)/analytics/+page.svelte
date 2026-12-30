@@ -112,25 +112,28 @@
 		{@const { rows, peak, points } = report}
 		<div class="grid gap-4 sm:grid-cols-3">
 			<Stat label="Visits to zones" value={peak.total_events.toLocaleString()} />
-			<Stat label="Average time in a zone" value={formatDuration(averageDwell(rows))} />
+			<Stat
+				label="Average time in a zone"
+				value={rows.length ? formatDuration(averageDwell(rows)) : 'None'}
+			/>
 			<Stat label="Busiest hour" value={peak.total_events ? formatHour(peak.peak_hour) : 'None'} />
 		</div>
 		<div class="grid gap-4 lg:grid-cols-2">
 			<div class="grid content-start gap-4">
 				<HoursChart {peak} />
-				<section>
-					<div class="row mb-2">
-						<h2 class="section-title">Visits by zone and hour</h2>
-						<div class="flex">
-							<button class="btn btn-quiet" disabled={save.busy} onclick={() => download('csv')}>
-								Download CSV
-							</button>
-							<button class="btn btn-quiet" disabled={save.busy} onclick={() => download('json')}>
-								JSON
-							</button>
+				{#if rows.length > 0}
+					<section>
+						<div class="row mb-2">
+							<h2 class="section-title">Visits by zone and hour</h2>
+							<div class="flex">
+								<button class="btn btn-quiet" disabled={save.busy} onclick={() => download('csv')}>
+									Download CSV
+								</button>
+								<button class="btn btn-quiet" disabled={save.busy} onclick={() => download('json')}>
+									JSON
+								</button>
+							</div>
 						</div>
-					</div>
-					{#if rows.length > 0}
 						<div class="table-frame max-h-96 overflow-y-auto">
 							<table class="table">
 								<thead class="sticky top-0 bg-background">
@@ -158,10 +161,8 @@
 								The newest {MAX_ROWS} of {rows.length.toLocaleString()} rows. The download has all.
 							</p>
 						{/if}
-					{:else}
-						<Empty text="No visits in this period" />
-					{/if}
-				</section>
+					</section>
+				{/if}
 			</div>
 			<Heatmap {points} zones={parseZones(camera?.zones)} />
 		</div>

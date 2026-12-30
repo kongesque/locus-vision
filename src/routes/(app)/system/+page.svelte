@@ -43,7 +43,7 @@
 				value={detector.inferences ? `${detector.inference_ms.p50} ms` : 'Not running'}
 				note={detector.inferences
 					? `Slowest 10%: over ${detector.inference_ms.p90} ms`
-					: 'Nothing was analysed in the last minute'}
+					: 'Nothing was analyzed in the last minute'}
 			/>
 		</div>
 
@@ -98,7 +98,7 @@
 						</tbody>
 					</table>
 				</div>
-				<p class="note mt-2">{plural(storage.videos.file_count, 'video file')}</p>
+				<p class="note mt-2">{plural(storage.videos.file_count, 'file')} with videos and results</p>
 			</section>
 
 			<section>
