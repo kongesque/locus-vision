@@ -1,7 +1,6 @@
 """Live cameras: capture, analysis, and delivery to the browsers that watch."""
 
 import asyncio
-import json
 import logging
 import threading
 import time
@@ -12,8 +11,8 @@ import numpy as np
 
 from services.activity_feed import ActivityFeed
 from services.analytics_engine import AnalyticsEngine
+from services.history import CameraHistory
 from services.metrics_collector import metrics_collector
-from services.telemetry import TelemetryBuffer
 from services.video_capture import open_capture
 
 logger = logging.getLogger(__name__)
@@ -90,8 +89,8 @@ class LiveStream:
         self.fps: int = camera["fps"]
         self._engine_options = {
             "model_name": camera["model_name"],
-            "zones": json.loads(camera["zones"] or "[]"),
-            "classes": json.loads(camera["classes"] or "[]"),
+            "zones": camera["zones"],
+            "classes": camera["classes"],
             "confidence": camera["confidence_threshold"],
         }
         self.started_at = time.time()
@@ -99,7 +98,7 @@ class LiveStream:
         self.events = Broadcast(queue_size=100)
         self.last_picture: bytes | None = None
         self.feed = ActivityFeed(self.id)
-        self._telemetry = TelemetryBuffer(self.id)
+        self._history = CameraHistory(self.id)
         self.stats = metrics_collector.add_camera(self.id, camera["name"])
         self._stop = threading.Event()
         self._thread = threading.Thread(target=self._run, name=f"camera-{self.id}", daemon=True)
@@ -170,7 +169,7 @@ class LiveStream:
         return "Stopped."
 
     def _publish(self, result, now: float) -> None:
-        self._telemetry.add(result)
+        self._history.add(result)
         for event in self.feed.add(result, now):
             self.events.send(event)
 
@@ -187,7 +186,7 @@ class LiveStream:
 
     def _save(self) -> None:
         try:
-            self._telemetry.flush()
+            self._history.save()
             self.feed.save()
         except Exception:
             logger.exception("Could not save the events of camera %s", self.id)
@@ -214,6 +213,7 @@ class LivestreamManager:
             if stream is None:
                 stream = self._streams[camera["id"]] = LiveStream(camera)
                 stream.start()
+            stream.stats.name = camera["name"]  # it can change while the camera runs
             return stream
 
     def stop(self, camera_id: str) -> None:

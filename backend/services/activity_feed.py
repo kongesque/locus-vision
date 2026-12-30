@@ -1,10 +1,8 @@
 """Turns analysis results into the messages of the activity feed, and keeps them in SQLite."""
 
-import sqlite3
 from collections import deque
-from contextlib import closing
 
-from config import settings
+from database import connect
 from services.analytics_engine import FrameResult
 
 MAX_EVENTS = 200
@@ -67,7 +65,7 @@ class ActivityFeed:
             (self.camera_id, e["type"], e["message"], e["zone"], e["timestamp"])
             for e in self._unsaved
         ]
-        with closing(sqlite3.connect(settings.database_path)) as conn, conn:
+        with connect() as conn:
             conn.executemany(
                 "INSERT INTO livestream_events (camera_id, type, message, zone, timestamp) "
                 "VALUES (?, ?, ?, ?, ?)",
@@ -76,11 +74,10 @@ class ActivityFeed:
         self._unsaved.clear()
 
     def _load(self) -> None:
-        with closing(sqlite3.connect(settings.database_path)) as conn:
+        with connect() as conn:
             rows = conn.execute(
                 "SELECT type, message, zone, timestamp FROM livestream_events "
                 "WHERE camera_id = ? ORDER BY timestamp DESC, id DESC LIMIT ?",
                 (self.camera_id, MAX_EVENTS),
             ).fetchall()
-        for row in reversed(rows):
-            self.events.append(dict(zip(("type", "message", "zone", "timestamp"), row)))
+        self.events.extend(reversed(rows))

@@ -1,13 +1,11 @@
 """Runs all tests in a temporary data folder, never in the real one."""
 
-import asyncio
 import os
 import tempfile
 from pathlib import Path
 
 _data = tempfile.TemporaryDirectory(prefix="locus-test-")
 os.environ["LOCUS_DATA_DIR"] = _data.name
-os.environ["LOCUS_DATABASE_PATH"] = ""
 
 import cv2  # noqa: E402
 import numpy as np  # noqa: E402
@@ -17,29 +15,19 @@ from fastapi.testclient import TestClient  # noqa: E402
 from onnx import TensorProto, helper  # noqa: E402
 
 from config import BASE_DIR, settings  # noqa: E402
-from database import get_db, init_db  # noqa: E402
+from database import connect, init_db  # noqa: E402
 from services import onnx_detector  # noqa: E402
-from services.telemetry import TABLES, telemetry  # noqa: E402
 
 REAL_MODEL = BASE_DIR / "data" / "models" / "yolo11n.onnx"
 
 
 @pytest.fixture(autouse=True)
 def clean_data():
-    """Empty databases and folders for each test."""
-
-    async def reset():
-        await init_db()
-        async with get_db() as db:
-            for table in ("users", "cameras", "video_tasks", "livestream_events", "app_settings"):
-                await db.execute(f"DELETE FROM {table}")
-            await db.commit()
-        await init_db()  # puts the default settings back
-
-    asyncio.run(reset())
-    for table in TABLES:
-        telemetry.query(f"DELETE FROM {table}")
-    for folder in (settings.models_dir, settings.videos_dir, settings.archives_dir):
+    """An empty database and empty folders for each test."""
+    for path in settings.data_dir.glob("locusvision.db*"):
+        path.unlink()
+    init_db()
+    for folder in (settings.models_dir, settings.videos_dir):
         for path in folder.iterdir():
             path.unlink()
     onnx_detector._detectors.clear()
@@ -55,11 +43,9 @@ def anonymous():
     return TestClient(app)
 
 
-def sign_in(client: TestClient, email: str) -> str:
-    res = client.post("/api/auth/login", json={"email": email, "password": "beta-pass-123"})
-    token = res.json()["access_token"]
-    client.headers["Authorization"] = f"Bearer {token}"
-    return token
+def sign_in(client: TestClient, email: str, password: str = "beta-pass-123") -> None:
+    res = client.post("/api/auth/login", json={"email": email, "password": password})
+    assert res.status_code == 200
 
 
 @pytest.fixture
@@ -69,6 +55,11 @@ def api(anonymous):
     assert anonymous.post("/api/auth/register", json=user).status_code == 201
     sign_in(anonymous, user["email"])
     return anonymous
+
+
+def query(sql: str, *params) -> list[tuple]:
+    with connect() as conn:
+        return [tuple(row.values()) for row in conn.execute(sql, params)]
 
 
 @pytest.fixture

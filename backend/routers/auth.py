@@ -2,17 +2,17 @@
 
 import sqlite3
 import time
+from typing import Annotated
+from urllib.parse import urlsplit
 
-from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.security import HTTPBearer
+from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response
 
 from auth import hash_password, hash_token, new_token, verify_password
-from database import USER_COLUMNS, get_app_setting, get_db, get_user, has_users
+from database import USER_COLUMNS, connect, get_app_setting
 from models import (
     MessageResponse,
     SetupStatusResponse,
     SignupStatusResponse,
-    TokenResponse,
     UserCreate,
     UserLogin,
     UserResponse,
@@ -23,43 +23,47 @@ router = APIRouter(prefix="/api/auth", tags=["auth"])
 SESSION_DAYS = 30  # since the last visit
 MAX_LOGIN_ATTEMPTS = 5
 LOGIN_WINDOW_SECONDS = 300
+COOKIE = "locus_session"
+SessionCookie = Annotated[str | None, Cookie(alias=COOKIE)]
 
-_bearer = HTTPBearer(auto_error=False)
 _failed_logins: dict[str, list[float]] = {}
 
 
 # ── Dependencies ─────────────────────────────────────────────────
 
 
-def get_token(request: Request, credentials=Depends(_bearer)) -> str | None:
-    """From the Authorization header or the cookie of the web app."""
-    return credentials.credentials if credentials else request.cookies.get("access_token")
+def check_origin(request: Request) -> None:
+    """Other websites must not change anything with the cookie of a user."""
+    origin = request.headers.get("origin")
+    if request.method in ("GET", "HEAD", "OPTIONS") or not origin:
+        return
+    host = request.headers.get("x-forwarded-host") or request.headers.get("host")
+    if urlsplit(origin).netloc != host:
+        raise HTTPException(status_code=403, detail="Request from another website")
 
 
-async def get_current_user(token: str | None = Depends(get_token)) -> dict:
-    if not token:
-        raise HTTPException(status_code=401, detail="Not authenticated")
-    async with get_db() as db:
-        cursor = await db.execute(
+def get_current_user(session: SessionCookie = None) -> dict:
+    if not session:
+        raise HTTPException(status_code=401, detail="Not signed in")
+    token_hash = hash_token(session)
+    with connect() as conn:
+        user = conn.execute(
             f"SELECT {USER_COLUMNS}, expires_at < datetime('now', ?) AS extend "
             "FROM sessions JOIN users ON users.id = user_id "
             "WHERE token_hash = ? AND expires_at > datetime('now') AND is_active",
-            (f"+{SESSION_DAYS - 1} days", hash_token(token)),
-        )
-        row = await cursor.fetchone()
-        if not row:
+            (f"+{SESSION_DAYS - 1} days", token_hash),
+        ).fetchone()
+        if not user:
             raise HTTPException(status_code=401, detail="Session expired")
-        user = dict(row)
         if user.pop("extend"):
-            await db.execute(
+            conn.execute(
                 "UPDATE sessions SET expires_at = datetime('now', ?) WHERE token_hash = ?",
-                (f"+{SESSION_DAYS} days", hash_token(token)),
+                (f"+{SESSION_DAYS} days", token_hash),
             )
-            await db.commit()
     return user
 
 
-async def require_admin(user: dict = Depends(get_current_user)) -> dict:
+def require_admin(user: dict = Depends(get_current_user)) -> dict:
     if user["role"] != "admin":
         raise HTTPException(status_code=403, detail="Admin access required")
     return user
@@ -68,50 +72,54 @@ async def require_admin(user: dict = Depends(get_current_user)) -> dict:
 # ── Routes ───────────────────────────────────────────────────────
 
 
+def _has_users() -> bool:
+    with connect() as conn:
+        return conn.execute("SELECT 1 FROM users LIMIT 1").fetchone() is not None
+
+
 @router.get("/setup-status", response_model=SetupStatusResponse)
-async def setup_status():
+def setup_status():
     """Without users, the web app asks for the first admin account."""
-    return {"needs_setup": not await has_users()}
+    return {"needs_setup": not _has_users()}
 
 
 @router.get("/signup-status", response_model=SignupStatusResponse)
-async def signup_status():
-    return {"allow_signup": await get_app_setting("allow_signup") == "true"}
+def signup_status():
+    return {"allow_signup": get_app_setting("allow_signup") == "true"}
 
 
 @router.post("/register", response_model=UserResponse, status_code=201)
-async def register(data: UserCreate, token: str | None = Depends(get_token)):
+def register(data: UserCreate, session: SessionCookie = None):
     """
     Create an account. The first one is the admin, the others are viewers.
     After the first account this needs an admin, or signup must be enabled.
     """
-    first = not await has_users()
-    if not first and await get_app_setting("allow_signup") != "true":
-        if not token:
+    first = not _has_users()
+    if not first and get_app_setting("allow_signup") != "true":
+        if not session:
             raise HTTPException(status_code=403, detail="Public registration is disabled")
-        await require_admin(await get_current_user(token))
+        require_admin(get_current_user(session))
 
-    async with get_db() as db:
+    with connect() as conn:
         try:
-            cursor = await db.execute(
-                "INSERT INTO users (email, name, password_hash, role) VALUES (?, ?, ?, ?)",
+            (user,) = conn.execute(
+                "INSERT INTO users (email, name, password_hash, role) VALUES (?, ?, ?, ?) "
+                f"RETURNING {USER_COLUMNS}",
                 (
                     data.email,
                     data.name,
                     hash_password(data.password),
                     "admin" if first else "viewer",
                 ),
-            )
+            ).fetchall()
+            return user
         except sqlite3.IntegrityError:
             raise HTTPException(status_code=409, detail="Email already registered")
-        await db.commit()
-    return await get_user(cursor.lastrowid)
 
 
-@router.post("/login", response_model=TokenResponse)
-async def login(data: UserLogin, request: Request):
-    """Start a session. The token goes in the Authorization header or the access_token cookie."""
-    # The web server passes on the address of the visitor.
+@router.post("/login", response_model=UserResponse)
+def login(data: UserLogin, request: Request, response: Response):
+    """Start a session and set its cookie."""
     visitor = request.client.host if request.client else ""
     since = time.monotonic() - LOGIN_WINDOW_SECONDS
     failed = [t for t in _failed_logins.get(visitor, []) if t > since]
@@ -120,11 +128,11 @@ async def login(data: UserLogin, request: Request):
             status_code=429, detail="Too many login attempts. Please try again later."
         )
 
-    async with get_db() as db:
-        cursor = await db.execute(
-            "SELECT id, password_hash, is_active FROM users WHERE email = ?", (data.email.strip(),)
-        )
-        user = await cursor.fetchone()
+    with connect() as conn:
+        user = conn.execute(
+            f"SELECT {USER_COLUMNS}, password_hash FROM users WHERE email = ?",
+            (data.email.strip(),),
+        ).fetchone()
         if not user or not verify_password(data.password, user["password_hash"]):
             _failed_logins[visitor] = [*failed, time.monotonic()]
             raise HTTPException(status_code=401, detail="Invalid email or password")
@@ -133,25 +141,31 @@ async def login(data: UserLogin, request: Request):
         _failed_logins.pop(visitor, None)
 
         token = new_token()
-        await db.execute("DELETE FROM sessions WHERE expires_at <= datetime('now')")
-        await db.execute(
-            "INSERT INTO sessions (token_hash, user_id, expires_at) "
-            "VALUES (?, ?, datetime('now', ?))",
+        conn.execute("DELETE FROM sessions WHERE expires_at <= datetime('now')")
+        conn.execute(
+            "INSERT INTO sessions VALUES (?, ?, datetime('now', ?))",
             (hash_token(token), user["id"], f"+{SESSION_DAYS} days"),
         )
-        await db.commit()
-    return {"access_token": token}
+    response.set_cookie(
+        COOKIE,
+        token,
+        max_age=400 * 86400,  # the longest browsers allow, the server ends the session
+        httponly=True,
+        samesite="strict",
+        secure=request.url.scheme == "https",
+    )
+    return user
 
 
 @router.post("/logout", response_model=MessageResponse)
-async def logout(token: str | None = Depends(get_token)):
+def logout(response: Response, session: SessionCookie = None):
     """End this session. Other devices stay signed in."""
-    async with get_db() as db:
-        await db.execute("DELETE FROM sessions WHERE token_hash = ?", (hash_token(token or ""),))
-        await db.commit()
-    return {"message": "Logged out successfully"}
+    with connect() as conn:
+        conn.execute("DELETE FROM sessions WHERE token_hash = ?", (hash_token(session or ""),))
+    response.delete_cookie(COOKIE)
+    return {"message": "Signed out"}
 
 
 @router.get("/me", response_model=UserResponse)
-async def get_me(user: dict = Depends(get_current_user)):
+def get_me(user: dict = Depends(get_current_user)):
     return user

@@ -2,11 +2,9 @@
 
 import json
 import logging
-import sqlite3
 import subprocess
 import threading
 import time
-from contextlib import closing
 from pathlib import Path
 
 import cv2
@@ -14,6 +12,7 @@ import numpy as np
 from imageio_ffmpeg import get_ffmpeg_exe
 
 from config import settings
+from database import connect, update
 from services.analytics_engine import AnalyticsEngine
 from services.onnx_detector import DEFAULT_CONFIDENCE
 
@@ -24,9 +23,6 @@ FFMPEG_FINISH_SECONDS = 900
 
 
 def task_file(kind: str, task_id: str) -> Path:
-    """Path of a file of a task. Raises ValueError for IDs that could leave the folder."""
-    if not task_id.replace("-", "").replace("_", "").isalnum():
-        raise ValueError("Invalid task ID")
     suffix = {"input": "mp4", "output": "mp4", "thumbnail": "jpg", "data": "json"}[kind]
     return settings.videos_dir / f"{kind}_{task_id}.{suffix}"
 
@@ -41,14 +37,15 @@ class Mp4Writer:
 
     def __init__(self, path: Path, width: int, height: int, fps: float):
         self._path = path
-        self._partial = path.with_suffix(".part.mp4")
+        self._partial = path.with_suffix(".part")
         command = [
             get_ffmpeg_exe(), "-y", "-loglevel", "error",
             "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{width}x{height}", "-r", f"{fps:g}",
             "-i", "pipe:0",
             # H.264 needs an even width and height
             "-vf", "pad=ceil(iw/2)*2:ceil(ih/2)*2", "-c:v", "libx264", "-preset", "veryfast",
-            "-crf", "23", "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(self._partial),
+            "-crf", "23", "-pix_fmt", "yuv420p", "-movflags", "+faststart",
+            "-f", "mp4", str(self._partial),
         ]  # fmt: skip
         self._process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL)
 
@@ -76,10 +73,13 @@ class VideoJobQueue:
         self._thread: threading.Thread | None = None
 
     def start(self) -> None:
-        # Jobs that were running when the app stopped start again.
-        self._execute(
-            "UPDATE video_tasks SET status = 'pending', progress = 0 WHERE status = 'processing'"
-        )
+        with connect() as conn:
+            # The app stopped: uploads are lost, and the video in progress starts again.
+            conn.execute("DELETE FROM video_tasks WHERE status = 'uploading'")
+            conn.execute(
+                "UPDATE video_tasks SET status = 'pending', progress = 0 "
+                "WHERE status = 'processing'"
+            )
         self._stop.clear()
         self._thread = threading.Thread(target=self._loop, name="video-jobs", daemon=True)
         self._thread.start()
@@ -89,20 +89,21 @@ class VideoJobQueue:
         if self._thread:
             self._thread.join(timeout=10)
 
-    def _execute(self, sql: str, params: tuple = ()) -> list[sqlite3.Row]:
-        with closing(sqlite3.connect(settings.database_path, timeout=30)) as conn, conn:
-            conn.row_factory = sqlite3.Row
-            return conn.execute(sql, params).fetchall()
+    @staticmethod
+    def _update(task_id: str, **values) -> None:
+        with connect() as conn:
+            update(conn, "video_tasks", task_id, values)
 
     def _loop(self) -> None:
         while not self._stop.is_set():
             try:
-                rows = self._execute(
-                    "SELECT * FROM video_tasks WHERE status = 'pending' "
-                    "ORDER BY created_at, rowid LIMIT 1"
-                )
-                if rows:
-                    self.run_task(dict(rows[0]))
+                with connect() as conn:
+                    task = conn.execute(
+                        "SELECT * FROM video_tasks WHERE status = 'pending' "
+                        "ORDER BY created_at, rowid LIMIT 1"
+                    ).fetchone()
+                if task:
+                    self.run_task(task)
                     continue
             except Exception:
                 logger.exception("The video queue failed")
@@ -111,39 +112,31 @@ class VideoJobQueue:
     def run_task(self, task: dict) -> None:
         task_id = task["id"]
         self.current_task_id = task_id
-        self._execute(
-            "UPDATE video_tasks SET status = 'processing', progress = 0 WHERE id = ?", (task_id,)
-        )
+        self._update(task_id, status="processing", progress=0)
         started = time.monotonic()
         try:
             finished = self._process(task)
         except Exception as e:
             known = isinstance(e, (FileNotFoundError, ValueError, RuntimeError))
             logger.error("Video %s failed: %s", task_id, e, exc_info=not known)
-            self._execute(
-                "UPDATE video_tasks SET status = 'failed', error_message = ? WHERE id = ?",
-                (str(e), task_id),
-            )
+            self._update(task_id, status="failed", error_message=str(e))
+            task_file("input", task_id).unlink(missing_ok=True)
         else:
             if finished:
                 logger.info("Video %s done in %.0f s", task_id, time.monotonic() - started)
                 task_file("input", task_id).unlink(missing_ok=True)
             else:
-                self._execute(
-                    "UPDATE video_tasks SET status = 'pending', progress = 0 WHERE id = ?",
-                    (task_id,),
-                )
+                self._update(task_id, status="pending", progress=0)
         finally:
             self.current_task_id = None
 
     def _process(self, task: dict) -> bool:
         """Returns False when it was stopped before the end."""
         task_id = task["id"]
-        zones = json.loads(task["zones"] or "[]")
         engine = AnalyticsEngine(
             model_name=task["model_name"],
-            zones=zones,
-            classes=json.loads(task["classes"] or "[]"),
+            zones=task["zones"],
+            classes=task["classes"],
             confidence=task["confidence_threshold"] or DEFAULT_CONFIDENCE,
         )
 
@@ -164,7 +157,7 @@ class VideoJobQueue:
                 "filename": task["filename"],
                 "model_name": engine.detector.model_name,
                 "fps": fps,
-                "zones": zones,
+                "zones": task["zones"],
             }
             writer = Mp4Writer(task_file("output", task_id), width, height, fps)
             index = written = progress = 0
@@ -198,9 +191,7 @@ class VideoJobQueue:
 
                     if (percent := min(99, index * 100 // total_frames)) > progress:
                         progress = percent
-                        self._execute(
-                            "UPDATE video_tasks SET progress = ? WHERE id = ?", (progress, task_id)
-                        )
+                        self._update(task_id, progress=progress)
                 data.write("]}")
             if self._stop.is_set():
                 return False
@@ -212,12 +203,14 @@ class VideoJobQueue:
             if writer:
                 writer.cancel()
 
-        duration = time.strftime("%H:%M:%S", time.gmtime(index / video_fps))
-        self._execute(
-            "UPDATE video_tasks SET status = 'completed', progress = 100, "
-            "completed_at = datetime('now'), duration = ?, format = 'mp4', "
-            "total_count = ?, zone_counts = ? WHERE id = ?",
-            (duration, engine.total_count, json.dumps(engine.zone_counts), task_id),
+        self._update(
+            task_id,
+            status="completed",
+            progress=100,
+            completed_at=time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime()),
+            duration=time.strftime("%H:%M:%S", time.gmtime(index / video_fps)),
+            total_count=engine.total_count,
+            zone_counts=engine.zone_counts,
         )
         return True
 

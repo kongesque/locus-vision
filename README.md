@@ -42,7 +42,7 @@ pnpm install
 pnpm build
 python3 -m venv backend/.venv
 backend/.venv/bin/pip install -r backend/requirements.txt
-./start.sh
+backend/.venv/bin/python backend/main.py
 ```
 
 Open <http://localhost:3000>. To start it with the computer, save this as `/etc/systemd/system/locus-vision.service`, with your own user and folder, and run `sudo systemctl enable --now locus-vision`:
@@ -55,7 +55,7 @@ Wants=network-online.target
 [Service]
 User=pi
 WorkingDirectory=/home/pi/locus-vision
-ExecStart=/home/pi/locus-vision/start.sh
+ExecStart=/home/pi/locus-vision/backend/.venv/bin/python backend/main.py
 Restart=always
 
 [Install]
@@ -67,12 +67,13 @@ WantedBy=multi-user.target
 <details>
 <summary>Work on the code</summary>
 
-Install it as above, then run `pip install -r requirements-dev.txt` for the tests.
+Install it as above, then run `backend/.venv/bin/pip install -r backend/requirements-dev.txt` for the tests.
 
 ```sh
-pnpm dev                                   # http://localhost:5173, reloads on changes
+pnpm dev:backend                           # server, reloads on changes
+pnpm dev                                   # web app at http://localhost:5173, in a second terminal
 pnpm lint && pnpm check && pnpm test       # web app
-cd backend && .venv/bin/python -m pytest   # API server, also: ruff check, ruff format
+cd backend && .venv/bin/python -m pytest   # server, also: ruff check, ruff format
 ```
 
 </details>
@@ -96,7 +97,7 @@ It uses about 350 MB of memory. All cameras and videos share the processor. For 
 - Models run on the CPU only.
 - Only give accounts to people you trust.
 - Use it in your own network. To reach it from the internet, put it behind a VPN or an HTTPS proxy.
-- Analytics go back 30 days. Older events are moved to Parquet files in `archives`.
+- Events and analytics are kept for 90 days.
 
 ## More
 
@@ -104,7 +105,7 @@ It uses about 350 MB of memory. All cameras and videos share the processor. For 
 - [Changelog](CHANGELOG.md)
 - [Issues](https://github.com/kongesque/locus-vision/issues): known problems, bug reports and ideas
 
-Built with SvelteKit, FastAPI, ONNX Runtime, ByteTrack, SQLite and DuckDB.
+Built with SvelteKit, FastAPI, ONNX Runtime, ByteTrack and SQLite.
 
 ## License
 

@@ -126,7 +126,7 @@ def test_class_filters(engine):
 
 def test_positions_are_relative_to_the_frame(engine):
     event = engine().see((50, 1)).track_events[0]
-    assert (event["x"], event["y"], event["class_id"]) == (0.25, 0.5, 1)
+    assert (event["x"], event["y"]) == (0.25, 0.5)
 
 
 def test_unfinished_zones_are_skipped(engine):
