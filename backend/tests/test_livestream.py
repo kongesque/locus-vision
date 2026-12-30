@@ -174,10 +174,10 @@ def test_counts_for_prometheus(api, camera):
         )
 
     area, way = '{camera="cam",zone="z",name=""}', 'camera="cam",zone="l",name="Way \\"A\\""'
-    wait_until(lambda: counts()[f"locusvision_zone_visits_total{area}"] == "1")
+    wait_until(lambda: counts()[f"locusvision_zone_visits_today{area}"] == "1")
     assert counts()[f"locusvision_zone_objects{area}"] in ("0", "1")
     for direction in ("in", "out"):
-        assert f'locusvision_line_crossings_total{{{way},direction="{direction}"}}' in counts()
+        assert f'locusvision_line_crossings_today{{{way},direction="{direction}"}}' in counts()
     stream._set_status("offline")
     assert not any("zone_objects" in name for name in counts())
 
@@ -252,6 +252,18 @@ def test_camera_comes_back(api, camera, monkeypatch):
         assert (stream.counts["now"], stream.counts["today"]["z"]) == ({}, 1)
         monkeypatch.setattr(HttpCamera, "problem", None)
     wait_until(lambda: stream.status["state"] == "live")
+
+
+def test_camera_that_hangs_stops_at_once_and_keeps_its_counts(api, camera, monkeypatch):
+    stream = start(api, camera)
+    wait_until(lambda: stream.counts["now"] == {"z": 1})
+    monkeypatch.setattr(HttpCamera, "problem", "hung")
+    time.sleep(0.3)
+    count = stream.counts["today"]
+    started = time.monotonic()
+    livestream_manager.stop(camera)
+    assert time.monotonic() - started < 1 and not stream._thread.is_alive()
+    assert start(api, camera).counts["today"] == count
 
 
 def test_camera_that_is_not_running(api):

@@ -5,10 +5,11 @@
 Clear numbers.
 
 - Each zone and line has its own count, with in and out apart
-- The live page shows the counts of today, also after a restart, the same as Analytics
+- The live page shows the counts of today, also after a restart. Analytics adds a visit when it ends
 - A camera without zones counts the whole picture: today, by hour and how long they stay
 - New zones count people, cars, buses and trucks, not everything
 - Counts for Prometheus
+- A camera that hangs no longer delays a change or a restart
 
 ## 1.0
 

@@ -100,8 +100,10 @@ class LiveCapture:
         return frame is not None, frame
 
     def release(self) -> None:
+        """Can be called from any thread, and ends a `read` that waits."""
         with self._changed:
             self._running = False
+            self._changed.notify()
 
 
 def open_capture(source: str) -> LiveCapture:
