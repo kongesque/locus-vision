@@ -21,8 +21,8 @@
 	}
 </script>
 
-<details class="rounded-md border border-input">
-	<summary class="rounded-md px-3 py-2 wrap-anywhere">
+<details class="rounded-lg border border-input">
+	<summary class="rounded-lg px-3 py-1.5 wrap-anywhere">
 		{selected.length > 0 ? selected.join(', ') : 'All objects'}
 	</summary>
 	<div class="grid gap-2 border-t p-2">

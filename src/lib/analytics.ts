@@ -1,13 +1,13 @@
-import type { Point } from './types';
-
+/** Visits to a zone, or crossings of a line in one direction, in one hour. */
 export interface HourRow {
 	/** Start of the hour, in the time zone of the server */
 	bucket: string;
 	zone_id: string;
 	zone: string;
+	direction: 'in' | 'out' | null;
 	visits: number;
-	/** Seconds */
-	avg_dwell_time: number;
+	/** Seconds. Null for lines. */
+	avg_dwell_time: number | null;
 }
 
 export interface PeakHours {
@@ -16,16 +16,29 @@ export interface PeakHours {
 	total_events: number;
 }
 
+/** How often objects were seen in each cell of the picture. */
+export interface HeatmapGrid {
+	columns: number;
+	rows: number;
+	/** x and y are cell numbers. */
+	points: { x: number; y: number; count: number }[];
+}
+
 export interface Report {
 	rows: HourRow[];
 	peak: PeakHours;
-	points: Point[];
+	heatmap: HeatmapGrid;
 }
 
 /** The average time in a zone over all visits, in seconds. */
 export function averageDwell(rows: HourRow[]): number {
-	const visits = rows.reduce((sum, row) => sum + row.visits, 0);
-	const seconds = rows.reduce((sum, row) => sum + row.visits * row.avg_dwell_time, 0);
+	let visits = 0;
+	let seconds = 0;
+	for (const row of rows) {
+		if (row.avg_dwell_time === null) continue;
+		visits += row.visits;
+		seconds += row.visits * row.avg_dwell_time;
+	}
 	return visits ? seconds / visits : 0;
 }
 

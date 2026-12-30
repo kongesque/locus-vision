@@ -1,17 +1,17 @@
 <script lang="ts">
-	import { api } from '$lib/api';
-	import ConfirmDialog from '$lib/components/confirm-dialog.svelte';
-	import Empty from '$lib/components/empty.svelte';
-	import Page from '$lib/components/page.svelte';
-	import UploadButton from '$lib/components/videos/upload-button.svelte';
-	import VideoTable from '$lib/components/videos/video-table.svelte';
-	import { canEdit } from '$lib/permissions';
-	import { Polled } from '$lib/polled.svelte';
-	import type { VideoTask } from '$lib/types';
+	import { api } from '#lib/api.ts';
+	import ConfirmDialog from '#lib/components/confirm-dialog.svelte';
+	import Empty from '#lib/components/empty.svelte';
+	import Page from '#lib/components/page.svelte';
+	import UploadButton from '#lib/components/videos/upload-button.svelte';
+	import VideoTable from '#lib/components/videos/video-table.svelte';
+	import { canEdit } from '#lib/permissions.ts';
+	import { Polled } from '#lib/polled.svelte.ts';
+	import type { VideoTask } from '#lib/types.ts';
 
 	let { data } = $props();
 
-	const history = new Polled(() => api<VideoTask[]>('/api/video/history'), 5000);
+	const history = new Polled(() => api<VideoTask[]>('/api/videos'), 5000);
 	let search = $state('');
 	let uploadError = $state('');
 	let deleting = $state(false);
@@ -27,7 +27,7 @@
 	const error = $derived(uploadError || history.error);
 
 	async function remove() {
-		await api(`/api/video/${selected!.id}`, { method: 'DELETE' });
+		await api(`/api/videos/${selected!.id}`, { method: 'DELETE' });
 		await history.refresh();
 	}
 </script>

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { Point, Zone } from '$lib/types';
+	import type { Point, Zone } from '#lib/types.ts';
 
 	interface Props {
 		zones: Zone[];
@@ -141,10 +141,12 @@
 			<text
 				x={side.x}
 				y={side.y}
-				class="fill-white stroke-black [stroke-width:3px] text-sm font-semibold [paint-order:stroke]"
+				class="fill-white stroke-black [stroke-width:3px] text-sm font-medium [paint-order:stroke]"
 				text-anchor="middle"
-				dominant-baseline="central">{side.name}</text
+				dominant-baseline="central"
 			>
+				{side.name}
+			</text>
 		{/each}
 	{/if}
 {/snippet}
@@ -173,8 +175,8 @@
 	{#if selected}
 		{#if selected.type === 'polygon'}
 			{#each selected.points as point, i (i)}
-				{@const next = selected.points[(i + 1) % selected.points.length]}
-				{@const middle = { x: (point.x + next.x) / 2, y: (point.y + next.y) / 2 }}
+				{const next = $derived(selected.points[(i + 1) % selected.points.length])}
+				{const middle = $derived({ x: (point.x + next.x) / 2, y: (point.y + next.y) / 2 })}
 				<circle
 					cx={middle.x * width}
 					cy={middle.y * height}

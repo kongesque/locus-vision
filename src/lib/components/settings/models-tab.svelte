@@ -1,8 +1,8 @@
 <script lang="ts">
-	import { Action } from '$lib/action.svelte';
-	import { api } from '$lib/api';
-	import { Models } from '$lib/models.svelte';
-	import type { Model } from '$lib/types';
+	import { Action } from '#lib/action.svelte.ts';
+	import { api } from '#lib/api.ts';
+	import { Models } from '#lib/models.svelte.ts';
+	import type { Model } from '#lib/types.ts';
 	import ConfirmDialog from '../confirm-dialog.svelte';
 	import FormResult from '../form-result.svelte';
 	import ModelDownload from '../model-download.svelte';
@@ -18,11 +18,13 @@
 	function uploadModel() {
 		const file = input?.files?.[0];
 		if (!file) return;
-		const form = new FormData();
-		form.append('file', file);
+		const name = file.name
+			.replace(/\.onnx$/i, '')
+			.replace(/[^\w-]/g, '_')
+			.replace(/^-+/, '');
 		input!.value = '';
 		upload.run(async () => {
-			await api('/api/models/upload', { method: 'POST', form, noTimeout: true });
+			await api(`/api/models/${name}`, { method: 'PUT', file, noTimeout: true });
 			await models.load();
 		});
 	}

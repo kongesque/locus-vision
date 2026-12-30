@@ -1,4 +1,4 @@
-import { formatDate } from './format';
+import { formatDate } from './format.ts';
 
 /** An event of a camera, as the API sends it. */
 export interface CameraEvent {

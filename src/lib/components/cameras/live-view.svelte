@@ -1,27 +1,32 @@
 <script lang="ts">
-	import type { Point } from '$lib/types';
-	import { onMount } from 'svelte';
+	import Icon from '#lib/components/icon.svelte';
+	import type { Point } from '#lib/types.ts';
 	import LiveHeatmap from './live-heatmap.svelte';
 	import LivePicture from './live-picture.svelte';
 
 	interface Props {
 		cameraId: string;
 		name: string;
+		/** Facts about the picture, shown below it */
+		details: string;
+		/** Where objects are now */
 		points: Point[];
 		width: number;
 		height: number;
 	}
 
-	let { cameraId, name, points, width = $bindable(), height = $bindable() }: Props = $props();
+	let {
+		cameraId,
+		name,
+		details,
+		points,
+		width = $bindable(),
+		height = $bindable()
+	}: Props = $props();
 
 	let screen = $state<HTMLElement>();
 	let picture = $state<LivePicture>();
 	let showHeatmap = $state(false);
-	let canFullscreen = $state(false);
-
-	onMount(() => {
-		canFullscreen = document.fullscreenEnabled;
-	});
 
 	export function reconnect() {
 		picture?.reconnect();
@@ -46,12 +51,20 @@
 		{/if}
 	</div>
 	<div class="row">
-		<label class="check">
-			<input type="checkbox" bind:checked={showHeatmap} />
-			Heatmap
-		</label>
-		{#if canFullscreen}
-			<button class="btn" onclick={() => screen?.requestFullscreen()}>Full screen</button>
-		{/if}
+		<p class="note">{details}</p>
+		<div class="flex">
+			<button
+				class={['btn btn-quiet', showHeatmap && 'bg-muted text-foreground']}
+				aria-pressed={showHeatmap}
+				onclick={() => (showHeatmap = !showHeatmap)}
+			>
+				<Icon name="flame" />Heatmap
+			</button>
+			{#if document.fullscreenEnabled}
+				<button class="btn btn-quiet" onclick={() => screen?.requestFullscreen()}>
+					<Icon name="maximize" />Full screen
+				</button>
+			{/if}
+		</div>
 	</div>
 </div>

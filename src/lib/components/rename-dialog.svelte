@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Action } from '$lib/action.svelte';
+	import { Action } from '#lib/action.svelte.ts';
 	import Dialog from './dialog.svelte';
 
 	interface Props {

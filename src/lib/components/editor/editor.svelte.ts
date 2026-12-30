@@ -1,6 +1,6 @@
-import { newId } from '$lib/id';
-import type { Point, Zone } from '$lib/types';
-import { nextColor } from '$lib/zones';
+import { newId } from '#lib/id.ts';
+import type { Point, Zone } from '#lib/types.ts';
+import { nextColor } from '#lib/zones.ts';
 
 const MAX_UNDO = 50;
 

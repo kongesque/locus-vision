@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Models } from '$lib/models.svelte';
+	import { Models } from '#lib/models.svelte.ts';
 	import ModelDownload from './model-download.svelte';
 
 	/** Offers the default model until one is installed. Nothing can be detected without. */

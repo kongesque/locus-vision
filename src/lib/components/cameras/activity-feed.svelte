@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { downloadText } from '$lib/download';
+	import { downloadText } from '#lib/download.ts';
 	import {
 		eventKey,
 		eventsToCsv,
@@ -7,8 +7,8 @@
 		isAlert,
 		typeLabel,
 		type CameraEvent
-	} from '$lib/events';
-	import { formatDate, relativeTime } from '$lib/format';
+	} from '#lib/events.ts';
+	import { formatDate, relativeTime } from '#lib/format.ts';
 
 	/** Newest first */
 	let { events }: { events: CameraEvent[] } = $props();
@@ -35,13 +35,13 @@
 	}
 </script>
 
-<section class="flex min-h-0 flex-1 flex-col rounded-md border">
-	<div class="row border-b p-3">
+<section class="flex min-h-0 flex-1 flex-col rounded-xl border">
+	<div class="row border-b py-2 pr-2 pl-4">
 		<h2 class="section-title">Events</h2>
 		<button class="btn btn-quiet" onclick={() => (paused = paused ? null : events)}>
 			{paused ? 'Resume' : 'Pause'}
 		</button>
-		<select class="input h-8 w-full" bind:value={filter} aria-label="Show events">
+		<select class="input mr-2 mb-1 w-full" bind:value={filter} aria-label="Show events">
 			<option value="">All events</option>
 			{#each types as type (type)}
 				<option value={type}>{typeLabel(type)}</option>
@@ -52,8 +52,8 @@
 	{#if shown.length > 0}
 		<ul class="max-h-96 flex-1 divide-y overflow-y-auto lg:max-h-none">
 			{#each shown as event (eventKey(event))}
-				<li class="flex gap-3 px-3 py-2">
-					<span class={['flex-1 wrap-anywhere', isAlert(event) && 'font-medium text-danger']}>
+				<li class="flex gap-3 px-4 py-2">
+					<span class={['flex-1 wrap-anywhere', isAlert(event) && 'text-danger']}>
 						{event.message}
 					</span>
 					<time
@@ -66,11 +66,11 @@
 			{/each}
 		</ul>
 		<div class="flex items-center gap-1 border-t p-1 text-muted-foreground">
-			<span class="flex-1 pl-2">Download</span>
+			<span class="flex-1 pl-3">Download</span>
 			<button class="btn btn-quiet" onclick={() => save('csv')}>CSV</button>
 			<button class="btn btn-quiet" onclick={() => save('json')}>JSON</button>
 		</div>
 	{:else}
-		<p class="p-3 text-muted-foreground">Events appear here when objects come into view.</p>
+		<p class="p-4 text-muted-foreground">Events appear here when objects come into view.</p>
 	{/if}
 </section>

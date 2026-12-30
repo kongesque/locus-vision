@@ -1,28 +1,29 @@
 <script lang="ts">
 	import { beforeNavigate, goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { Action } from '$lib/action.svelte';
-	import { api, ApiError, upload } from '$lib/api';
-	import LivePicture from '$lib/components/cameras/live-picture.svelte';
-	import ClassPicker from '$lib/components/editor/class-picker.svelte';
-	import DetectionSettings from '$lib/components/editor/detection-settings.svelte';
-	import DrawingArea from '$lib/components/editor/drawing-area.svelte';
-	import { ZoneEditor } from '$lib/components/editor/editor.svelte';
-	import VideoPreview from '$lib/components/editor/video-preview.svelte';
-	import ZoneList from '$lib/components/editor/zone-list.svelte';
-	import Page from '$lib/components/page.svelte';
-	import Progress from '$lib/components/progress.svelte';
-	import { plural } from '$lib/format';
-	import { Models } from '$lib/models.svelte';
-	import { pending, type PendingVideo } from '$lib/pending-videos.svelte';
-	import type { Camera } from '$lib/types';
-	import { parseList, parseZones } from '$lib/zones';
+	import { Action } from '#lib/action.svelte.ts';
+	import { api, errorMessage, upload } from '#lib/api.ts';
+	import LivePicture from '#lib/components/cameras/live-picture.svelte';
+	import ClassPicker from '#lib/components/editor/class-picker.svelte';
+	import DetectionSettings from '#lib/components/editor/detection-settings.svelte';
+	import DrawingArea from '#lib/components/editor/drawing-area.svelte';
+	import { ZoneEditor } from '#lib/components/editor/editor.svelte.ts';
+	import VideoPreview from '#lib/components/editor/video-preview.svelte';
+	import ZoneList from '#lib/components/editor/zone-list.svelte';
+	import Empty from '#lib/components/empty.svelte';
+	import Page from '#lib/components/page.svelte';
+	import Progress from '#lib/components/progress.svelte';
+	import { plural } from '#lib/format.ts';
+	import { Models } from '#lib/models.svelte.ts';
+	import { chosen } from '#lib/chosen-videos.svelte.ts';
+	import type { Camera, VideoTask } from '#lib/types.ts';
 	import { onMount } from 'svelte';
 
 	const VIDEO_FPS = 12;
 
+	/** A camera, or "videos" for the files that were chosen on the page before */
 	const id = page.params.taskId!;
-	const isVideo = pending.videos.some((video) => video.id === id);
+	const isVideo = id === 'videos';
 	const models = new Models();
 	const editor = new ZoneEditor();
 	const save = new Action();
@@ -40,7 +41,6 @@
 	/** Name and progress of the file that is being sent */
 	let sending = $state<{ name: string; percent: number }>();
 
-	const videos = $derived(pending.videos);
 	const isInstalled = $derived(models.list.some((m) => m.name === model && m.installed));
 	const title = $derived(camera ? `Set up ${camera.name}` : 'Process videos');
 	const back = isVideo
@@ -51,16 +51,13 @@
 		if (isVideo) return;
 		try {
 			camera = await api<Camera>(`/api/cameras/${id}`);
-			editor.zones = parseZones(camera.zones);
-			pictureClasses = parseList<string>(camera.classes);
+			editor.zones = camera.zones;
+			pictureClasses = camera.classes;
 			model = camera.model_name;
 			fps = camera.fps;
 			confidence = camera.confidence_threshold;
 		} catch (error) {
-			const isMissing = error instanceof ApiError && error.status === 404;
-			loadError = isMissing
-				? 'There is nothing to set up here. Add a camera, or choose the videos again.'
-				: (error as Error).message;
+			loadError = errorMessage(error);
 		}
 	});
 
@@ -89,9 +86,9 @@
 
 	function settings() {
 		return {
-			zones: JSON.stringify(editor.zones),
+			zones: editor.zones,
 			// Zones have their own classes.
-			classes: JSON.stringify(editor.zones.length > 0 ? [] : pictureClasses),
+			classes: editor.zones.length > 0 ? [] : pictureClasses,
 			model_name: model,
 			fps,
 			confidence_threshold: confidence
@@ -104,17 +101,14 @@
 		await goto(`/livestream/${id}`);
 	}
 
-	async function sendVideo({ id: videoId, file }: PendingVideo) {
-		const form = new FormData();
-		for (const [key, value] of Object.entries(settings())) form.append(key, String(value));
-		form.append('video', file);
+	async function sendVideo(file: File) {
 		sending = { name: file.name, percent: 0 };
 		try {
+			const json = { filename: file.name, ...settings() };
+			const task = await api<VideoTask>('/api/videos', { method: 'POST', json });
 			const onprogress = (percent: number) => (sending = { name: file.name, percent });
-			await upload(`/api/video/${videoId}/process`, form, onprogress, uploads.signal);
-		} catch (error) {
-			// It arrived before, only the answer got lost.
-			if (!(error instanceof ApiError && error.status === 409)) throw error;
+			await upload(`/api/videos/${task.id}/file`, file, onprogress, uploads.signal);
+			return task.id;
 		} finally {
 			sending = undefined;
 		}
@@ -122,27 +116,33 @@
 
 	/** Videos that were sent leave the list, so that trying again only sends the rest. */
 	async function sendVideos() {
-		const only = videos.length === 1;
-		while (videos.length > 1) {
-			await sendVideo(videos[0]);
-			pending.videos = videos.slice(1);
+		const isSingle = chosen.files.length === 1;
+		let lastId = '';
+		while (chosen.files.length > 0) {
+			lastId = await sendVideo(chosen.files[0]);
+			// The page shows the last one until it is left.
+			if (chosen.files.length === 1) break;
+			chosen.files = chosen.files.slice(1);
 		}
-		await sendVideo(videos[0]);
-		await goto(only ? `/video-analytics/${videos[0].id}` : '/video-analytics');
-		pending.videos = [];
+		await goto(isSingle ? `/video-analytics/${lastId}` : '/video-analytics');
+		chosen.files = [];
 	}
 </script>
 
 <Page {title} {back}>
 	{#if loadError}
 		<p class="notice notice-danger" role="alert">{loadError}</p>
+	{:else if isVideo && chosen.files.length === 0}
+		<Empty text="No videos chosen">
+			<p><a class="link" href="/video-analytics">Choose the videos</a> again to process them.</p>
+		</Empty>
 	{:else if !camera && !isVideo}
 		<p class="text-muted-foreground">Loading</p>
 	{:else}
 		<div class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
 			<DrawingArea {editor} {width} {height}>
-				{#if videos.length > 0 && isVideo}
-					<VideoPreview file={videos[0].file} bind:width bind:height />
+				{#if isVideo}
+					<VideoPreview file={chosen.files[0]} bind:width bind:height />
 				{:else if camera}
 					<LivePicture
 						path="/api/cameras/{id}/preview-stream"
@@ -154,12 +154,14 @@
 			</DrawingArea>
 
 			<div class="grid content-start gap-6">
-				{#if videos.length > 1 && isVideo}
+				{#if chosen.files.length > 1}
 					<section>
-						<h2 class="section-title mb-2">{plural(videos.length, 'video')}, same settings</h2>
-						<ul class="max-h-40 divide-y overflow-y-auto rounded-md border">
-							{#each videos as video (video.id)}
-								<li class="truncate px-3 py-2" title={video.file.name}>{video.file.name}</li>
+						<h2 class="section-title mb-2">
+							{plural(chosen.files.length, 'video')}, same settings
+						</h2>
+						<ul class="list max-h-40 overflow-y-auto">
+							{#each chosen.files as file (file)}
+								<li class="truncate px-3 py-2" title={file.name}>{file.name}</li>
 							{/each}
 						</ul>
 					</section>
@@ -207,7 +209,7 @@
 						<p class="truncate">Uploading {sending.name}</p>
 						<Progress class="mt-2" label="Upload" value={sending.percent} />
 						<p class="note mt-1">
-							{sending.percent}%{videos.length > 1 ? `, ${videos.length - 1} more` : ''}
+							{sending.percent}%{chosen.files.length > 1 ? `, ${chosen.files.length - 1} more` : ''}
 						</p>
 					</div>
 				{/if}
@@ -216,7 +218,7 @@
 					disabled={save.busy || !isInstalled || editor.draft.length > 0}
 					onclick={() => save.run(isVideo ? sendVideos : saveCamera)}
 				>
-					{isVideo ? `Process ${plural(videos.length, 'video')}` : 'Save and start'}
+					{isVideo ? `Process ${plural(chosen.files.length, 'video')}` : 'Save and start'}
 				</button>
 			</div>
 		</div>

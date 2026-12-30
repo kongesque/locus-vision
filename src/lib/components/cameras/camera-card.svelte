@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { Camera } from '$lib/types';
+	import type { Camera } from '#lib/types.ts';
 	import Status from '../status.svelte';
 	import LivePicture from './live-picture.svelte';
 
@@ -14,7 +14,7 @@
 	let { camera, fps, live }: Props = $props();
 </script>
 
-<a href="/livestream/{camera.id}" class="group grid gap-2 rounded-md">
+<a href="/livestream/{camera.id}" class="group grid gap-2 rounded-xl">
 	<div class="screen relative grid aspect-video place-items-center">
 		{#if live}
 			<LivePicture path="/api/livestream/{camera.id}/video" alt={camera.name} />
@@ -23,7 +23,7 @@
 		{/if}
 	</div>
 	<div class="flex items-center justify-between gap-2">
-		<span class="truncate font-medium group-hover:underline">{camera.name}</span>
+		<span class="truncate">{camera.name}</span>
 		{#if fps}
 			<Status kind="success">{fps.toFixed(1)} fps</Status>
 		{:else if fps === 0}

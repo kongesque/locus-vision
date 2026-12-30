@@ -1,12 +1,13 @@
 import { expect, it } from 'vitest';
-import { averageDwell } from './analytics';
-import { errorDetail } from './error-detail';
-import { newId } from './id';
-import { canEdit } from './permissions';
-import { labelsIn, objectsOverTime } from './timeline';
-import { nextColor, parseZones } from './zones';
+import { averageDwell } from './analytics.ts';
+import { errorDetail } from './error-detail.ts';
+import { newId } from './id.ts';
+import { canEdit } from './permissions.ts';
+import { labelsIn, objectsOverTime } from './timeline.ts';
+import type { Zone } from './types.ts';
+import { nextColor } from './zones.ts';
 
-it('newId makes different IDs that are safe in file names', () => {
+it('newId makes different IDs', () => {
 	expect(newId()).toMatch(/^[0-9a-f]{32}$/);
 	expect(newId()).not.toBe(newId());
 });
@@ -14,7 +15,6 @@ it('newId makes different IDs that are safe in file names', () => {
 it('canEdit only allows admins', () => {
 	expect(canEdit({ role: 'admin' })).toBe(true);
 	expect(canEdit({ role: 'viewer' })).toBe(false);
-	expect(canEdit(null)).toBe(false);
 });
 
 it('errorDetail finds the message of the API', async () => {
@@ -28,21 +28,20 @@ it('errorDetail finds the message of the API', async () => {
 });
 
 it('averageDwell weighs hours by their visits', () => {
-	const row = { bucket: '', zone_id: '', zone: '' };
+	const row = { bucket: '', zone_id: '', zone: '', direction: null };
 	const rows = [
 		{ ...row, visits: 9, avg_dwell_time: 10 },
-		{ ...row, visits: 1, avg_dwell_time: 110 }
+		{ ...row, visits: 1, avg_dwell_time: 110 },
+		{ ...row, visits: 50, avg_dwell_time: null }
 	];
 	expect(averageDwell(rows)).toBe(20);
 	expect(averageDwell([])).toBe(0);
 });
 
-it('parseZones completes zones and survives bad data', () => {
-	expect(parseZones('oops')).toEqual([]);
-	expect(parseZones(null)).toEqual([]);
-	const [zone] = parseZones('[{"id":"a","points":[]}]');
-	expect(zone).toMatchObject({ id: 'a', name: 'Zone 1', type: 'polygon', classes: [] });
-	expect(nextColor([zone])).not.toBe(zone.color);
+it('nextColor takes the first color that is free', () => {
+	const zone = { id: 'a', name: 'A', type: 'polygon', points: [], classes: [], direction: 'both' };
+	const first = { ...zone, color: nextColor([]) } as Zone;
+	expect(nextColor([first])).not.toBe(first.color);
 });
 
 it('objectsOverTime takes the most objects in each part', () => {

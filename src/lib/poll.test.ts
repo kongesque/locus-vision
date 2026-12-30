@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { poll } from './poll';
+import { poll } from './poll.ts';
 
 let page: EventTarget & { hidden: boolean };
 

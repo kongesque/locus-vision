@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
-	import { isVideo, pending, setPendingVideos } from '$lib/pending-videos.svelte';
+	import { chosen, isVideo } from '#lib/chosen-videos.svelte.ts';
 
 	let { onerror }: { onerror: (message: string) => void } = $props();
 
@@ -13,8 +13,8 @@
 			if (files?.length) onerror('These files are not videos.');
 			return;
 		}
-		setPendingVideos(videos);
-		goto(`/create/${pending.videos[0].id}`);
+		chosen.files = videos;
+		goto('/create/videos');
 	}
 
 	function hasFiles(e: DragEvent): boolean {
@@ -54,7 +54,7 @@
 
 {#if dragging}
 	<div
-		class="pointer-events-none fixed inset-4 z-20 grid place-items-center rounded-md border-2 border-dashed border-primary bg-background/90"
+		class="pointer-events-none fixed inset-4 z-20 grid place-items-center rounded-xl border border-dashed border-foreground bg-background/90"
 	>
 		Drop the videos here
 	</div>

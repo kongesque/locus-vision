@@ -1,13 +1,13 @@
 <script lang="ts">
-	import { api } from '$lib/api';
-	import Empty from '$lib/components/empty.svelte';
-	import ModelMissing from '$lib/components/model-missing.svelte';
-	import Page from '$lib/components/page.svelte';
-	import Status from '$lib/components/status.svelte';
-	import VideoTable from '$lib/components/videos/video-table.svelte';
-	import { canEdit } from '$lib/permissions';
-	import { Polled } from '$lib/polled.svelte';
-	import type { Camera, SystemStats, VideoTask } from '$lib/types';
+	import { api } from '#lib/api.ts';
+	import Empty from '#lib/components/empty.svelte';
+	import ModelMissing from '#lib/components/model-missing.svelte';
+	import Page from '#lib/components/page.svelte';
+	import Status from '#lib/components/status.svelte';
+	import VideoTable from '#lib/components/videos/video-table.svelte';
+	import { canEdit } from '#lib/permissions.ts';
+	import { Polled } from '#lib/polled.svelte.ts';
+	import type { Camera, SystemStats, VideoTask } from '#lib/types.ts';
 
 	let { data } = $props();
 
@@ -17,7 +17,7 @@
 	const polled = new Polled(async () => {
 		const [cameras, videos, stats] = await Promise.all([
 			api<Camera[]>('/api/cameras'),
-			api<VideoTask[]>('/api/video/history'),
+			api<VideoTask[]>('/api/videos'),
 			api<SystemStats>('/api/system/stats')
 		]);
 		return {
@@ -35,10 +35,10 @@
 	{#if editable}<ModelMissing />{/if}
 
 	{#if polled.data}
-		{@const { cameras, videos, fps, disk } = polled.data}
-		{@const waiting = videos.filter(
-			(v) => v.status === 'pending' || v.status === 'processing'
-		).length}
+		{const { cameras, videos, fps, disk } = $derived(polled.data)}
+		{const waiting = $derived(
+			videos.filter((v) => v.status !== 'completed' && v.status !== 'failed').length
+		)}
 		{#if disk.percent >= DISK_WARNING_PERCENT}
 			<p class="notice notice-danger" role="alert">
 				The disk is almost full, {disk.free_gb} GB are free.
@@ -51,11 +51,11 @@
 				{#if editable}<a class="link" href="/livestream?add">Add camera</a>{/if}
 			</div>
 			{#if cameras.length > 0}
-				<ul class="divide-y rounded-md border">
+				<ul class="list">
 					{#each cameras as camera (camera.id)}
-						{@const speed = fps.get(camera.id)}
-						<li class="row px-3 py-2.5">
-							<a class="font-medium wrap-anywhere hover:underline" href="/livestream/{camera.id}">
+						{const speed = $derived(fps.get(camera.id))}
+						<li class="row px-4 py-2.5">
+							<a class="wrap-anywhere hover:underline" href="/livestream/{camera.id}">
 								{camera.name}
 							</a>
 							{#if speed}
@@ -63,7 +63,7 @@
 							{:else if speed === 0}
 								<Status kind="warning">Connecting</Status>
 							{:else}
-								<Status kind="neutral">Starts when you open it</Status>
+								<Status kind="neutral">Starting</Status>
 							{/if}
 						</li>
 					{/each}

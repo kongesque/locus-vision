@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { Model } from '$lib/types';
+	import type { Model } from '#lib/types.ts';
 
 	interface Props {
 		models: Model[];

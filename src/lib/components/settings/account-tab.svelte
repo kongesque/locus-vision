@@ -1,48 +1,51 @@
 <script lang="ts">
-	import { invalidateAll } from '$app/navigation';
-	import { Action } from '$lib/action.svelte';
-	import { api, ApiError } from '$lib/api';
-	import { getTheme, setTheme, type Theme } from '$lib/theme';
-	import type { User } from '$lib/types';
-	import { onMount, untrack } from 'svelte';
+	import { refreshAll } from '$app/navigation';
+	import { Action } from '#lib/action.svelte.ts';
+	import { api, ApiError } from '#lib/api.ts';
+	import { getTheme, setTheme, type Theme } from '#lib/theme.ts';
+	import type { User } from '#lib/types.ts';
+	import { untrack } from 'svelte';
 	import ConfirmDialog from '../confirm-dialog.svelte';
 	import FormResult from '../form-result.svelte';
 
 	let { user }: { user: User } = $props();
 
 	const THEMES: { value: Theme; label: string }[] = [
-		{ value: 'system', label: 'Same as device' },
+		{ value: 'dark', label: 'Dark' },
 		{ value: 'light', label: 'Light' },
-		{ value: 'dark', label: 'Dark' }
+		{ value: 'system', label: 'Device' }
 	];
 
 	const profile = new Action();
 	const password = new Action();
+	const session = new Action();
 	let name = $state(untrack(() => user.name));
 	let email = $state(untrack(() => user.email));
 	let currentPassword = $state('');
 	let newPassword = $state('');
 	let repeatedPassword = $state('');
-	let theme = $state<Theme>();
+	let theme = $state(getTheme());
 	let signingOut = $state(false);
 	let deleting = $state(false);
-
-	onMount(() => {
-		theme = getTheme();
-	});
 
 	function saveProfile(e: SubmitEvent) {
 		e.preventDefault();
 		profile.run(async () => {
 			await api('/api/settings/account', { method: 'PUT', json: { name, email } });
-			await invalidateAll();
+			await refreshAll();
 		});
 	}
 
-	/** The sessions are gone, so go through the sign-out route to clear the cookie too. */
-	async function leave() {
-		await fetch('/logout', { method: 'POST' });
+	/** Loads the app again, so nothing of this account stays in memory. */
+	function leave() {
 		window.location.assign('/login');
+	}
+
+	function signOut() {
+		session.run(async () => {
+			await api('/api/auth/logout', { method: 'POST' });
+			leave();
+		});
 	}
 
 	function changePassword(e: SubmitEvent) {
@@ -52,9 +55,9 @@
 			await api('/api/settings/password', {
 				method: 'PUT',
 				json: { current_password: currentPassword, new_password: newPassword },
-				checksPassword: true
+				stayOn401: true
 			});
-			await leave();
+			leave();
 		});
 	}
 </script>
@@ -75,11 +78,11 @@
 	<button class="btn justify-self-start" disabled={profile.busy}>Save</button>
 </form>
 
-<fieldset class="card">
-	<legend class="section-title float-left mb-3">Theme</legend>
-	<div class="clear-both flex flex-wrap gap-x-6 gap-y-2">
+<section class="card row">
+	<h2 class="section-title">Theme</h2>
+	<div class="segments" role="radiogroup" aria-label="Theme">
 		{#each THEMES as { value, label } (value)}
-			<label class="check">
+			<label>
 				<input
 					type="radio"
 					name="theme"
@@ -91,7 +94,7 @@
 			</label>
 		{/each}
 	</div>
-</fieldset>
+</section>
 
 <form class="card grid gap-4" onsubmit={changePassword}>
 	<h2 class="section-title">Password</h2>
@@ -138,8 +141,9 @@
 
 <section class="card grid gap-3">
 	<h2 class="section-title">Session</h2>
+	{#if session.error}<p class="notice notice-danger" role="alert">{session.error}</p>{/if}
 	<div class="flex flex-wrap gap-2">
-		<form method="POST" action="/logout"><button class="btn">Sign out</button></form>
+		<button class="btn" disabled={session.busy} onclick={signOut}>Sign out</button>
 		<button class="btn" onclick={() => (signingOut = true)}>Sign out everywhere</button>
 		<button class="btn text-danger" onclick={() => (deleting = true)}>Delete account</button>
 	</div>
@@ -152,7 +156,7 @@
 	button="Sign out everywhere"
 	onconfirm={async () => {
 		await api('/api/settings/sessions', { method: 'DELETE' });
-		await leave();
+		leave();
 	}}
 />
 <ConfirmDialog
@@ -163,6 +167,6 @@
 	word="DELETE"
 	onconfirm={async () => {
 		await api('/api/settings/account', { method: 'DELETE' });
-		await leave();
+		leave();
 	}}
 />

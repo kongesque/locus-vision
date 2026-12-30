@@ -1,7 +1,7 @@
 <script lang="ts">
-	import { apiResponse, errorMessage } from '$lib/api';
-	import { formatClock, formatMb } from '$lib/format';
-	import { labelsIn, objectsOverTime, type VideoData } from '$lib/timeline';
+	import { apiResponse, errorMessage } from '#lib/api.ts';
+	import { formatClock, formatMb } from '#lib/format.ts';
+	import { labelsIn, objectsOverTime, type VideoData } from '#lib/timeline.ts';
 
 	interface Props {
 		taskId: string;
@@ -38,7 +38,7 @@
 		error = '';
 		largeMb = 0;
 		try {
-			const response = await apiResponse(`/api/video/${taskId}/data`);
+			const response = await apiResponse(`/api/videos/${taskId}/data`);
 			const mb = Number(response.headers.get('Content-Length')) / 1024 ** 2;
 			if (mb > maxMb) {
 				largeMb = mb;
@@ -100,7 +100,7 @@
 							y={max - count}
 							width="1"
 							height={count}
-							class="fill-primary"
+							class="fill-accent"
 							opacity={i === hovered ? 1 : 0.6}
 						/>
 					{/if}

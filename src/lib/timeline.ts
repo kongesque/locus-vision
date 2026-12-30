@@ -1,4 +1,4 @@
-/** What was found in a video, from `GET /api/video/{id}/data`. */
+/** What was found in a video, from `GET /api/videos/{id}/data`. */
 export interface VideoData {
 	frames: { timestamp: number; boxes: { label: string }[] }[];
 }

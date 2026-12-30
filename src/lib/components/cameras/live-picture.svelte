@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { pageVisible } from '$lib/visibility';
+	import { pageVisible } from '#lib/visibility.ts';
 	import { untrack } from 'svelte';
 
 	interface Props {

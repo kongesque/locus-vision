@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { drawSpots, fade } from '$lib/heatmap';
-	import type { Point } from '$lib/types';
+	import { drawSpots, fade } from '#lib/heatmap.ts';
+	import type { Point } from '#lib/types.ts';
 
 	/** `points` are the positions of the last update. Older ones slowly disappear. */
 	let { points, width, height }: { points: Point[]; width: number; height: number } = $props();

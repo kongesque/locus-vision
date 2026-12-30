@@ -1,5 +1,5 @@
 <script lang="ts">
-	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
+	import Icon from '#lib/components/icon.svelte';
 	import type { Snippet } from 'svelte';
 
 	interface Props {
@@ -20,15 +20,20 @@
 	<title>{title} · Locus</title>
 </svelte:head>
 
-<div class="mx-auto flex max-w-7xl flex-col gap-6 p-4 md:p-6">
-	<header class="row min-h-9">
-		<div class="min-w-0">
+<div class="mx-auto flex max-w-[90rem] flex-col gap-6 p-4 md:px-8 md:py-6">
+	<header class="row min-h-8">
+		<div class="flex min-w-0 items-center gap-1">
 			{#if back}
-				<a class="link mb-1 inline-flex items-center gap-1 text-xs" href={back.href}>
-					<ArrowLeft class="size-3" aria-hidden="true" />{back.label}
+				<a
+					class="btn btn-quiet btn-icon -ml-2"
+					href={back.href}
+					aria-label="Back to {back.label}"
+					title={back.label}
+				>
+					<Icon name="chevron-left" />
 				</a>
 			{/if}
-			<div class="flex flex-wrap items-center gap-x-3">
+			<div class="flex min-w-0 flex-wrap items-center gap-x-3">
 				<h1 class="page-title wrap-anywhere">{title}</h1>
 				{@render status?.()}
 			</div>

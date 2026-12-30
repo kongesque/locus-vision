@@ -1,7 +1,7 @@
 import { untrack } from 'svelte';
-import { api, errorMessage } from './api';
-import { poll } from './poll';
-import type { Model, ModelList } from './types';
+import { api, errorMessage } from './api.ts';
+import { poll } from './poll.ts';
+import type { Model, ModelList } from './types.ts';
 
 interface Download {
 	status: 'downloading' | 'done' | 'error';

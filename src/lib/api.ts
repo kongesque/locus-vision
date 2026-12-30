@@ -1,4 +1,4 @@
-import { errorDetail, UNREACHABLE } from './error-detail';
+import { errorDetail, UNREACHABLE } from './error-detail.ts';
 
 const TIMEOUT_MS = 30_000;
 
@@ -14,29 +14,32 @@ export class ApiError extends Error {
 interface Options {
 	method?: string;
 	json?: unknown;
-	form?: FormData;
+	/** Sent as it is */
+	file?: File;
 	/** For answers that take long, such as large files. */
 	noTimeout?: boolean;
-	/** A 401 answer is about a wrong password, not about the session. */
-	checksPassword?: boolean;
+	/** Do not go to the sign-in page after a 401 answer, for example about a wrong password. */
+	stayOn401?: boolean;
+	/** The one that a `load` function gets */
+	fetch?: typeof fetch;
 }
 
-async function toError(response: Response, checksPassword = false): Promise<ApiError> {
-	if (response.status === 401 && !checksPassword) window.location.assign('/login');
+async function toError(response: Response, stayOn401 = false): Promise<ApiError> {
+	if (response.status === 401 && !stayOn401) window.location.assign('/login');
 	return new ApiError(await errorDetail(response), response.status);
 }
 
 async function request(path: string, options: Options): Promise<Response> {
-	const { method, json, form, noTimeout, checksPassword } = options;
-	const response = await fetch(path, {
+	const { method, json, file, noTimeout, stayOn401 } = options;
+	const response = await (options.fetch ?? fetch)(path, {
 		method,
 		headers: json === undefined ? undefined : { 'Content-Type': 'application/json' },
-		body: json === undefined ? form : JSON.stringify(json),
+		body: json === undefined ? file : JSON.stringify(json),
 		signal: noTimeout ? undefined : AbortSignal.timeout(TIMEOUT_MS)
 	}).catch(() => {
 		throw new ApiError(UNREACHABLE);
 	});
-	if (!response.ok) throw await toError(response, checksPassword);
+	if (!response.ok) throw await toError(response, stayOn401);
 	return response;
 }
 
@@ -53,16 +56,16 @@ export function apiResponse(path: string): Promise<Response> {
 	return request(path, { noTimeout: true });
 }
 
-/** Sends a form with a large file. `onprogress` gets 0 to 100. */
-export function upload<T>(
+/** Sends a large file. `onprogress` gets 0 to 100. */
+export function upload(
 	path: string,
-	form: FormData,
+	file: File,
 	onprogress: (percent: number) => void,
 	signal: AbortSignal
-): Promise<T> {
+): Promise<void> {
 	const xhr = new XMLHttpRequest();
 	return new Promise((resolve, reject) => {
-		xhr.open('POST', path);
+		xhr.open('PUT', path);
 		xhr.upload.onprogress = (e) => {
 			if (e.lengthComputable) onprogress(Math.floor((e.loaded / e.total) * 100));
 		};
@@ -71,10 +74,10 @@ export function upload<T>(
 		xhr.onerror = () => reject(new ApiError(UNREACHABLE));
 		xhr.onload = async () => {
 			const response = new Response(xhr.responseText, { status: xhr.status });
-			if (response.ok) resolve(await response.json());
+			if (response.ok) resolve();
 			else reject(await toError(response));
 		};
-		xhr.send(form);
+		xhr.send(file);
 	});
 }
 

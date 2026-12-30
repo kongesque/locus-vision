@@ -1,10 +1,10 @@
 <script lang="ts">
-	import AuthForm from '$lib/components/auth-form.svelte';
+	import AuthForm from '#lib/components/auth-form.svelte';
 
-	let { form, data } = $props();
+	let { data } = $props();
 </script>
 
-<AuthForm title="Sign in to Locus" button="Sign in" {form}>
+<AuthForm title="Sign in to Locus" button="Sign in">
 	{#snippet footer()}
 		{#if data.allowSignup}
 			<p class="text-muted-foreground">

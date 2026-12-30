@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { Action } from '$lib/action.svelte';
-	import type { Models } from '$lib/models.svelte';
+	import { Action } from '#lib/action.svelte.ts';
+	import type { Models } from '#lib/models.svelte.ts';
 	import Progress from './progress.svelte';
 
 	/** The download button of a model, then its progress. */

@@ -1,4 +1,4 @@
-import { api } from './api';
+import { api } from './api.ts';
 
 const RETRY_MS = 5000;
 

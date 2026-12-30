@@ -1,6 +1,6 @@
 <script lang="ts">
-	import X from '@lucide/svelte/icons/x';
-	import type { Direction, Zone } from '$lib/types';
+	import Icon from '#lib/components/icon.svelte';
+	import type { Direction, Zone } from '#lib/types.ts';
 	import ClassPicker from './class-picker.svelte';
 
 	interface Props {
@@ -14,29 +14,29 @@
 	let { zones, selectedId = $bindable(), classes, onchange, ondelete }: Props = $props();
 </script>
 
-<ul class="divide-y rounded-md border">
+<ul class="list">
 	{#each zones as zone (zone.id)}
-		{@const isOpen = zone.id === selectedId}
+		{const isOpen = $derived(zone.id === selectedId)}
 		<li>
 			<div class="flex items-center gap-1 pr-1">
 				<button
-					class="flex min-w-0 flex-1 items-center gap-2 rounded-md px-3 py-2 text-left"
+					class="flex min-w-0 flex-1 items-center gap-2 px-3 py-2.5 text-left"
 					aria-expanded={isOpen}
 					onclick={() => (selectedId = isOpen ? null : zone.id)}
 				>
-					<span class="size-2.5 shrink-0" style:background-color={zone.color}></span>
+					<span class="size-2 shrink-0 rounded-full" style:background-color={zone.color}></span>
 					<span class={['truncate', isOpen && 'font-medium']}>{zone.name}</span>
 					<span class="note ml-auto max-w-1/2 truncate">
 						{zone.classes.join(', ') || 'All objects'}
 					</span>
 				</button>
 				<button
-					class="btn btn-quiet w-8"
+					class="btn btn-quiet btn-icon"
 					aria-label="Delete {zone.name}"
 					title="Delete"
 					onclick={() => ondelete(zone.id)}
 				>
-					<X />
+					<Icon name="x" />
 				</button>
 			</div>
 			{#if isOpen}

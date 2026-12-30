@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { Action } from '$lib/action.svelte';
+	import type { Action } from '#lib/action.svelte.ts';
 
 	/** What happened after a form was sent. */
 	let { action, done = 'Saved' }: { action: Action; done?: string } = $props();

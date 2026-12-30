@@ -1,25 +1,24 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { api } from '$lib/api';
-	import ConfirmDialog from '$lib/components/confirm-dialog.svelte';
-	import Page from '$lib/components/page.svelte';
-	import Progress from '$lib/components/progress.svelte';
-	import RenameDialog from '$lib/components/rename-dialog.svelte';
-	import VideoResult from '$lib/components/videos/video-result.svelte';
-	import VideoStatus from '$lib/components/videos/video-status.svelte';
-	import ZoneCounts from '$lib/components/zone-counts.svelte';
-	import { formatDate, parseUtc } from '$lib/format';
-	import { canEdit } from '$lib/permissions';
-	import { Polled } from '$lib/polled.svelte';
-	import type { VideoTask } from '$lib/types';
-	import { parseZones } from '$lib/zones';
+	import { api } from '#lib/api.ts';
+	import ConfirmDialog from '#lib/components/confirm-dialog.svelte';
+	import Page from '#lib/components/page.svelte';
+	import Progress from '#lib/components/progress.svelte';
+	import RenameDialog from '#lib/components/rename-dialog.svelte';
+	import VideoResult from '#lib/components/videos/video-result.svelte';
+	import VideoStatus from '#lib/components/videos/video-status.svelte';
+	import ZoneCounts from '#lib/components/zone-counts.svelte';
+	import { formatDate, parseUtc } from '#lib/format.ts';
+	import { canEdit } from '#lib/permissions.ts';
+	import { Polled } from '#lib/polled.svelte.ts';
+	import type { VideoTask } from '#lib/types.ts';
 
 	let { data } = $props();
 
-	const path = `/api/video/${page.params.taskId}`;
+	const path = `/api/videos/${page.params.taskId}`;
 	const polled = new Polled(
-		() => api<VideoTask>(`${path}/status`),
+		() => api<VideoTask>(path),
 		2000,
 		({ status }) => status === 'completed' || status === 'failed'
 	);
@@ -28,8 +27,6 @@
 
 	const task = $derived(polled.data);
 	const name = $derived(task ? task.name || task.filename : 'Video');
-	const zones = $derived(parseZones(task?.zones));
-	const counts = $derived<Record<string, number>>(JSON.parse(task?.zone_counts || '{}'));
 	const facts = $derived(
 		[
 			['Length', task?.duration],
@@ -54,13 +51,13 @@
 		{#if task}<VideoStatus {task} />{/if}
 	{/snippet}
 	{#snippet actions()}
+		{#if task && canEdit(data.user)}
+			<button class="btn btn-quiet" onclick={() => (renaming = true)}>Rename</button>
+			<button class="btn btn-quiet" onclick={() => (deleting = true)}>Delete</button>
+		{/if}
 		{#if task?.status === 'completed'}
 			<a class="btn" href="{path}/result" download="{name}.mp4">Download video</a>
 			<a class="btn" href="{path}/data" download="{name}.json">Download data</a>
-		{/if}
-		{#if task && canEdit(data.user)}
-			<button class="btn" onclick={() => (renaming = true)}>Rename</button>
-			<button class="btn" onclick={() => (deleting = true)}>Delete</button>
 		{/if}
 	{/snippet}
 
@@ -79,10 +76,14 @@
 				{:else}
 					<div class="card">
 						{#if task.status === 'processing'}
-							<p class="tabular-nums">Processing, {task.progress}%</p>
+							<p>Processing, {task.progress}%</p>
 							<Progress class="mt-2" label="Processing" value={task.progress} />
 						{:else}
-							<p>Waiting for the videos before this one.</p>
+							<p>
+								{task.status === 'uploading'
+									? 'Uploading'
+									: 'Waiting for the videos before this one'}
+							</p>
 						{/if}
 						<p class="note mt-2">
 							You can leave this page. The result appears here when it is ready.
@@ -92,13 +93,13 @@
 			</div>
 			<div class="grid content-start gap-4">
 				{#if task.status === 'completed'}
-					<ZoneCounts total={task.total_count ?? 0} {zones} {counts} />
+					<ZoneCounts total={task.total_count ?? 0} zones={task.zones} counts={task.zone_counts} />
 				{/if}
-				<dl class="grid gap-2 rounded-md border p-3">
+				<dl class="card grid gap-2">
 					{#each facts as [label, value] (label)}
 						<div class="flex justify-between gap-4">
 							<dt class="text-muted-foreground">{label}</dt>
-							<dd class="text-right tabular-nums">{value}</dd>
+							<dd class="text-right">{value}</dd>
 						</div>
 					{/each}
 				</dl>

@@ -1,5 +1,5 @@
 import { untrack } from 'svelte';
-import { errorMessage } from './api';
+import { errorMessage } from './api.ts';
 
 /** State of something the user started, such as saving a form. */
 export class Action {

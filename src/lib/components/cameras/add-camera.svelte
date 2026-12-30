@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
-	import { Action } from '$lib/action.svelte';
-	import { api } from '$lib/api';
-	import { newId } from '$lib/id';
+	import { Action } from '#lib/action.svelte.ts';
+	import { api } from '#lib/api.ts';
+	import type { Camera } from '#lib/types.ts';
 	import Dialog from '../dialog.svelte';
 	import LivePicture from './live-picture.svelte';
 
@@ -41,23 +41,13 @@
 
 	async function add(e: SubmitEvent) {
 		e.preventDefault();
-		const usb = source !== NETWORK;
-		const id = newId();
-		const added = await save.run(() =>
-			api('/api/cameras', {
-				method: 'POST',
-				json: {
-					id,
-					name: name.trim(),
-					type: usb ? 'usb' : 'rtsp',
-					url: usb ? null : url.trim(),
-					device_id: usb ? source : null
-				}
-			})
-		);
-		if (!added) return;
-		open = false;
-		goto(`/create/${id}`);
+		const address = source === NETWORK ? { url: url.trim() } : { device_id: source };
+		await save.run(async () => {
+			const json = { name: name.trim(), ...address };
+			const camera = await api<Camera>('/api/cameras', { method: 'POST', json });
+			open = false;
+			await goto(`/create/${camera.id}`);
+		});
 	}
 </script>
 

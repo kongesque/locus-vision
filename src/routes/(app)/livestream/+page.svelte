@@ -1,25 +1,23 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import { api } from '$lib/api';
-	import AddCamera from '$lib/components/cameras/add-camera.svelte';
-	import CameraCard from '$lib/components/cameras/camera-card.svelte';
-	import Empty from '$lib/components/empty.svelte';
-	import Page from '$lib/components/page.svelte';
-	import { canEdit } from '$lib/permissions';
-	import { Polled } from '$lib/polled.svelte';
-	import type { Camera, SystemStats } from '$lib/types';
-	import { onMount, untrack } from 'svelte';
+	import { api } from '#lib/api.ts';
+	import AddCamera from '#lib/components/cameras/add-camera.svelte';
+	import CameraCard from '#lib/components/cameras/camera-card.svelte';
+	import Empty from '#lib/components/empty.svelte';
+	import Page from '#lib/components/page.svelte';
+	import { canEdit } from '#lib/permissions.ts';
+	import { Polled } from '#lib/polled.svelte.ts';
+	import type { Camera, SystemStats } from '#lib/types.ts';
 
 	let { data } = $props();
 
 	/** Browsers open 6 connections to a server. Two stay free for everything else. */
 	const MAX_LIVE = 4;
-	const YEAR = 60 * 60 * 24 * 365;
+	const COLUMNS_KEY = 'camera-columns';
 
-	let columns = $state(untrack(() => data.columns));
+	let columns = $state(Number(localStorage.getItem(COLUMNS_KEY)) || 3);
 	let grid = $state<HTMLElement>();
-	let canFullscreen = $state(false);
-	let adding = $state(untrack(() => page.url.searchParams.has('add')));
+	let adding = $state(page.url.searchParams.has('add'));
 
 	const editable = $derived(canEdit(data.user));
 	const polled = new Polled(async () => {
@@ -31,14 +29,6 @@
 	}, 5000);
 	const cameras = $derived(polled.data?.cameras.filter((c) => c.status !== 'draft') ?? []);
 	const drafts = $derived(polled.data?.cameras.filter((c) => c.status === 'draft') ?? []);
-
-	onMount(() => {
-		canFullscreen = document.fullscreenEnabled;
-	});
-
-	function saveColumns() {
-		document.cookie = `livestream_cols=${columns}; path=/; max-age=${YEAR}; samesite=lax`;
-	}
 </script>
 
 <Page title="Cameras">
@@ -46,13 +36,17 @@
 		{#if cameras.length > 0}
 			<label class="hidden items-center gap-2 text-muted-foreground md:flex">
 				Columns
-				<select class="input w-auto" bind:value={columns} onchange={saveColumns}>
+				<select
+					class="input w-auto"
+					bind:value={columns}
+					onchange={() => localStorage.setItem(COLUMNS_KEY, String(columns))}
+				>
 					{#each [1, 2, 3, 4, 5, 6] as count (count)}
 						<option value={count}>{count}</option>
 					{/each}
 				</select>
 			</label>
-			{#if canFullscreen}
+			{#if document.fullscreenEnabled}
 				<button class="btn" onclick={() => grid?.requestFullscreen()}>Full screen</button>
 			{/if}
 		{/if}
@@ -84,9 +78,9 @@
 	{#if editable && drafts.length > 0}
 		<section>
 			<h2 class="section-title mb-2">Not set up yet</h2>
-			<ul class="divide-y rounded-md border">
+			<ul class="list">
 				{#each drafts as camera (camera.id)}
-					<li class="row px-3 py-2">
+					<li class="row px-4 py-2.5">
 						{camera.name}
 						<a class="link" href="/create/{camera.id}">Finish setup</a>
 					</li>

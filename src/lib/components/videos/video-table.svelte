@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { formatDate, parseUtc } from '$lib/format';
-	import type { VideoTask } from '$lib/types';
+	import { formatDate, parseUtc } from '#lib/format.ts';
+	import type { VideoTask } from '#lib/types.ts';
 	import VideoStatus from './video-status.svelte';
 
 	interface Props {
@@ -26,7 +26,7 @@
 		</thead>
 		<tbody>
 			{#each tasks as task (task.id)}
-				{@const name = task.name || task.filename}
+				{const name = $derived(task.name || task.filename)}
 				<tr>
 					<td class="w-full max-w-0">
 						<div class="flex items-center gap-3">
@@ -35,7 +35,7 @@
 							>
 								{#if task.status === 'completed'}
 									<img
-										src="/api/video/{task.id}/thumbnail"
+										src="/api/videos/{task.id}/thumbnail"
 										alt=""
 										loading="lazy"
 										class="size-full object-cover"
@@ -44,10 +44,7 @@
 								{/if}
 							</div>
 							<div class="min-w-0">
-								<a
-									class="block truncate font-medium hover:underline"
-									href="/video-analytics/{task.id}"
-								>
+								<a class="block truncate hover:underline" href="/video-analytics/{task.id}">
 									{name}
 								</a>
 								<div class="sm:hidden"><VideoStatus {task} /></div>

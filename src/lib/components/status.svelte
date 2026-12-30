@@ -17,6 +17,6 @@
 </script>
 
 <span class="inline-flex items-center gap-1.5 text-xs whitespace-nowrap text-muted-foreground">
-	<span class={['size-2 rounded-full', COLORS[kind]]}></span>
+	<span class={['size-1.5 rounded-full', COLORS[kind]]}></span>
 	{@render children()}
 </span>

@@ -1,22 +1,21 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { api } from '$lib/api';
-	import { listenToCamera } from '$lib/camera-events';
-	import ActivityFeed from '$lib/components/cameras/activity-feed.svelte';
-	import LiveView from '$lib/components/cameras/live-view.svelte';
-	import ConfirmDialog from '$lib/components/confirm-dialog.svelte';
-	import Page from '$lib/components/page.svelte';
-	import RenameDialog from '$lib/components/rename-dialog.svelte';
-	import Status from '$lib/components/status.svelte';
-	import ZoneCounts from '$lib/components/zone-counts.svelte';
-	import { canNotify, isAlert, mergeEvents, notify, type CameraEvent } from '$lib/events';
-	import { formatDuration } from '$lib/format';
-	import { canEdit } from '$lib/permissions';
-	import { Polled } from '$lib/polled.svelte';
-	import type { Camera, Point } from '$lib/types';
-	import { pageVisible } from '$lib/visibility';
-	import { parseZones } from '$lib/zones';
+	import { api } from '#lib/api.ts';
+	import { listenToCamera } from '#lib/camera-events.ts';
+	import ActivityFeed from '#lib/components/cameras/activity-feed.svelte';
+	import LiveView from '#lib/components/cameras/live-view.svelte';
+	import ConfirmDialog from '#lib/components/confirm-dialog.svelte';
+	import Page from '#lib/components/page.svelte';
+	import RenameDialog from '#lib/components/rename-dialog.svelte';
+	import Status from '#lib/components/status.svelte';
+	import ZoneCounts from '#lib/components/zone-counts.svelte';
+	import { canNotify, isAlert, mergeEvents, notify, type CameraEvent } from '#lib/events.ts';
+	import { formatDuration } from '#lib/format.ts';
+	import { canEdit } from '#lib/permissions.ts';
+	import { Polled } from '#lib/polled.svelte.ts';
+	import type { Camera, Point } from '#lib/types.ts';
+	import { pageVisible } from '#lib/visibility.ts';
 
 	interface StreamStatus {
 		is_active: boolean;
@@ -55,7 +54,7 @@
 	);
 	const live = new Polled(() => api<StreamStatus>(`/api/livestream/${id}/status`), 5000);
 
-	const zones = $derived(parseZones(camera.data?.zones));
+	const zones = $derived(camera.data?.zones ?? []);
 	const name = $derived(camera.data?.name ?? 'Camera');
 	const hasOneWayLine = $derived(zones.some((z) => z.type === 'line' && z.direction !== 'both'));
 	const error = $derived(camera.error || live.error);
@@ -128,9 +127,9 @@
 	{/snippet}
 	{#snippet actions()}
 		{#if canEdit(data.user) && camera.data}
+			<button class="btn btn-quiet" onclick={() => (renaming = true)}>Rename</button>
+			<button class="btn btn-quiet" onclick={() => (deleting = true)}>Delete</button>
 			<a class="btn" href="/create/{id}">Edit zones</a>
-			<button class="btn" onclick={() => (renaming = true)}>Rename</button>
-			<button class="btn" onclick={() => (deleting = true)}>Delete</button>
 		{/if}
 	{/snippet}
 
@@ -139,8 +138,7 @@
 	{#if camera.data}
 		<div class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
 			<div class="grid content-start gap-2">
-				<LiveView bind:this={view} cameraId={id} {name} {points} bind:width bind:height />
-				<p class="note">{details}</p>
+				<LiveView bind:this={view} cameraId={id} {name} {details} {points} bind:width bind:height />
 				{#if hasOneWayLine && canNotify()}
 					<label class="check">
 						<input type="checkbox" checked={notifications} onchange={toggleNotifications} />

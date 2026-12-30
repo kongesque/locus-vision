@@ -1,10 +1,10 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import Page from '$lib/components/page.svelte';
-	import AccountTab from '$lib/components/settings/account-tab.svelte';
-	import AdminTab from '$lib/components/settings/admin-tab.svelte';
-	import ModelsTab from '$lib/components/settings/models-tab.svelte';
-	import { canEdit } from '$lib/permissions';
+	import Page from '#lib/components/page.svelte';
+	import AccountTab from '#lib/components/settings/account-tab.svelte';
+	import AdminTab from '#lib/components/settings/admin-tab.svelte';
+	import ModelsTab from '#lib/components/settings/models-tab.svelte';
+	import { canEdit } from '#lib/permissions.ts';
 
 	let { data } = $props();
 
@@ -25,9 +25,9 @@
 			<a
 				href="?tab={tab.id}"
 				class={[
-					'-mb-px border-b-2 pb-2',
+					'-mb-px border-b pb-2.5 transition-colors',
 					tab.id === current
-						? 'border-primary font-medium'
+						? 'border-foreground'
 						: 'border-transparent text-muted-foreground hover:text-foreground'
 				]}
 				aria-current={tab.id === current ? 'page' : undefined}
@@ -41,12 +41,8 @@
 		{#if current === 'models'}
 			<ModelsTab {editable} />
 		{:else if current === 'admin'}
-			{#if data.admin}
-				<AdminTab {...data.admin} userId={data.user?.id} />
-			{:else}
-				<p class="notice notice-danger" role="alert">The settings could not be loaded.</p>
-			{/if}
-		{:else if data.user}
+			{#if data.admin}<AdminTab {...data.admin} userId={data.user.id} />{/if}
+		{:else}
 			<AccountTab user={data.user} />
 		{/if}
 	</div>

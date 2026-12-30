@@ -3,70 +3,90 @@
 /*
  * Design rules
  *
- * Type      14 px text. Page title 18 px semibold, section title 14 px semibold, large number 20 px.
- *           Notes are 12 px and muted. Nothing is smaller. Numbers have equal widths.
- *           Sentence case. No subtitle that repeats the title.
- * Spacing   Steps of 4 px. Page 16 px, 24 px from tablets on. 24 px between sections, 12 to 16 px inside.
- * Radius    6 px for everything with a border.
- * Color     Grays and one accent (primary): main button, links, focus, selection, progress, charts.
+ * Theme     Dark is the default and the one to design in. Light is a choice in the settings.
+ * Surface   Three levels: background, surface (dialogs, menus), muted (hover, selected).
+ *           Parts are separated by a 1 px line or by space. No shadow, no gradient.
+ * Text      14 px. Page title 20 px, section title 14 px, large number 24 px. Notes are 12 px.
+ *           Weight is 400 or 500. Less important text is muted. Color is not used for order.
+ *           Sentence case. No subtitle that repeats the title. Numbers have equal widths.
+ * Color     The main button is the text color. The accent is only for focus, progress and charts.
+ *           Status colors (success, warning, danger) always stand next to a word, see status.svelte.
  *           Zones have their own colors, see src/lib/zones.ts.
- * Status    success, warning, danger. Only for a state, always next to a word. See status.svelte.
- * Buttons   One .btn-primary in a view. Everything else is .btn, or .btn-quiet inside rows and lists.
+ * Spacing   Steps of 4 px. 24 px between sections, 12 to 16 px inside. Page 16 px, on desktop 32 px.
+ * Radius    8 px for controls, 12 px for cards, pictures and dialogs.
+ * Buttons   One .btn-primary in a view. Everything else is .btn, or .btn-quiet next to the content.
  *           .btn-danger only in the dialog that confirms. Buttons with only an icon have a label.
- * Surface   A 1 px border, no shadow. Only dialogs float.
+ * Picture   The camera or video is the largest thing on its page. Controls are below or beside it.
  * Page      page.svelte: title, state, actions on the right, then the content.
  * Data      .card for one thing, .table for many, stat.svelte for a single number.
  * States    Nothing there: empty.svelte says what to do. Loading: the word "Loading". Error: .notice-danger.
- * Motion    None, only live data moves.
+ * Motion    120 ms for hover, focus and opening. Nothing else moves, except live data.
  */
 
-@custom-variant dark (&:is(.dark *));
-
-:root {
-	color-scheme: light;
-	--background: oklch(1 0 0);
-	--foreground: oklch(0.21 0 0);
-	--muted: oklch(0.965 0 0);
-	--muted-foreground: oklch(0.49 0 0);
-	--border: oklch(0.9 0 0);
-	--input: oklch(0.66 0 0);
-	--primary: oklch(0.5 0.13 250);
-	--primary-foreground: oklch(1 0 0);
-	--success: oklch(0.52 0.12 150);
-	--warning: oklch(0.55 0.12 70);
-	--danger: oklch(0.52 0.19 27);
-	--danger-foreground: oklch(1 0 0);
+@font-face {
+	font-family: Figtree;
+	font-weight: 300 900;
+	font-display: swap;
+	src: url('../lib/fonts/figtree-latin-wght-normal.woff2') format('woff2');
+	unicode-range:
+		U+D, U+20-7E, U+A0-AC, U+AE-FF, U+131, U+152-153, U+2C6, U+2DA, U+2DC, U+300-301, U+303-304,
+		U+308, U+2013-2014, U+2018-201A, U+201C-201E, U+2022, U+2026, U+2039-203A, U+2044, U+20AC,
+		U+2122, U+2191, U+2193, U+2212, U+2215;
+}
+@font-face {
+	font-family: Figtree;
+	font-weight: 300 900;
+	font-display: swap;
+	src: url('../lib/fonts/figtree-latin-ext-wght-normal.woff2') format('woff2');
+	unicode-range:
+		U+100-130, U+132-151, U+154-2C5, U+2D8-2D9, U+2DB, U+302, U+306-307, U+30A-30C, U+312,
+		U+326-328, U+1E00-1EFF, U+2190, U+2192, U+2260, U+2264-2265;
 }
 
-.dark {
+/* src/app.html has the background colors too. */
+:root {
 	color-scheme: dark;
-	--background: oklch(0.18 0 0);
-	--foreground: oklch(0.93 0 0);
-	--muted: oklch(0.235 0 0);
-	--muted-foreground: oklch(0.71 0 0);
-	--border: oklch(0.31 0 0);
-	--input: oklch(0.52 0 0);
-	--primary: oklch(0.74 0.11 250);
-	--primary-foreground: oklch(0.18 0 0);
-	--success: oklch(0.76 0.14 150);
-	--warning: oklch(0.79 0.13 75);
-	--danger: oklch(0.73 0.15 25);
-	--danger-foreground: oklch(0.18 0 0);
+	--background: #0b0b0b;
+	--surface: #141414;
+	--muted: #1e1e1e;
+	--foreground: #ededed;
+	--muted-foreground: #a1a1a1;
+	--border: rgb(255 255 255 / 0.1);
+	--input: rgb(255 255 255 / 0.22);
+	--accent: #8db4e6;
+	--success: #6cc495;
+	--warning: #dcae5f;
+	--danger: #f08a80;
+}
+:root.light {
+	color-scheme: light;
+	--background: #ffffff;
+	--surface: #ffffff;
+	--muted: #f2f2f2;
+	--foreground: #171717;
+	--muted-foreground: #636363;
+	--border: rgb(0 0 0 / 0.1);
+	--input: rgb(0 0 0 / 0.28);
+	--accent: #2f66a8;
+	--success: #1f7a4d;
+	--warning: #8f5f0a;
+	--danger: #b93227;
 }
 
 @theme inline {
+	--font-sans: Figtree, ui-sans-serif, system-ui, sans-serif;
 	--color-background: var(--background);
-	--color-foreground: var(--foreground);
+	--color-surface: var(--surface);
 	--color-muted: var(--muted);
+	--color-foreground: var(--foreground);
 	--color-muted-foreground: var(--muted-foreground);
 	--color-border: var(--border);
 	--color-input: var(--input);
-	--color-primary: var(--primary);
-	--color-primary-foreground: var(--primary-foreground);
+	--color-accent: var(--accent);
 	--color-success: var(--success);
 	--color-warning: var(--warning);
 	--color-danger: var(--danger);
-	--color-danger-foreground: var(--danger-foreground);
+	--default-transition-duration: 120ms;
 }
 
 @layer base {
@@ -74,99 +94,174 @@
 		@apply border-border;
 	}
 	body {
-		@apply bg-background text-sm text-foreground;
-		accent-color: var(--primary);
+		@apply bg-background text-sm text-foreground tabular-nums antialiased;
+		accent-color: var(--foreground);
 	}
 	:focus-visible {
-		outline: 2px solid var(--primary);
+		outline: 2px solid var(--accent);
 		outline-offset: 2px;
 	}
 	button:not(:disabled),
 	summary,
 	select,
+	input[type='range'],
 	label:has(input[type='checkbox'], input[type='radio']) {
 		cursor: pointer;
+	}
+	@media (prefers-reduced-motion: reduce) {
+		* {
+			transition: none !important;
+		}
 	}
 }
 
 @layer components {
 	.page-title {
-		@apply text-lg leading-7 font-semibold;
+		@apply text-xl leading-7 font-medium tracking-tight;
 	}
 	.section-title {
-		@apply font-semibold;
+		@apply font-medium;
 	}
 	.note {
 		@apply text-xs font-normal text-muted-foreground;
 	}
 	.link {
-		@apply text-primary underline-offset-2 hover:underline;
+		@apply underline decoration-input underline-offset-4 transition-colors hover:decoration-foreground;
 	}
 
 	.btn {
-		@apply inline-flex h-9 shrink-0 items-center justify-center gap-2 rounded-md border bg-background px-3 font-medium whitespace-nowrap hover:bg-muted;
+		@apply inline-flex h-9 shrink-0 items-center justify-center gap-2 rounded-lg border px-3 font-medium whitespace-nowrap transition-colors hover:bg-muted md:h-8;
 		&:disabled {
-			@apply opacity-50;
+			@apply pointer-events-none opacity-45;
 		}
 		& svg {
 			@apply size-4;
 		}
 	}
 	.btn-primary {
-		@apply border-primary bg-primary text-primary-foreground hover:bg-primary/90;
+		@apply border-foreground bg-foreground text-background hover:bg-foreground/85;
 	}
 	.btn-danger {
-		@apply border-danger bg-danger text-danger-foreground hover:bg-danger/90;
+		@apply border-danger bg-danger text-background hover:bg-danger/85;
 	}
 	.btn-quiet {
-		@apply h-8 border-transparent bg-transparent px-2 text-muted-foreground hover:text-foreground;
+		@apply h-8 border-transparent px-2 font-normal text-muted-foreground hover:text-foreground;
+	}
+	.btn-icon {
+		@apply w-8 px-0;
 	}
 
+	/* 16 px on phones, because Safari zooms in on smaller ones. */
 	.input {
-		@apply h-9 w-full min-w-0 rounded-md border border-input bg-background px-3 text-base font-normal sm:text-sm;
+		@apply h-9 w-full min-w-0 rounded-lg border border-input bg-transparent px-3 text-base font-normal transition-colors placeholder:text-muted-foreground hover:border-muted-foreground sm:text-sm md:h-8;
 		&:disabled {
-			@apply opacity-50;
+			@apply pointer-events-none opacity-45;
+		}
+	}
+	select.input {
+		appearance: none;
+		padding-right: 1.75rem;
+		background: right 0.6rem center / 0.75rem no-repeat
+			url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23888' stroke-width='1.5'%3E%3Cpath d='m2.5 4.5 3.5 3.5 3.5-3.5'/%3E%3C/svg%3E");
+		& option {
+			@apply bg-surface;
+		}
+	}
+	input[type='range'] {
+		appearance: none;
+		@apply h-5 w-full bg-transparent;
+		&::-webkit-slider-runnable-track {
+			@apply h-0.5 rounded-full bg-input;
+		}
+		&::-moz-range-track {
+			@apply h-0.5 rounded-full bg-input;
+		}
+		&::-webkit-slider-thumb {
+			appearance: none;
+			@apply -mt-1.5 size-3.5 rounded-full bg-foreground;
+		}
+		&::-moz-range-thumb {
+			@apply size-3.5 rounded-full border-none bg-foreground;
 		}
 	}
 	/* A label with its control below it */
 	.field {
-		@apply grid gap-1.5 font-medium;
+		@apply grid gap-1.5;
 	}
-	/* A label with its checkbox or radio button in front of it */
+	/* A label with its checkbox in front of it */
 	.check {
 		@apply flex items-center gap-2;
 	}
+	/* Radio buttons side by side, one is selected */
+	.segments {
+		@apply inline-flex rounded-lg border p-0.5;
+		& label {
+			@apply flex h-7 items-center rounded-md px-3 text-muted-foreground transition-colors hover:text-foreground;
+			&:has(:checked) {
+				@apply bg-muted text-foreground;
+			}
+			&:has(:focus-visible) {
+				outline: 2px solid var(--accent);
+			}
+		}
+		& input {
+			@apply sr-only;
+		}
+	}
 
 	.card {
-		@apply rounded-md border p-4;
+		@apply rounded-xl border p-4;
 	}
 	/* One line with a text on the left and a control on the right */
 	.row {
 		@apply flex flex-wrap items-center justify-between gap-x-4 gap-y-2;
 	}
+	/* A list with a line between the entries */
+	.list {
+		@apply divide-y overflow-hidden rounded-xl border;
+	}
 	.table-frame {
-		@apply overflow-x-auto rounded-md border;
+		@apply overflow-x-auto rounded-xl border;
 	}
 	.table {
-		@apply w-full text-left tabular-nums;
+		@apply w-full text-left;
 		& th {
-			@apply h-9 px-3 text-xs font-medium whitespace-nowrap text-muted-foreground;
+			@apply h-9 px-4 text-xs font-normal whitespace-nowrap text-muted-foreground;
 		}
 		& td {
-			@apply h-11 border-t px-3 py-1.5;
+			@apply h-11 border-t px-4 py-1.5;
 		}
 		& .number {
 			@apply text-right;
 		}
 	}
 	.notice {
-		@apply rounded-md border bg-muted px-3 py-2;
+		@apply rounded-xl border px-4 py-3;
 	}
 	.notice-danger {
-		@apply border-danger bg-transparent text-danger;
+		@apply border-danger/40 text-danger;
 	}
-	/* Black area around a camera picture or a video */
+	/* Black area for a camera picture or a video */
 	.screen {
-		@apply overflow-hidden rounded-md bg-black text-neutral-300;
+		@apply overflow-hidden rounded-xl bg-black text-neutral-400 outline outline-border;
+	}
+
+	dialog {
+		transition:
+			opacity 120ms,
+			transform 120ms,
+			display 120ms allow-discrete,
+			overlay 120ms allow-discrete;
+		opacity: 0;
+		&::backdrop {
+			background: rgb(0 0 0 / 0.6);
+		}
+		&[open] {
+			opacity: 1;
+			@starting-style {
+				opacity: 0;
+				transform: translateY(4px);
+			}
+		}
 	}
 }

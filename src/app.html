@@ -3,15 +3,27 @@
 	<head>
 		<meta charset="utf-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<meta name="theme-color" content="#0b0b0b" />
 		<link rel="icon" href="%sveltekit.assets%/favicon.ico" sizes="48x48" />
 		<link rel="icon" type="image/png" href="%sveltekit.assets%/favicon.png" />
+		<style>
+			/* Until the style sheet is there. Same colors as in src/routes/layout.css. */
+			html {
+				background: #0b0b0b;
+				color-scheme: dark;
+			}
+			html.light {
+				background: #fff;
+				color-scheme: light;
+			}
+		</style>
 		<script>
 			// Before the first paint, so the page does not flash. Same rule as src/lib/theme.ts.
-			var theme = localStorage.getItem('mode-watcher-mode');
-			var dark =
-				theme === 'dark' ||
-				(theme !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
-			document.documentElement.classList.toggle('dark', dark);
+			var theme = localStorage.getItem('theme');
+			var light =
+				theme === 'light' ||
+				(theme === 'system' && matchMedia('(prefers-color-scheme: light)').matches);
+			document.documentElement.classList.toggle('light', light);
 		</script>
 		%sveltekit.head%
 	</head>

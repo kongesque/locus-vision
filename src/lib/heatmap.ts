@@ -1,4 +1,4 @@
-import type { Point } from './types';
+import type { Point } from './types.ts';
 
 let spot: HTMLCanvasElement | undefined;
 

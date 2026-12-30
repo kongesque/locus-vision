@@ -10,12 +10,12 @@
 </script>
 
 <div
-	class={['h-1 w-full overflow-hidden rounded-full bg-border', className]}
+	class={['h-0.5 w-full overflow-hidden rounded-full bg-border', className]}
 	role="progressbar"
 	aria-label={label}
 	aria-valuenow={Math.round(value)}
 	aria-valuemin="0"
 	aria-valuemax="100"
 >
-	<div class="h-full bg-primary" style:width="{Math.min(value, 100)}%"></div>
+	<div class="h-full bg-accent" style:width="{Math.min(value, 100)}%"></div>
 </div>

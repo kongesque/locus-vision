@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import type { ZoneEditor } from './editor.svelte';
+	import type { ZoneEditor } from './editor.svelte.ts';
 	import ZoneCanvas from './zone-canvas.svelte';
 
 	interface Props {
@@ -47,9 +47,9 @@
 
 <div class="grid content-start gap-2">
 	<div class="row">
-		<div class="flex gap-4" role="radiogroup" aria-label="Shape to draw">
+		<div class="segments" role="radiogroup" aria-label="Shape to draw">
 			{#each TOOLS as { value, label } (value)}
-				<label class="check">
+				<label>
 					<input
 						type="radio"
 						name="tool"

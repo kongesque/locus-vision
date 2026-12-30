@@ -39,27 +39,25 @@ export interface Camera {
 	confidence_threshold: number;
 	/** "draft" until it has been set up. */
 	status: string;
-	/** JSON of Zone[] */
-	zones: string | null;
-	/** JSON of string[] */
-	classes: string | null;
+	zones: Zone[];
+	/** Names of the objects to count when there are no zones. Empty: all. */
+	classes: string[];
 }
 
 export interface VideoTask {
 	id: string;
 	filename: string;
 	name: string | null;
-	status: 'pending' | 'processing' | 'completed' | 'failed';
+	status: 'uploading' | 'pending' | 'processing' | 'completed' | 'failed';
 	progress: number;
 	created_at: string;
 	duration: string | null;
 	model_name: string | null;
 	fps: number | null;
 	total_count: number | null;
-	/** JSON of counts by zone ID */
-	zone_counts: string | null;
-	/** JSON of Zone[] */
-	zones: string | null;
+	/** By zone ID */
+	zone_counts: Record<string, number>;
+	zones: Zone[];
 	error_message: string | null;
 }
 
@@ -93,8 +91,6 @@ export interface SystemStats {
 		total: { used_gb: number; free_gb: number; total_gb: number; percent: number };
 		videos: { size_gb: number; file_count: number };
 		database: { size_mb: number };
-		duckdb: { size_mb: number };
-		archives: { size_mb: number };
 	};
 	detector: {
 		model_name: string | null;

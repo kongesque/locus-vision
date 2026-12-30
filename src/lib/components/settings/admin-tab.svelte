@@ -1,9 +1,9 @@
 <script lang="ts">
-	import { invalidateAll } from '$app/navigation';
-	import { Action } from '$lib/action.svelte';
-	import { api } from '$lib/api';
-	import { Models } from '$lib/models.svelte';
-	import type { Account, AppSettings } from '$lib/types';
+	import { refreshAll } from '$app/navigation';
+	import { Action } from '#lib/action.svelte.ts';
+	import { api } from '#lib/api.ts';
+	import { Models } from '#lib/models.svelte.ts';
+	import type { Account, AppSettings } from '#lib/types.ts';
 	import ConfirmDialog from '../confirm-dialog.svelte';
 	import FormResult from '../form-result.svelte';
 
@@ -11,7 +11,7 @@
 		users: Account[];
 		settings: AppSettings;
 		/** The signed-in user, who cannot change their own row */
-		userId?: number;
+		userId: number;
 	}
 
 	let { users, settings, userId }: Props = $props();
@@ -31,7 +31,7 @@
 	/** Loads the values again after an error too, so that the controls show what is saved. */
 	async function send(action: Action, path: string, json?: unknown) {
 		await action.run(() => api(path, { method: 'PUT', json }));
-		await invalidateAll();
+		await refreshAll();
 	}
 </script>
 
@@ -86,7 +86,7 @@
 			</thead>
 			<tbody>
 				{#each users as user (user.id)}
-					{@const isSelf = user.id === userId}
+					{const isSelf = $derived(user.id === userId)}
 					<tr>
 						<td class="min-w-36 wrap-anywhere">
 							{user.name}{isSelf ? ' (you)' : ''}
@@ -155,7 +155,7 @@
 	button="Delete user"
 	onconfirm={async () => {
 		await api(`/api/admin/users/${selected!.id}`, { method: 'DELETE' });
-		await invalidateAll();
+		await refreshAll();
 	}}
 />
 <ConfirmDialog

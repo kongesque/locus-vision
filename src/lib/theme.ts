@@ -1,11 +1,11 @@
-export type Theme = 'light' | 'dark' | 'system';
+export type Theme = 'dark' | 'light' | 'system';
 
 /** src/app.html reads this key too, before the page is painted. */
-const KEY = 'mode-watcher-mode';
+const KEY = 'theme';
 
 export function getTheme(): Theme {
 	const saved = localStorage.getItem(KEY);
-	return saved === 'light' || saved === 'dark' ? saved : 'system';
+	return saved === 'light' || saved === 'system' ? saved : 'dark';
 }
 
 export function setTheme(theme: Theme): void {
@@ -15,7 +15,11 @@ export function setTheme(theme: Theme): void {
 
 export function applyTheme(): void {
 	const theme = getTheme();
-	const dark =
-		theme === 'system' ? matchMedia('(prefers-color-scheme: dark)').matches : theme === 'dark';
-	document.documentElement.classList.toggle('dark', dark);
+	const light =
+		theme === 'system' ? matchMedia('(prefers-color-scheme: light)').matches : theme === 'light';
+	const root = document.documentElement;
+	root.classList.toggle('light', light);
+	document
+		.querySelector('meta[name="theme-color"]')
+		?.setAttribute('content', getComputedStyle(root).getPropertyValue('--background'));
 }

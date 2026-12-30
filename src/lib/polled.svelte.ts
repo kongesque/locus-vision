@@ -1,5 +1,5 @@
-import { errorMessage } from './api';
-import { poll } from './poll';
+import { errorMessage } from './api.ts';
+import { poll } from './poll.ts';
 
 /** Data from the API that is loaded again every few seconds while the component is shown. */
 export class Polled<T> {

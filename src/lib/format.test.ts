@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { formatClock, formatDuration, formatMb, parseUtc, relativeTime } from './format';
+import { formatClock, formatDuration, formatMb, parseUtc, relativeTime } from './format.ts';
 
 it('relativeTime', () => {
 	const now = 1_000_000_000_000;

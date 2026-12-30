@@ -7,7 +7,7 @@ import {
 	mergeEvents,
 	typeLabel,
 	type CameraEvent
-} from './events';
+} from './events.ts';
 
 function event(timestamp: number, message = 'Person entered Door', type = 'zone'): CameraEvent {
 	return { type, message, zone: 'Door', timestamp };

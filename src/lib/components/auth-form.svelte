@@ -1,21 +1,40 @@
 <script lang="ts">
-	import { enhance } from '$app/forms';
+	import { goto } from '$app/navigation';
+	import { Action } from '#lib/action.svelte.ts';
+	import { api } from '#lib/api.ts';
 	import type { Snippet } from 'svelte';
 	import Logo from './logo.svelte';
 
 	interface Props {
 		title: string;
 		button: string;
-		form: { error?: string; name?: string; email?: string } | null;
-		/** Ask for a name, and for a password that is new. */
+		/** Creates the account first. */
 		isNew?: boolean;
 		note?: string;
 		footer?: Snippet;
 	}
 
-	let { title, button, form, isNew = false, note, footer }: Props = $props();
+	let { title, button, isNew = false, note, footer }: Props = $props();
+
+	const action = new Action();
+	let name = $state('');
+	let email = $state('');
+	let password = $state('');
 	let showPassword = $state(false);
-	let busy = $state(false);
+	/** Signing in can fail after the account was created. */
+	let created = false;
+
+	function submit(e: SubmitEvent) {
+		e.preventDefault();
+		action.run(async () => {
+			if (isNew && !created) {
+				await api('/api/auth/register', { method: 'POST', json: { name, email, password } });
+				created = true;
+			}
+			await api('/api/auth/login', { method: 'POST', json: { email, password }, stayOn401: true });
+			await goto('/');
+		});
+	}
 </script>
 
 <svelte:head>
@@ -29,41 +48,24 @@
 		{#if note}<p class="mt-1 text-muted-foreground">{note}</p>{/if}
 	</div>
 
-	<form
-		method="POST"
-		class="grid gap-4"
-		use:enhance={() => {
-			busy = true;
-			return async ({ update }) => {
-				await update({ reset: false });
-				busy = false;
-			};
-		}}
-	>
-		{#if form?.error}<p class="notice notice-danger" role="alert">{form.error}</p>{/if}
+	<form class="grid gap-4" onsubmit={submit}>
+		{#if action.error}<p class="notice notice-danger" role="alert">{action.error}</p>{/if}
 		{#if isNew}
 			<label class="field">
 				Name
-				<input class="input" name="name" autocomplete="name" value={form?.name ?? ''} required />
+				<input class="input" bind:value={name} autocomplete="name" required />
 			</label>
 		{/if}
 		<label class="field">
 			Email
-			<input
-				class="input"
-				name="email"
-				type="email"
-				autocomplete="username"
-				value={form?.email ?? ''}
-				required
-			/>
+			<input class="input" type="email" bind:value={email} autocomplete="username" required />
 		</label>
 		<label class="field">
 			Password
 			<input
 				class="input"
-				name="password"
 				type={showPassword ? 'text' : 'password'}
+				bind:value={password}
 				autocomplete={isNew ? 'new-password' : 'current-password'}
 				minlength={isNew ? 8 : undefined}
 				required
@@ -74,7 +76,7 @@
 			<input type="checkbox" bind:checked={showPassword} />
 			Show password
 		</label>
-		<button class="btn btn-primary" disabled={busy}>{button}</button>
+		<button class="btn btn-primary" disabled={action.busy}>{button}</button>
 	</form>
 
 	{@render footer?.()}

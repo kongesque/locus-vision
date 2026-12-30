@@ -29,13 +29,13 @@
 
 <dialog
 	bind:this={dialog}
-	class="m-auto w-[calc(100%-2rem)] max-w-md rounded-md border bg-background p-4 text-foreground backdrop:bg-black/50"
+	class="m-auto w-[calc(100%-2rem)] max-w-md rounded-xl border bg-surface p-5 text-foreground"
 	aria-label={title}
 	onclose={() => (open = false)}
 	onpointerdown={closeOnBackdrop}
 >
 	{#if open}
-		<h2 class="section-title mb-3">{title}</h2>
+		<h2 class="mb-4 text-base font-medium">{title}</h2>
 		{@render children()}
 	{/if}
 </dialog>

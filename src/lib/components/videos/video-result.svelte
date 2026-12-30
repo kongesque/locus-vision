@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { VideoTask } from '$lib/types';
+	import type { VideoTask } from '#lib/types.ts';
 	import Timeline from './timeline.svelte';
 
 	let { task }: { task: VideoTask } = $props();
@@ -13,7 +13,7 @@
 	$effect(() => {
 		if (!video) return;
 		const element = video;
-		element.src = `/api/video/${task.id}/result`;
+		element.src = `/api/videos/${task.id}/result`;
 		return () => {
 			element.removeAttribute('src');
 			element.load();
@@ -36,7 +36,7 @@
 	controls
 	playsinline
 	preload="metadata"
-	poster="/api/video/{task.id}/thumbnail"
+	poster="/api/videos/{task.id}/thumbnail"
 	onerror={() => (failed = true)}
 ></video>
 <Timeline taskId={task.id} {time} duration={duration || 0} onseek={seek} />

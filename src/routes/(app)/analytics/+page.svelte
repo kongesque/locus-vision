@@ -1,23 +1,23 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import { Action } from '$lib/action.svelte';
+	import { Action } from '#lib/action.svelte.ts';
 	import {
 		averageDwell,
 		formatHour,
+		type HeatmapGrid,
 		type HourRow,
 		type PeakHours,
 		type Report
-	} from '$lib/analytics';
-	import { api, apiResponse, errorMessage } from '$lib/api';
-	import Heatmap from '$lib/components/analytics/heatmap.svelte';
-	import HoursChart from '$lib/components/analytics/hours-chart.svelte';
-	import Empty from '$lib/components/empty.svelte';
-	import Page from '$lib/components/page.svelte';
-	import Stat from '$lib/components/stat.svelte';
-	import { downloadText } from '$lib/download';
-	import { formatDate, formatDuration } from '$lib/format';
-	import type { Camera, Point } from '$lib/types';
-	import { parseZones } from '$lib/zones';
+	} from '#lib/analytics.ts';
+	import { api, apiResponse, errorMessage } from '#lib/api.ts';
+	import Heatmap from '#lib/components/analytics/heatmap.svelte';
+	import HoursChart from '#lib/components/analytics/hours-chart.svelte';
+	import Empty from '#lib/components/empty.svelte';
+	import Page from '#lib/components/page.svelte';
+	import Stat from '#lib/components/stat.svelte';
+	import { downloadText } from '#lib/download.ts';
+	import { formatDate, formatDuration } from '#lib/format.ts';
+	import type { Camera } from '#lib/types.ts';
 	import { onMount } from 'svelte';
 
 	const PERIODS = [
@@ -26,6 +26,7 @@
 		{ hours: 24 * 30, label: 'Last 30 days' }
 	];
 	const MAX_ROWS = 50;
+	const DIRECTIONS = { in: 'A to B', out: 'B to A' };
 
 	let cameras = $state.raw<Camera[]>();
 	let cameraId = $state('');
@@ -65,10 +66,10 @@
 		Promise.all([
 			api<{ data: HourRow[] }>(`/api/analytics/export?${range}`),
 			api<PeakHours>(`/api/analytics/peak-hours?${range}`),
-			api<{ points: Point[] }>(`/api/analytics/heatmap?${range}`)
+			api<HeatmapGrid>(`/api/analytics/heatmap?${range}`)
 		])
-			.then(([{ data: rows }, peak, { points }]) => {
-				if (isCurrent) report = { rows, peak, points };
+			.then(([{ data: rows }, peak, heatmap]) => {
+				if (isCurrent) report = { rows, peak, heatmap };
 			})
 			.catch((e) => {
 				if (isCurrent) error = errorMessage(e);
@@ -109,7 +110,7 @@
 			<p>Visits to the zones of your <a class="link" href="/livestream">cameras</a> appear here.</p>
 		</Empty>
 	{:else if report}
-		{@const { rows, peak, points } = report}
+		{const { rows, peak, heatmap } = $derived(report)}
 		<div class="grid gap-4 sm:grid-cols-3">
 			<Stat label="Visits to zones" value={peak.total_events.toLocaleString()} />
 			<Stat
@@ -124,7 +125,7 @@
 				{#if rows.length > 0}
 					<section>
 						<div class="row mb-2">
-							<h2 class="section-title">Visits by zone and hour</h2>
+							<h2 class="section-title">Zones and lines by hour</h2>
 							<div class="flex">
 								<button class="btn btn-quiet" disabled={save.busy} onclick={() => download('csv')}>
 									Download CSV
@@ -140,17 +141,21 @@
 									<tr>
 										<th>Hour</th>
 										<th>Zone</th>
-										<th class="number">Visits</th>
+										<th class="number">Count</th>
 										<th class="number">Average time</th>
 									</tr>
 								</thead>
 								<tbody>
-									{#each rows.slice(0, MAX_ROWS) as row (`${row.bucket} ${row.zone_id}`)}
+									{#each rows.slice(0, MAX_ROWS) as row (`${row.bucket} ${row.zone_id} ${row.direction}`)}
 										<tr>
 											<td class="whitespace-nowrap">{formatDate(new Date(row.bucket))}</td>
-											<td class="wrap-anywhere">{row.zone}</td>
+											<td class="wrap-anywhere">
+												{row.zone}{row.direction ? `, ${DIRECTIONS[row.direction]}` : ''}
+											</td>
 											<td class="number">{row.visits.toLocaleString()}</td>
-											<td class="number whitespace-nowrap">{formatDuration(row.avg_dwell_time)}</td>
+											<td class="number whitespace-nowrap">
+												{row.avg_dwell_time === null ? '' : formatDuration(row.avg_dwell_time)}
+											</td>
 										</tr>
 									{/each}
 								</tbody>
@@ -164,7 +169,7 @@
 					</section>
 				{/if}
 			</div>
-			<Heatmap {points} zones={parseZones(camera?.zones)} />
+			<Heatmap grid={heatmap} zones={camera?.zones ?? []} />
 		</div>
 	{:else if !error}
 		<p class="text-muted-foreground">Loading</p>

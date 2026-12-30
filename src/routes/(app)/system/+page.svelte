@@ -1,10 +1,10 @@
 <script lang="ts">
-	import { api } from '$lib/api';
-	import Page from '$lib/components/page.svelte';
-	import Stat from '$lib/components/stat.svelte';
-	import { formatMb, plural } from '$lib/format';
-	import { Polled } from '$lib/polled.svelte';
-	import type { SystemStats } from '$lib/types';
+	import { api } from '#lib/api.ts';
+	import Page from '#lib/components/page.svelte';
+	import Stat from '#lib/components/stat.svelte';
+	import { formatMb, plural } from '#lib/format.ts';
+	import { Polled } from '#lib/polled.svelte.ts';
+	import type { SystemStats } from '#lib/types.ts';
 
 	const polled = new Polled(() => api<SystemStats>('/api/system/stats'), 5000);
 </script>
@@ -13,13 +13,11 @@
 	{#if polled.error}<p class="notice notice-danger" role="alert">{polled.error}</p>{/if}
 
 	{#if polled.data}
-		{@const { system, storage, detector, cameras } = polled.data}
-		{@const folders = [
+		{const { system, storage, detector, cameras } = $derived(polled.data)}
+		{const folders = $derived([
 			['Videos', formatMb(storage.videos.size_gb * 1024)],
-			['Settings and events', formatMb(storage.database.size_mb)],
-			['Analytics', formatMb(storage.duckdb.size_mb)],
-			['Archived analytics', formatMb(storage.archives.size_mb)]
-		]}
+			['Settings, events and analytics', formatMb(storage.database.size_mb)]
+		])}
 		<div class="grid grid-cols-2 gap-4 lg:grid-cols-4">
 			<Stat
 				label="Processor"
