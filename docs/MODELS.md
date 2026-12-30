@@ -24,10 +24,10 @@ If you downloaded a file ending in `_int8` before, delete it in **Settings > Mod
 Upload an `.onnx` file with a YOLOv8, YOLO11 or YOLO26 detection model. Export it like this:
 
 ```sh
-yolo export model=best.pt format=onnx
+yolo export model=best.pt format=onnx dynamic=True
 ```
 
-For YOLO26, add `end2end=False`.
+For YOLO26, add `end2end=False`. With `dynamic=True` the app can look at a part of a picture, which saves a lot of work. Models with one fixed size work too. `imgsz=288,480` sets the size for a whole picture.
 
 The app reads the class names from the file. It rejects files it cannot use, such as models with built-in NMS, YOLOv5, segmentation and FP16 models.
 
@@ -38,5 +38,9 @@ To make an INT8 version, see [quantize_model.py](../backend/scripts/quantize_mod
 For maintainers: upload both files and add the model to `CATALOG` in [model_manager.py](../backend/services/model_manager.py).
 
 ```sh
+yolo export model=yolo26s.pt format=onnx imgsz=288,480 end2end=False dynamic=True
+python scripts/quantize_model.py yolo26s.onnx photos/ <name>.onnx
 gh release upload models-v2 <name>.onnx <name>-arm.onnx
 ```
+
+The sizes of the ready models are `288,480`, `384,640` and `640`. The photos are 200 pictures of COCO train2017.

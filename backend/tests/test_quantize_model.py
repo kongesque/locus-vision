@@ -4,6 +4,7 @@ import cv2
 import numpy as np
 import onnx
 import onnxruntime as ort
+import pytest
 from onnx import TensorProto, helper, numpy_helper
 
 from scripts import quantize_model
@@ -78,7 +79,8 @@ def test_int8_model_gives_the_same_boxes_and_scores(tmp_path, monkeypatch):
         assert weights and all(w.data_type == kind for w in weights)
 
 
-def test_faster_nodes_give_the_same_result():
+@pytest.mark.parametrize("size", [(4, 6), ("height", "width")])
+def test_faster_nodes_give_the_same_result(size):
     rng = np.random.default_rng(3)
     x = rng.random((1, 8, 4, 6), dtype=np.float32)
     nodes = [
@@ -89,7 +91,7 @@ def test_faster_nodes_give_the_same_result():
         numpy_helper.from_array(np.array([3, 5]), "sizes"),
         numpy_helper.from_array(np.array([1, 1, 2, 2], np.float32), "scales"),
     ]
-    shapes = {"x": x.shape, "y": (1, 5, 8, 12), "half": (1, 5, 4, 6)}
+    shapes = {"x": (1, 8, *size), "y": (1, 5, None, None), "half": (1, 5, *size)}
     x_info, y_info, half_info = (
         helper.make_tensor_value_info(name, TensorProto.FLOAT, shape)
         for name, shape in shapes.items()

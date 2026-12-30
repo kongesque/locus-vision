@@ -93,14 +93,18 @@ All settings are in [.env.example](.env.example). The API docs are at <http://lo
 
 ## Speed on a Raspberry Pi 5
 
-One 1080p camera, with detection, tracking, counting and someone who watches:
+The app looks only at the parts of a picture where something changed, so a quiet camera needs little. With 1080p cameras and the default model:
 
-| Model                           | FPS |
-| ------------------------------- | --: |
-| YOLO26 Small, the default       |  16 |
-| YOLO26 Small, for small objects |  10 |
+| Scene                       | Cameras | Looks per second, each | Processor |
+| --------------------------- | ------: | ---------------------: | --------: |
+| Quiet, one person at a time |       1 |                      7 |        8% |
+| Quiet                       |       4 |                      6 |       42% |
+| Normal, a few people        |       1 |                     12 |       27% |
+| Normal                      |       4 |                      6 |       85% |
+| Busy, 20 to 40 people       |       1 |                     12 |       42% |
+| Busy                        |       2 |                      9 |       77% |
 
-Two cameras get 9 FPS each with the default. One camera uses about 250 MB of memory. All cameras and videos share the processor. For more speed, use the smaller second stream that most cameras have, and lower the FPS setting of a camera. More numbers: [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
+All cameras and videos share the processor. For more speed, use the smaller second stream that most cameras have, and lower the FPS setting of a camera. More numbers: [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
 
 ## Limits
 

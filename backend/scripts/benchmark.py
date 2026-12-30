@@ -15,14 +15,14 @@ import cv2
 import numpy as np
 
 from config import settings
-from services.analytics_engine import AnalyticsEngine
+from services.onnx_detector import get_detector
 
 WARMUP_SECONDS = 2
 SECONDS = 15
 
 
 def make_frames() -> list[np.ndarray]:
-    """1280 x 720 frames with moving shapes, so the detector runs for each one."""
+    """1280 x 720 frames with moving shapes."""
     background = cv2.resize(
         np.random.default_rng(1).integers(0, 255, (9, 16, 3), dtype=np.uint8), (1280, 720)
     )
@@ -36,8 +36,8 @@ def make_frames() -> list[np.ndarray]:
 
 
 def measure(name: str, frames: list[np.ndarray]) -> list[float]:
-    """Milliseconds per frame for detection, tracking and counting."""
-    engine = AnalyticsEngine(name)
+    """Milliseconds to look at a whole frame. A camera mostly looks at parts, which is faster."""
+    detector = get_detector(name)
     times: list[float] = []
     end = time.perf_counter() + WARMUP_SECONDS
     warm = False
@@ -45,7 +45,7 @@ def measure(name: str, frames: list[np.ndarray]) -> list[float]:
     while (now := time.perf_counter()) < end or not warm:
         if now >= end:
             warm, end, times = True, now + SECONDS, []
-        engine.process_frame(frames[i % len(frames)])
+        detector.detect(frames[i % len(frames)])
         times.append((time.perf_counter() - now) * 1000)
         i += 1
     return times
