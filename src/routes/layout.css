@@ -114,6 +114,7 @@
 	@media (prefers-reduced-motion: reduce) {
 		* {
 			transition: none !important;
+			animation: none !important;
 		}
 	}
 }
@@ -134,9 +135,9 @@
 
 	/* The top line of a pane. All of them have the same height. */
 	.bar {
-		@apply flex h-12 shrink-0 items-center gap-1 border-b px-4 md:px-5;
+		@apply flex h-14 shrink-0 items-center gap-1 border-b px-4 md:h-12 md:px-5;
 		/* The text ends where the content ends. */
-		& > :is(.btn-quiet, .input-quiet):last-child {
+		& > :is(.btn-quiet, .input-quiet):is(:last-child, :has(+ .menu:last-child)) {
 			@apply -mr-2;
 		}
 	}
@@ -148,7 +149,7 @@
 	}
 
 	.btn {
-		@apply inline-flex h-9 shrink-0 items-center justify-center gap-2 rounded-md border px-3 font-medium whitespace-nowrap hover:bg-muted md:h-8;
+		@apply inline-flex h-9 shrink-0 items-center justify-center gap-2 rounded-md border border-input/45 px-3 font-medium whitespace-nowrap hover:bg-muted md:h-8;
 		&:disabled {
 			@apply pointer-events-none opacity-45;
 		}
@@ -217,9 +218,9 @@
 	}
 	/* Radio buttons side by side, one is selected */
 	.segments {
-		@apply inline-flex rounded-md border p-0.5;
+		@apply inline-flex h-9 rounded-md border p-0.5 md:h-8;
 		& label {
-			@apply flex h-8 items-center rounded-md px-3 text-muted-foreground hover:text-foreground;
+			@apply flex h-full items-center rounded-sm px-3 text-muted-foreground hover:text-foreground;
 			&:has(:checked) {
 				@apply bg-muted text-foreground;
 			}
@@ -242,12 +243,15 @@
 	/* A setting: what it is on the left, the control on the right */
 	.setting {
 		@apply flex min-h-14 flex-wrap items-center justify-between gap-x-6 gap-y-2 border-b py-2.5;
-		& > :is(.btn, .input),
-		& .btn {
+		& .input,
+		& .btn:not(.btn-primary) {
 			@apply border-transparent bg-muted;
 		}
-		& .btn:hover {
-			@apply bg-muted text-foreground;
+		& .input:hover {
+			@apply border-input/50;
+		}
+		& .btn:not(.btn-primary):hover {
+			@apply bg-foreground/15 text-foreground;
 		}
 		& > .input {
 			@apply w-64 max-sm:w-full;
@@ -255,6 +259,10 @@
 		& .note {
 			@apply mt-0.5 block;
 		}
+	}
+	.settings > .setting:last-child,
+	.settings > form:last-child > .setting:last-child {
+		@apply border-b-0;
 	}
 	.switch {
 		appearance: none;
@@ -280,7 +288,7 @@
 			@apply h-8 border-b px-3 text-xs font-normal whitespace-nowrap text-muted-foreground;
 		}
 		& td {
-			@apply h-10 px-3 py-1;
+			@apply h-10 px-3 py-2;
 		}
 		& :is(th, td):first-child {
 			@apply pl-0;
@@ -300,7 +308,7 @@
 	}
 	/* Opens below the bar, at the right end. */
 	.menu {
-		@apply fixed inset-auto top-12 right-2 m-0 min-w-44 rounded-lg border bg-surface p-1 text-foreground lg:right-86;
+		@apply fixed inset-auto top-14 right-2 m-0 min-w-44 rounded-lg border bg-surface p-1 text-foreground md:top-12 lg:right-86;
 		box-shadow: 0 8px 24px rgb(0 0 0 / 0.25);
 		& :is(a, button) {
 			@apply flex h-11 w-full items-center rounded-md px-2.5 hover:bg-muted md:pointer-fine:h-8;
@@ -314,10 +322,15 @@
 	@media (width < 48rem), (pointer: coarse) {
 		.btn,
 		.input,
-		.segments label,
 		.check,
 		summary {
 			min-height: 2.75rem;
+		}
+		.segments {
+			height: auto;
+		}
+		.segments label {
+			min-height: 2.5rem;
 		}
 		.btn-icon {
 			min-width: 2.75rem;

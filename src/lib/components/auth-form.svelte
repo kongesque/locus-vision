@@ -53,17 +53,23 @@
 		{#if isNew}
 			<label class="field">
 				Name
-				<input class="input h-10!" bind:value={name} autocomplete="name" required />
+				<input class="input md:h-10" bind:value={name} autocomplete="name" required />
 			</label>
 		{/if}
 		<label class="field">
 			Email
-			<input class="input h-10!" type="email" bind:value={email} autocomplete="username" required />
+			<input
+				class="input md:h-10"
+				type="email"
+				bind:value={email}
+				autocomplete="username"
+				required
+			/>
 		</label>
 		<label class="field">
 			Password
 			<input
-				class="input h-10!"
+				class="input md:h-10"
 				type={showPassword ? 'text' : 'password'}
 				bind:value={password}
 				autocomplete={isNew ? 'new-password' : 'current-password'}
@@ -77,7 +83,7 @@
 			<input type="checkbox" bind:checked={showPassword} />
 			Show password
 		</label>
-		<button class="btn btn-primary h-10!" disabled={action.busy}>
+		<button class="btn btn-primary md:h-10" disabled={action.busy}>
 			{action.busy ? (isNew && !created ? 'Creating account…' : 'Signing in…') : button}
 		</button>
 	</form>
