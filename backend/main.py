@@ -94,5 +94,10 @@ if WEB_APP.exists():
 
 
 if __name__ == "__main__":
-    # The timeout ends open live streams, which would block the shutdown.
-    uvicorn.run(app, host=settings.host, port=settings.port, timeout_graceful_shutdown=1)
+    uvicorn.run(
+        app,
+        host=settings.host,
+        port=settings.port,
+        access_log=False,  # spares the SD card
+        timeout_graceful_shutdown=1,  # open live streams would block the shutdown
+    )

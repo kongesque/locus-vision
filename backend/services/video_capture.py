@@ -1,6 +1,7 @@
 """Live video sources (network streams and USB cameras) and JPEG pictures."""
 
 import fcntl
+import os
 import struct
 import threading
 import time
@@ -12,6 +13,10 @@ import numpy as np
 NETWORK_SCHEMES = ("rtsp://", "rtsps://", "http://", "https://")
 TIMEOUT_MS = 10_000
 MAX_AGE_SECONDS = 0.1
+
+# A camera that is off would fill the log with messages from OpenCV and FFmpeg.
+cv2.utils.logging.setLogLevel(cv2.utils.logging.LOG_LEVEL_ERROR)
+os.environ.setdefault("OPENCV_FFMPEG_LOGLEVEL", "8")  # fatal errors only
 
 
 def encode_jpeg(frame: np.ndarray, max_width: int = 1280) -> bytes:

@@ -24,6 +24,7 @@ This version is smaller, faster and more stable, above all on a Raspberry Pi. Af
 - Wrong-way crossings showed up twice in the event feed.
 - Result videos played slower than the original, and videos with an odd size failed.
 - Saving events could stop a camera for seconds.
+- The log no longer grows with every request and every try to reach a camera, which spares the SD card.
 - Large video uploads could fill the memory of a Raspberry Pi.
 - Heatmaps were only right for 640×480 cameras.
 - Model upload accepted files the app cannot read.

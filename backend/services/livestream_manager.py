@@ -110,6 +110,7 @@ class LiveStream:
     def _run(self) -> None:
         self._show_message("Connecting...")
         engine = None
+        logged = ""
         while not self._stop.is_set():
             try:
                 engine = engine or AnalyticsEngine(**self._engine_options)
@@ -120,7 +121,9 @@ class LiveStream:
                 logger.exception("Camera %s failed", self.id)
                 message = f"Error: {e}"
             if not self._stop.is_set():
-                logger.warning("Camera %s: %s Next try in %d s", self.id, message, RETRY_SECONDS)
+                if message != logged:  # once, a camera can be off for days
+                    logger.warning("Camera %s: %s", self.stats.name, message)
+                    logged = message
                 self._show_message(message)
                 self._stop.wait(RETRY_SECONDS)
         if engine:

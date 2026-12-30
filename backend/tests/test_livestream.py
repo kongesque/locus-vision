@@ -136,11 +136,14 @@ async def test_viewers_get_pictures_and_events(api, camera):
     await events.aclose()
 
 
-def test_unreachable_camera_shows_a_message(api, fake_model):
+def test_unreachable_camera_shows_a_message(api, fake_model, monkeypatch, caplog):
+    monkeypatch.setattr("services.livestream_manager.RETRY_SECONDS", 0.05)
     body = {"name": "Gone", "url": "http://127.0.0.1:9/x", "model_name": fake_model}
     stream = start(api, api.post("/api/cameras", json=body).json()["id"])
     message = _message_frame("No signal from the camera.")
     wait_until(lambda: stream.last_picture == message)
+    time.sleep(0.3)  # several tries, but one line in the log
+    assert caplog.text.count("No signal from the camera.") == 1
     started = time.monotonic()
     livestream_manager.stop(stream.id)
     assert time.monotonic() - started < 2
