@@ -8,7 +8,7 @@ This version is smaller, faster and more stable, above all on a Raspberry Pi. Af
 
 ### New
 
-- New models. YOLO26 Small INT8 is the default. On a Raspberry Pi 5 it runs at 13 FPS with a 1080p camera, and it finds more than YOLO11 Nano did at 6. The old INT8 files found nothing.
+- New models. YOLO26 Small INT8 is the default. On a Raspberry Pi 5 it runs at 16 FPS with a 1080p camera, and it finds more than YOLO11 Nano did at 6. The old INT8 files found nothing. There are files of their own for ARM processors, and the app downloads the right ones.
 - New cameras use up to 15 FPS, before 10.
 - One server on port 3000 for the web app and the API. Before, there were two, and the Raspberry Pi also needed Node. Other devices in your network can use it without setup. Port 8000 is no longer open, so change the address if you use Prometheus.
 - One SQLite database for everything. DuckDB and the Parquet archive are gone. Events and analytics are kept for 90 days.

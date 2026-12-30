@@ -37,7 +37,7 @@ docker compose up --build -d
 ```
 
 1. Open <http://localhost:3000>, or port 3000 at the address of your Raspberry Pi, and create the admin account.
-2. In **Settings > Models**, download **YOLO26 Small** (11 MB).
+2. In **Settings > Models**, download **YOLO26 Small** (10 MB).
 3. Add a camera or upload a video.
 
 <details>
@@ -97,10 +97,10 @@ One 1080p camera, with detection, tracking, counting and someone who watches:
 
 | Model                           | FPS |
 | ------------------------------- | --: |
-| YOLO26 Small, the default       |  13 |
-| YOLO26 Small, for small objects |   8 |
+| YOLO26 Small, the default       |  16 |
+| YOLO26 Small, for small objects |  10 |
 
-Two cameras get 7 FPS each with the default. One camera uses about 250 MB of memory. All cameras and videos share the processor. For more speed, use the smaller second stream that most cameras have, and lower the FPS setting of a camera. More numbers: [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
+Two cameras get 9 FPS each with the default. One camera uses about 250 MB of memory. All cameras and videos share the processor. For more speed, use the smaller second stream that most cameras have, and lower the FPS setting of a camera. More numbers: [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
 
 ## Limits
 
