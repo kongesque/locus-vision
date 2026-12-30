@@ -201,6 +201,8 @@ def test_viewers_get_pictures_and_events(api, camera):
         frames = stream.stats.total_frames
         wait_until(lambda: stream.stats.total_frames > frames + 5)
         assert not any(v.wanted_width for v in stream._viewers)
+        socket.send_text("large")  # the page is open again
+        assert receive_picture(socket).startswith(b"\xff\xd8")
         livestream_manager.stop(camera)
         with pytest.raises(WebSocketDisconnect):
             receive(socket, "none")
