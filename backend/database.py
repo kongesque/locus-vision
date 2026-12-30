@@ -65,6 +65,7 @@ CREATE TABLE IF NOT EXISTS cameras (
     status               TEXT    NOT NULL,
     zones                TEXT    NOT NULL,
     classes              TEXT    NOT NULL,
+    counting_since       REAL    NOT NULL, -- in this way, older counts are not comparable
     created_at           TEXT    NOT NULL DEFAULT (datetime('now'))
 );
 

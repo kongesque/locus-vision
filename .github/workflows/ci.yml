@@ -61,11 +61,14 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
+      - run: sudo timedatectl set-timezone Asia/Tokyo
       - run: docker compose up --build --detach
       - name: Check that it starts, stays up and stops
         run: |
           for i in $(seq 30); do curl -sf http://localhost:3000/api/health && break; sleep 1; done
           curl -sfL http://localhost:3000/ | grep -q '<html'
+          # The hours in Analytics need the time zone of the computer.
+          docker compose exec -T locusvision python -c 'import time; assert time.timezone == -9 * 3600'
           docker compose restart --timeout 10
           for i in $(seq 30); do curl -sf http://localhost:3000/api/health && exit 0; sleep 1; done
           exit 1

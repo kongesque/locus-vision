@@ -101,6 +101,85 @@ def test_the_newest_minutes_are_not_missing(api):
     assert get(api, "peak-hours", camera_id="cam1", **period)["missing"] == 0
 
 
+def add_watched(day: datetime, hours: int = 24, camera="cam1"):
+    first = int(day.timestamp() // 900)
+    with connect() as conn:
+        rows = [(camera, first + i, 900) for i in range(hours * 4)]
+        conn.executemany("INSERT INTO watched VALUES (?, ?, ?)", rows)
+
+
+@pytest.fixture
+def usual_camera(api):
+    """Counts of 20, 22, 18 and 24 in the past weeks, and a day off."""
+    camera = api.post("/api/cameras", json={"name": "Cam", "url": "rtsp://x"}).json()["id"]
+    with connect() as conn:
+        conn.execute("UPDATE cameras SET counting_since = 0")
+    yesterday = datetime.combine(datetime.now().date(), datetime.min.time()) - timedelta(days=1)
+    for week, count in enumerate((20, 22, 0, 18, 24), 1):
+        day = yesterday - timedelta(weeks=week)
+        add_visits(day.replace(hour=8), count // 2, camera)
+        add_visits(day.replace(hour=20), count // 2, camera)
+        add_watched(day, 24 if count else 20, camera)
+    add_watched(yesterday, 24, camera)
+    return camera, yesterday
+
+
+def test_usual(api, usual_camera):
+    camera, day = usual_camera
+
+    def usual(day=day):
+        params = {"camera_id": camera, "day": day.date().isoformat()}
+        return api.get("/api/analytics/usual", params=params).json()
+
+    result = usual()
+    assert (result["weeks"], result["usual"], result["unusual"]) == (4, 21, "fewer")
+    assert (result["hours"][8], result["hours"][9], result["until_hour"]) == (10.5, 0, 23)
+    add_visits(day.replace(hour=12), 25, camera)
+    assert usual()["unusual"] is None
+    add_visits(day.replace(hour=12), 25, camera)
+    assert usual()["unusual"] == "more"
+
+    # Not enough days, and a day without the camera
+    result = usual(day - timedelta(weeks=2))
+    assert (result["complete"], result["weeks"], result["usual"]) == (True, 2, None)
+    result = usual(day - timedelta(weeks=3))
+    assert (result["complete"], result["usual"]) == (False, None)
+    assert api.get("/api/analytics/usual?camera_id=x&day=2026-01-01").status_code == 404
+
+
+def test_today_is_compared_up_to_this_time(api, usual_camera, monkeypatch):
+    camera, yesterday = usual_camera
+
+    class Noon(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls.fromtimestamp(yesterday.replace(hour=20, minute=30).timestamp())
+
+    monkeypatch.setattr("routers.analytics.datetime", Noon)
+    for week in (1, 2, 4):
+        add_visits((yesterday - timedelta(weeks=week)).replace(hour=20, minute=45), 50, camera)
+        add_visits((yesterday - timedelta(weeks=week)).replace(hour=22), 7, camera)
+    params = {"camera_id": camera, "day": yesterday.date().isoformat()}
+    result = api.get("/api/analytics/usual", params=params).json()
+    assert (result["usual"], result["until_hour"]) == (21, 20)
+    assert (result["hours"][20], result["hours"][22]) == (10.5, 7)
+
+
+def test_comparison_starts_again_when_counting_changes(api):
+    zone = {"id": "z", "name": "Door", "points": [{"x": 0, "y": 0}, {"x": 1, "y": 1}]}
+    body = {"name": "Cam", "url": "rtsp://x", "zones": [zone]}
+    path = f"/api/cameras/{api.post('/api/cameras', json=body).json()['id']}"
+
+    def since(**change) -> float:
+        api.put(path, json=change)
+        return query("SELECT counting_since FROM cameras")[0][0]
+
+    first = since()
+    assert since(name="New", fps=5, zones=[{**zone, "name": "Gate", "max_objects": 3}]) == first
+    moved = since(zones=[{**zone, "points": [{"x": 0, "y": 0}, {"x": 1, "y": 0.5}]}])
+    assert since(small_objects=True) > moved > first
+
+
 def test_heatmap(api):
     camera = CameraHistory("cam1")
     now = DAY.timestamp()

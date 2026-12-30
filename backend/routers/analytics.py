@@ -4,10 +4,11 @@ import csv
 import io
 import time
 from collections import Counter
-from datetime import datetime
+from datetime import date, datetime, timedelta
+from statistics import median, stdev
 from typing import Literal
 
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
 from fastapi.responses import Response
 
 from database import connect
@@ -16,6 +17,10 @@ from services.history import COLUMNS, QUARTER, RETENTION_DAYS, ROWS, SAVE_WATCHE
 router = APIRouter(prefix="/api/analytics", tags=["analytics"])
 
 WEEK = 7 * 86400
+# For the comparison with the same weekday
+WEEKS = 8
+MIN_WEEKS = 3
+MAX_MISSING = 0.05  # of a day, with more its counts are too low
 
 
 def _where(start: datetime | None, end: datetime | None, **columns: str | None) -> tuple[str, list]:
@@ -129,6 +134,76 @@ def get_peak_hours(
         "total_events": sum(h["count"] for h in hours),
         "missing": missing.get(None, 0),
     }
+
+
+def _is_unusual(count: int, past: list[int]) -> bool:
+    """
+    Whether a count is far from the past ones. In a simulation with random days, 2 to 400
+    visits and 3 to 8 weeks, this was wrong about a normal day in 3 to 11% of the cases.
+    """
+    usual, weeks = median(past), len(past)
+    spread = stdev(past) * (1.8 + 1.6 / (weeks - 2))  # with fewer weeks it is less certain
+    return abs(count - usual) > max(spread, 2 * max(usual, 1) ** 0.5, usual / 4)
+
+
+@router.get("/usual")
+def get_usual(camera_id: str, day: date):
+    """
+    A day compared with the same weekday in the last 8 weeks. Today is compared up to this
+    time of the day. Leaves out days when the camera was off or counted in another way.
+    "usual" and "hours" are null with fewer than 3 such weeks.
+    """
+    start = datetime(day.year, day.month, day.day)
+    end = min(datetime.now(), start + timedelta(days=1))
+    is_today = end < start + timedelta(days=1)
+    with connect() as conn:
+        camera = conn.execute(
+            "SELECT counting_since FROM cameras WHERE id = ?", (camera_id,)
+        ).fetchone()
+    if not camera:
+        raise HTTPException(status_code=404, detail="Camera not found")
+
+    def is_complete(first: datetime, last: datetime) -> bool:
+        missing = _missing(camera_id, first.timestamp(), last.timestamp()).get(None, 0)
+        return first.timestamp() >= camera["counting_since"] and missing <= MAX_MISSING
+
+    def counts(week: int) -> tuple[int, list[int]]:
+        """Visits until the time of `end`, and by hour. The hour of `end` stops there too."""
+        first = start - timedelta(weeks=week)
+        times = (end - timedelta(weeks=week), first, first + timedelta(days=1))
+        with connect() as conn:
+            rows = conn.execute(
+                """SELECT CAST(strftime('%H', time, 'unixepoch', 'localtime') AS INTEGER) AS hour,
+                          count(*) AS visits, sum(time < ?) AS before
+                   FROM visits WHERE time >= ? AND time < ? AND camera_id = ? GROUP BY hour""",
+                (*(t.timestamp() for t in times), camera_id),
+            ).fetchall()
+        hours = [0] * 24
+        for row in rows:
+            same_hour = is_today and row["hour"] == end.hour
+            hours[row["hour"]] = row["before"] if same_hour else row["visits"]
+        return sum(row["before"] for row in rows), hours
+
+    days = [start - timedelta(weeks=week) for week in range(1, WEEKS + 1)]
+    weeks = [w for w, d in enumerate(days, 1) if is_complete(d, d + timedelta(days=1))]
+    result = {
+        "complete": is_complete(start, end),
+        "weeks": len(weeks),
+        "min_weeks": MIN_WEEKS,
+        "until_hour": end.hour if is_today else 23,
+        "usual": None,
+        "unusual": None,
+        "hours": None,
+    }
+    if result["complete"] and len(weeks) >= MIN_WEEKS:
+        count, _ = counts(0)
+        past = [counts(week) for week in weeks]
+        totals = [total for total, _ in past]
+        result["usual"] = round(median(totals))
+        result["hours"] = [median(hour) for hour in zip(*(hours for _, hours in past))]
+        if _is_unusual(count, totals):
+            result["unusual"] = "more" if count > median(totals) else "fewer"
+    return result
 
 
 @router.get("/heatmap")

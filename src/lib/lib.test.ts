@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { averageDwell } from './analytics.ts';
+import { averageDwell, usualText, type Usual } from './analytics.ts';
 import { errorDetail } from './api.ts';
 import { canEdit } from './permissions.ts';
 import type { Zone } from './types.ts';
@@ -35,4 +35,24 @@ it('nextColor takes the first color that is free', () => {
 	const zone = { id: 'a', name: 'A', type: 'polygon', points: [], classes: [], direction: 'both' };
 	const first = { ...zone, color: nextColor([]) } as Zone;
 	expect(nextColor([first])).not.toBe(first.color);
+});
+
+it('usualText', () => {
+	const usual: Usual = {
+		complete: true,
+		weeks: 4,
+		min_weeks: 3,
+		until_hour: 12,
+		usual: 45,
+		unusual: null,
+		hours: []
+	};
+	expect(usualText(usual, 'Friday', true)).toBe('A Friday usually has about 45 by now.');
+	expect(usualText({ ...usual, unusual: 'fewer' }, 'Friday', false)).toBe(
+		'Fewer than usual for a Friday, which has about 45.'
+	);
+	expect(usualText({ ...usual, weeks: 1, usual: null }, 'Friday', true)).toBe(
+		'Can be compared after 3 Fridays. So far: 1.'
+	);
+	expect(usualText({ ...usual, complete: false }, 'Friday', true)).toContain('Not compared');
 });

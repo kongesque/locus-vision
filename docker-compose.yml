@@ -5,6 +5,7 @@ services:
       - '3000:3000'
     volumes:
       - locusvision-data:/app/backend/data
+      - /etc/localtime:/etc/localtime:ro # the time zone, for the hours in Analytics
       - /dev:/dev # USB cameras, also when they are plugged in later
     device_cgroup_rules:
       - 'c 81:* rmw' # video4linux devices
