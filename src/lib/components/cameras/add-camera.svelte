@@ -22,6 +22,7 @@
 	let url = $state('');
 	/** The address in the preview */
 	let tested = $state('');
+	let attempt = $state(0);
 	const search = new Action();
 	const save = new Action();
 
@@ -82,7 +83,7 @@
 					<input
 						class="input"
 						bind:value={url}
-						placeholder="rtsp://user:password@192.168.1.10/stream"
+						placeholder="rtsp://192.168.1.10/stream"
 						autocapitalize="off"
 						spellcheck="false"
 						required
@@ -92,15 +93,18 @@
 					type="button"
 					class="btn"
 					disabled={!url.trim()}
-					onclick={() => (tested = url.trim())}
+					onclick={() => {
+						tested = url.trim();
+						attempt++;
+					}}
 				>
-					Test
+					Preview
 				</button>
 			</div>
 		{/if}
-		{#if preview}
+		{#if preview && (source !== NETWORK || url.trim() === tested)}
 			<div class="screen relative aspect-video">
-				{#key preview}
+				{#key `${preview}:${attempt}`}
 					<LivePicture
 						path="/api/cameras/preview?source={encodeURIComponent(preview)}"
 						alt="Preview"

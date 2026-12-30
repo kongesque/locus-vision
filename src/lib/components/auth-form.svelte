@@ -22,7 +22,7 @@
 	let password = $state('');
 	let showPassword = $state(false);
 	/** Signing in can fail after the account was created. */
-	let created = false;
+	let created = $state(false);
 
 	function submit(e: SubmitEvent) {
 		e.preventDefault();
@@ -41,7 +41,7 @@
 	<title>{title} · Locus</title>
 </svelte:head>
 
-<main class="mx-auto flex min-h-svh max-w-sm flex-col justify-center gap-6 p-6">
+<main class="mx-auto flex min-h-svh max-w-sm flex-col justify-center gap-6 px-6 py-12">
 	<Logo class="size-8" />
 	<div>
 		<h1 class="page-title">{title}</h1>
@@ -53,30 +53,33 @@
 		{#if isNew}
 			<label class="field">
 				Name
-				<input class="input" bind:value={name} autocomplete="name" required />
+				<input class="input h-10!" bind:value={name} autocomplete="name" required />
 			</label>
 		{/if}
 		<label class="field">
 			Email
-			<input class="input" type="email" bind:value={email} autocomplete="username" required />
+			<input class="input h-10!" type="email" bind:value={email} autocomplete="username" required />
 		</label>
 		<label class="field">
 			Password
 			<input
-				class="input"
+				class="input h-10!"
 				type={showPassword ? 'text' : 'password'}
 				bind:value={password}
 				autocomplete={isNew ? 'new-password' : 'current-password'}
 				minlength={isNew ? 8 : undefined}
+				aria-describedby={isNew ? 'password-note' : undefined}
 				required
 			/>
-			{#if isNew}<span class="note">At least 8 characters</span>{/if}
 		</label>
+		{#if isNew}<p id="password-note" class="note -mt-2">At least 8 characters</p>{/if}
 		<label class="check">
 			<input type="checkbox" bind:checked={showPassword} />
 			Show password
 		</label>
-		<button class="btn btn-primary" disabled={action.busy}>{button}</button>
+		<button class="btn btn-primary h-10!" disabled={action.busy}>
+			{action.busy ? (isNew && !created ? 'Creating account…' : 'Signing in…') : button}
+		</button>
 	</form>
 
 	{@render footer?.()}

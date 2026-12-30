@@ -1,28 +1,5 @@
 @import 'tailwindcss';
 
-/*
- * Design rules
- *
- * Theme     Dark is the default and the one to design in. Light is a choice in the settings.
- * Surface   Three levels: background, surface (dialogs, menus), muted (hover, selected).
- *           Parts are separated by a 1 px line or by space. No shadow, no gradient.
- * Text      14 px. Page title 20 px, section title 14 px, large number 24 px. Notes are 12 px.
- *           Weight is 400 or 500. Less important text is muted. Color is not used for order.
- *           Sentence case. No subtitle that repeats the title. Numbers have equal widths.
- * Color     The main button is the text color. The accent is only for focus, progress and charts.
- *           Status colors (success, warning, danger) always stand next to a word, see status.svelte.
- *           Zones have their own colors, see src/lib/zones.ts.
- * Spacing   Steps of 4 px. 24 px between sections, 12 to 16 px inside. Page 16 px, on desktop 32 px.
- * Radius    8 px for controls, 12 px for cards, pictures and dialogs.
- * Buttons   One .btn-primary in a view. Everything else is .btn, or .btn-quiet next to the content.
- *           .btn-danger only in the dialog that confirms. Buttons with only an icon have a label.
- * Picture   The camera or video is the largest thing on its page. Controls are below or beside it.
- * Page      page.svelte: title, state, actions on the right, then the content.
- * Data      .card for one thing, .table for many, stat.svelte for a single number.
- * States    Nothing there: empty.svelte says what to do. Loading: the word "Loading". Error: .notice-danger.
- * Motion    120 ms for hover, focus and opening. Nothing else moves, except live data.
- */
-
 @font-face {
 	font-family: Figtree;
 	font-weight: 300 900;
@@ -46,13 +23,13 @@
 /* src/app.html has the background colors too. */
 :root {
 	color-scheme: dark;
-	--background: #0b0b0b;
-	--surface: #141414;
-	--muted: #1e1e1e;
-	--foreground: #ededed;
-	--muted-foreground: #a1a1a1;
+	--background: #111110;
+	--surface: #191918;
+	--muted: #272726;
+	--foreground: #f0f0ed;
+	--muted-foreground: #ababaa;
 	--border: rgb(255 255 255 / 0.1);
-	--input: rgb(255 255 255 / 0.22);
+	--input: #626260;
 	--accent: #8db4e6;
 	--success: #6cc495;
 	--warning: #dcae5f;
@@ -60,13 +37,13 @@
 }
 :root.light {
 	color-scheme: light;
-	--background: #ffffff;
+	--background: #fafaf9;
 	--surface: #ffffff;
-	--muted: #f2f2f2;
+	--muted: #eeefec;
 	--foreground: #171717;
 	--muted-foreground: #636363;
 	--border: rgb(0 0 0 / 0.1);
-	--input: rgb(0 0 0 / 0.28);
+	--input: #8a8a86;
 	--accent: #2f66a8;
 	--success: #1f7a4d;
 	--warning: #8f5f0a;
@@ -93,6 +70,9 @@
 	* {
 		@apply border-border;
 	}
+	html {
+		@apply max-md:scroll-pt-14;
+	}
 	body {
 		@apply bg-background text-sm text-foreground tabular-nums antialiased;
 		accent-color: var(--foreground);
@@ -117,10 +97,10 @@
 
 @layer components {
 	.page-title {
-		@apply text-xl leading-7 font-medium tracking-tight;
+		@apply text-2xl leading-tight font-semibold tracking-tight;
 	}
 	.section-title {
-		@apply font-medium;
+		@apply text-[0.9375rem] font-semibold;
 	}
 	.note {
 		@apply text-xs font-normal text-muted-foreground;
@@ -145,10 +125,10 @@
 		@apply border-danger bg-danger text-background hover:bg-danger/85;
 	}
 	.btn-quiet {
-		@apply h-8 border-transparent px-2 font-normal text-muted-foreground hover:text-foreground;
+		@apply border-transparent px-2 font-normal text-muted-foreground hover:text-foreground;
 	}
 	.btn-icon {
-		@apply w-8 px-0;
+		@apply w-9 px-0;
 	}
 
 	/* 16 px on phones, because Safari zooms in on smaller ones. */
@@ -169,7 +149,7 @@
 	}
 	input[type='range'] {
 		appearance: none;
-		@apply h-5 w-full bg-transparent;
+		@apply h-6 w-full bg-transparent;
 		&::-webkit-slider-runnable-track {
 			@apply h-0.5 rounded-full bg-input;
 		}
@@ -190,13 +170,13 @@
 	}
 	/* A label with its checkbox in front of it */
 	.check {
-		@apply flex items-center gap-2;
+		@apply flex min-h-6 items-center gap-2;
 	}
 	/* Radio buttons side by side, one is selected */
 	.segments {
 		@apply inline-flex rounded-lg border p-0.5;
 		& label {
-			@apply flex h-7 items-center rounded-md px-3 text-muted-foreground transition-colors hover:text-foreground;
+			@apply flex h-8 items-center rounded-md px-3 text-muted-foreground transition-colors hover:text-foreground;
 			&:has(:checked) {
 				@apply bg-muted text-foreground;
 			}
@@ -226,7 +206,7 @@
 	.table {
 		@apply w-full text-left;
 		& th {
-			@apply h-9 px-3 text-xs font-normal whitespace-nowrap text-muted-foreground sm:px-4;
+			@apply h-9 px-3 text-xs font-medium whitespace-nowrap text-muted-foreground sm:px-4;
 		}
 		& td {
 			@apply h-11 border-t px-3 py-1.5 sm:px-4;
@@ -243,7 +223,22 @@
 	}
 	/* Black area for a camera picture or a video */
 	.screen {
-		@apply overflow-hidden rounded-xl bg-black text-neutral-400 outline outline-border;
+		@apply overflow-hidden rounded-xl bg-black text-neutral-400 ring-1 ring-border;
+	}
+
+	@media (pointer: coarse) {
+		.btn,
+		.input,
+		.segments label,
+		.check {
+			min-height: 2.75rem;
+		}
+		.btn-icon {
+			min-width: 2.75rem;
+		}
+		input[type='range'] {
+			height: 2.75rem;
+		}
 	}
 
 	dialog {

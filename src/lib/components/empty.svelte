@@ -5,7 +5,7 @@
 	let { text, children }: { text: string; children?: Snippet } = $props();
 </script>
 
-<div class="card grid justify-items-center gap-1 py-16 text-center text-muted-foreground">
-	<p class="text-foreground">{text}</p>
+<div class="grid gap-1 rounded-xl border bg-surface px-4 py-5 text-muted-foreground">
+	<p class="font-medium text-foreground">{text}</p>
 	{@render children?.()}
 </div>

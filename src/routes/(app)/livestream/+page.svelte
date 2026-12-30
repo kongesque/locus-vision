@@ -14,8 +14,10 @@
 	/** Browsers open 6 connections to a server. Two stay free for everything else. */
 	const MAX_LIVE = 4;
 	const COLUMNS_KEY = 'camera-columns';
+	const COLUMNS = [1, 2, 3, 4, 5, 6];
+	const savedColumns = Number(localStorage.getItem(COLUMNS_KEY));
 
-	let columns = $state(Number(localStorage.getItem(COLUMNS_KEY)) || 3);
+	let columns = $state(COLUMNS.includes(savedColumns) ? savedColumns : 3);
 	let grid = $state<HTMLElement>();
 	let adding = $state(page.url.searchParams.has('add'));
 
@@ -34,14 +36,14 @@
 <Page title="Cameras">
 	{#snippet actions()}
 		{#if cameras.length > 0}
-			<label class="hidden items-center gap-2 text-muted-foreground md:flex">
+			<label class="hidden items-center gap-2 text-muted-foreground lg:flex">
 				Columns
 				<select
 					class="input w-auto"
 					bind:value={columns}
 					onchange={() => localStorage.setItem(COLUMNS_KEY, String(columns))}
 				>
-					{#each [1, 2, 3, 4, 5, 6] as count (count)}
+					{#each COLUMNS as count (count)}
 						<option value={count}>{count}</option>
 					{/each}
 				</select>
@@ -60,8 +62,11 @@
 	{#if cameras.length > 0}
 		<div
 			bind:this={grid}
-			class="grid auto-rows-min gap-4 bg-background md:grid-cols-[repeat(var(--columns),minmax(0,1fr))] [&:fullscreen]:overflow-y-auto [&:fullscreen]:p-4"
-			style:--columns={columns}
+			class={[
+				'fullscreen:overflow-y-auto fullscreen:p-4 grid auto-rows-min grid-cols-1 gap-5 bg-background md:grid-cols-[repeat(min(2,var(--columns)),minmax(0,1fr))] lg:grid-cols-[repeat(var(--columns),minmax(0,1fr))]',
+				cameras.length === 1 && 'fullscreen:max-w-none max-w-4xl'
+			]}
+			style:--columns={Math.min(columns, cameras.length)}
 		>
 			<!-- Pictures do not continue by themselves after the server was away. -->
 			{#each cameras as camera, i (camera.id)}
@@ -86,7 +91,7 @@
 			<ul class="list">
 				{#each drafts as camera (camera.id)}
 					<li class="row px-4 py-2.5">
-						{camera.name}
+						<span class="min-w-0 wrap-anywhere">{camera.name}</span>
 						<a class="link" href="/create/{camera.id}">Finish setup</a>
 					</li>
 				{/each}

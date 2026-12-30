@@ -22,6 +22,7 @@
 		]);
 		return {
 			cameras: cameras.filter((c) => c.status !== 'draft'),
+			drafts: cameras.filter((c) => c.status === 'draft'),
 			videos,
 			fps: new Map(stats.cameras.map((c) => [c.id, c.fps])),
 			disk: stats.storage.total
@@ -31,11 +32,20 @@
 </script>
 
 <Page title="Overview">
+	{#snippet actions()}
+		{#if editable && polled.data}
+			{#if polled.data.cameras.length === 0 && polled.data.drafts.length === 1}
+				<a class="btn btn-primary" href="/create/{polled.data.drafts[0].id}">Finish camera setup</a>
+			{:else}
+				<a class="btn btn-primary" href="/livestream?add">Add camera</a>
+			{/if}
+		{/if}
+	{/snippet}
 	{#if polled.error}<p class="notice notice-danger" role="alert">{polled.error}</p>{/if}
 	{#if editable}<ModelMissing />{/if}
 
 	{#if polled.data}
-		{const { cameras, videos, fps, disk } = $derived(polled.data)}
+		{const { cameras, drafts, videos, fps, disk } = $derived(polled.data)}
 		{const waiting = $derived(
 			videos.filter((v) => v.status !== 'completed' && v.status !== 'failed').length
 		)}
@@ -45,10 +55,15 @@
 			</p>
 		{/if}
 
-		<section>
+		<section class="w-full max-w-5xl">
 			<div class="row mb-2">
 				<h2 class="section-title">Cameras</h2>
-				{#if editable}<a class="link" href="/livestream?add">Add camera</a>{/if}
+				{#if cameras.length || (editable && drafts.length)}<a
+						class="btn btn-quiet -mr-2"
+						href="/livestream"
+					>
+						All cameras
+					</a>{/if}
 			</div>
 			{#if cameras.length > 0}
 				<ul class="list">
@@ -59,7 +74,7 @@
 								{camera.name}
 							</a>
 							{#if speed}
-								<Status kind="success">Running, {speed.toFixed(1)} fps</Status>
+								<Status kind="success">Live · {speed.toFixed(1)} fps</Status>
 							{:else if speed === 0}
 								<Status kind="warning">Connecting</Status>
 							{:else}
@@ -69,11 +84,19 @@
 					{/each}
 				</ul>
 			{:else}
-				<Empty text="No cameras yet" />
+				{#if editable && drafts.length}
+					<Empty
+						text={drafts.length === 1
+							? 'Camera setup is incomplete'
+							: 'Cameras are waiting for setup'}
+					/>
+				{:else}
+					<Empty text="No cameras yet" />
+				{/if}
 			{/if}
 		</section>
 
-		<section>
+		<section class="w-full max-w-5xl">
 			<div class="row mb-2">
 				<h2 class="section-title">Recent videos</h2>
 				<a class="link" href="/video-analytics">
