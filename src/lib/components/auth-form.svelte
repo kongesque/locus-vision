@@ -42,9 +42,7 @@
 </svelte:head>
 
 <main class="mx-auto flex min-h-svh max-w-sm flex-col justify-center gap-6 px-6 py-16">
-	<span class="absolute top-3.5 left-[18px] flex items-center gap-2.5 font-semibold">
-		<Logo class="size-5" />Locus
-	</span>
+	<Logo class="absolute top-3.5 left-4.5 size-5" />
 	<div>
 		<h1 class="page-title">{title}</h1>
 		{#if note}<p class="mt-1 text-muted-foreground">{note}</p>{/if}

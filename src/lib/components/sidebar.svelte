@@ -88,9 +88,8 @@
 >
 	<div class="flex h-12 shrink-0 items-center gap-2.5 pr-2 pl-4.5">
 		<Logo class={['size-5 shrink-0', !open && 'lg:hidden']} />
-		{#if open}<span class="flex-1 font-semibold max-lg:hidden">Locus</span>{/if}
 		<button
-			class={['btn btn-quiet btn-icon max-lg:hidden', !open && '-ml-2.5']}
+			class={['btn btn-quiet btn-icon max-lg:hidden', open ? 'ml-auto' : '-ml-2.5']}
 			onclick={toggle}
 			aria-expanded={open}
 			aria-label="Sidebar"
@@ -124,9 +123,8 @@
 	aria-label="Menu"
 	onclick={(e) => e.target === menu && menu.close()}
 >
-	<div class="flex h-12 items-center gap-2.5 pr-2 pl-4.5 font-semibold">
+	<div class="flex h-12 items-center justify-between pr-2 pl-4.5">
 		<Logo class="size-5" />
-		<span class="flex-1">Locus</span>
 		<button
 			class="btn btn-quiet btn-icon"
 			aria-label="Close the menu"
