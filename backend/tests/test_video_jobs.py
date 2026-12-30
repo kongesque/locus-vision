@@ -30,10 +30,11 @@ def test_process_a_video(api, fake_model, tmp_path):
 
     task = run_next(api, task_id)
     assert (task["status"], task["progress"], task["error_message"]) == ("completed", 100, None)
-    assert (task["duration"], task["total_count"]) == ("00:00:02", 1)
+    assert task["duration"] == "00:00:02"
     assert task["zone_counts"] == {"z": 1}
 
     data = api.get(f"/api/videos/{task_id}/data").json()
+    assert data["frames"][-1]["counts"] == {"z": 1}
     assert len(data["frames"]) == pytest.approx(24, abs=1) and data["fps"] == 12
     assert data["frames"][1]["timestamp"] == pytest.approx(1 / 12, abs=0.04)
     assert data["frames"][0]["boxes"][0]["label"] == "car"

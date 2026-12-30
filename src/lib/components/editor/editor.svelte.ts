@@ -1,5 +1,5 @@
 import type { Point, Zone } from '#lib/types.ts';
-import { nextColor } from '#lib/zones.ts';
+import { nextColor, USUAL_CLASSES } from '#lib/zones.ts';
 
 const MAX_UNDO = 50;
 
@@ -25,6 +25,8 @@ function newId(): string {
 /** The zones that are being drawn, with undo. Zone arrays are replaced, never changed. */
 export class ZoneEditor {
 	zones = $state.raw<Zone[]>([]);
+	/** Objects to count in a new zone */
+	classes = $state.raw(USUAL_CLASSES);
 	selectedId = $state<string | null>(null);
 	tool = $state<Zone['type']>('polygon');
 	draft = $state.raw<Point[]>([]);
@@ -89,7 +91,7 @@ export class ZoneEditor {
 			type: this.tool,
 			points,
 			color: this.color,
-			classes: [],
+			classes: this.classes,
 			direction: 'both'
 		};
 		this.remember();

@@ -28,9 +28,10 @@ class LiveStream:
         self.id: str = camera["id"]
         self.source: str = str(camera["device_id"] or camera["url"] or "")
         self.fps: int = camera["fps"]
+        self.zones: list[dict] = camera["zones"]
         self._engine_options = {
             "model_name": camera["model_name"],
-            "zones": camera["zones"],
+            "zones": self.zones,
             "classes": camera["classes"],
             "confidence": camera["confidence_threshold"],
             "small_objects": camera["small_objects"],
@@ -40,10 +41,10 @@ class LiveStream:
         self.status = status_message("connecting")
         self._last_picture = time.time()  # or when it was started
         self._next_save = 0.0
-        self._counts = {"zone_counts": {}, "zone_now": {}, "total_count": None}
-        self.feed = ActivityFeed(self.id, has_zones=bool(camera["zones"]))
-        self._history = CameraHistory(self.id)
-        self._limits = zone_limits.ZoneLimits(camera["zones"])
+        self.feed = ActivityFeed(self.id)
+        self._history = CameraHistory(self.id, self.zones)
+        self._update_counts({})
+        self._limits = zone_limits.ZoneLimits(self.zones)
         self.stats = metrics_collector.add_camera(self.id, camera["name"])
         self._stop = threading.Event()
         self._thread = threading.Thread(target=self._run, name=f"camera-{self.id}", daemon=True)
@@ -65,7 +66,7 @@ class LiveStream:
         with self._viewers_lock:
             self._viewers += (viewer,)
         viewer.send(self.status)
-        viewer.send(self._update())
+        viewer.send(self.counts)
         viewer.send({"type": "events", "events": list(self.feed.events)})
         if self._stop.is_set():
             viewer.close()
@@ -85,18 +86,16 @@ class LiveStream:
         status = status_message(state, message, since)
         if status != self.status:
             if state == "offline":  # nobody knows who is there now
-                self._counts = {**self._counts, "zone_now": {}}
+                self.counts = {**self.counts, "now": {}}
             self.status = status
             self._send(status)
             if state == "offline":  # once, a camera can be off for days
                 logger.warning("Camera %s: %s", self.stats.name, message)
 
-    def _update(self) -> dict:
-        """Counts for the live page."""
-        return {
-            "type": "update",
-            **self._counts,
-        }
+    def _update_counts(self, now: dict[str, int]) -> None:
+        """Counts of today, and how many are in each area now. Empty when nobody knows."""
+        self.counts = {"type": "counts", "today": self._history.today(time.time()), "now": now}
+        self._send(self.counts)
 
     # ── Camera thread ────────────────────────────────────────────
 
@@ -106,6 +105,7 @@ class LiveStream:
         while not self._stop.wait(wait):
             wait = min(RETRY_SECONDS, 2 * wait or 1)
             try:
+                self._update_counts({})  # the day can end while it is offline
                 engine = engine or AnalyticsEngine(**self._engine_options)
                 message = self._watch(engine)
                 if self.status["state"] == "live":
@@ -158,13 +158,7 @@ class LiveStream:
                         viewer.send_picture(pictures[width], boxes)
                 if started >= next_update:
                     next_update = started + UPDATE_SECONDS
-                    self._counts = {
-                        "zone_counts": result.zone_counts,
-                        "zone_now": result.zone_now,
-                        "total_count": result.total_count,
-                    }
-                    if self._viewers:
-                        self._send(self._update())
+                    self._update_counts(result.zone_now)
                     for change in self._limits.check(result.zone_now, started):
                         self._tell(change, now)
                 self._save_sometimes()
@@ -240,6 +234,9 @@ class LivestreamManager:
 
     def get(self, camera_id: str) -> LiveStream | None:
         return self._streams.get(camera_id)
+
+    def all(self) -> list[LiveStream]:
+        return list(self._streams.values())
 
     def get_or_start(self, camera: dict) -> LiveStream:
         with self._lock:

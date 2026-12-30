@@ -1,4 +1,4 @@
-/** Visits to a zone, or crossings of a line in one direction, in one hour. */
+/** Visits of a zone, or crossings of a line in one direction, in one hour. */
 export interface HourRow {
 	/** Start of the hour, in the time zone of the server */
 	bucket: string;

@@ -103,7 +103,7 @@
 			<LivePicture {live} alt="Live picture of {name}" {zones} />
 		</div>
 		<div class="@container flex min-h-32 flex-1 overflow-y-auto px-4 py-5 md:px-5">
-			<ZoneCounts total={live.total} {zones} counts={live.counts} now={live.now} />
+			<ZoneCounts {zones} counts={live.today} now={live.now} />
 		</div>
 	{/if}
 </Page>

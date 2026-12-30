@@ -3,6 +3,8 @@
 from fastapi import APIRouter, Depends, Response
 
 from routers.auth import get_current_user
+from services.counts import count_name, counted
+from services.livestream_manager import livestream_manager
 from services.metrics_collector import metrics_collector
 
 router = APIRouter(tags=["system"])
@@ -38,6 +40,19 @@ def prometheus_metrics():
     def per_camera(key: str) -> list[tuple[str, float]]:
         return [(f'{{camera="{_escape(c["id"])}"}}', c[key]) for c in cameras]
 
+    inside, visits, crossings = [], [], []
+    for stream in livestream_manager.all():
+        now, today = stream.counts["now"], stream.counts["today"]
+        for zone, direction in counted(stream.zones):
+            labels = {"camera": stream.id, "zone": zone["id"], "name": zone["name"]}
+            if direction:
+                labels["direction"] = direction
+            text = "{" + ",".join(f'{k}="{_escape(v)}"' for k, v in labels.items()) + "}"
+            count = today[count_name(zone["id"], direction)]
+            (crossings if direction else visits).append((text, count))
+            if zone["id"] in now and not direction:
+                inside.append((text, now[zone["id"]]))
+
     mb, gb = 1024**2, 1024**3
     add("cpu_usage_percent", "gauge", "CPU use", ("", system["cpu_percent"]))
     add("memory_usage_percent", "gauge", "Memory use", ("", system["memory_percent"]))
@@ -48,6 +63,9 @@ def prometheus_metrics():
     add("active_cameras", "gauge", "Cameras that are being analysed", ("", len(cameras)))
     add("camera_fps", "gauge", "Analysed frames per second", *per_camera("fps"))
     add("camera_frames_total", "counter", "Analysed frames", *per_camera("total_frames"))
+    add("zone_objects", "gauge", "Objects in a zone now", *inside)
+    add("zone_visits_total", "counter", "Visits of a zone since midnight", *visits)
+    add("line_crossings_total", "counter", "Crossings of a line since midnight", *crossings)
     add(
         "detector_inference_ms",
         "gauge",

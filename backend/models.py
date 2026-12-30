@@ -94,7 +94,7 @@ class Point(BaseModel):
 
 
 class Zone(BaseModel):
-    """An area to count in, or a line from A to B to count crossings."""
+    """An area to count in, or a line to count crossings."""
 
     id: str
     name: str = ""
@@ -102,7 +102,7 @@ class Zone(BaseModel):
     points: list[Point]
     color: str = "#00ff00"
     classes: list[str] = []  # empty: all
-    direction: Literal["both", "in", "out"] = "both"  # lines only, "in" is from A to B
+    direction: Literal["both", "in", "out"] = "both"  # lines only, others are alerts
     max_objects: Annotated[int, Field(ge=0)] | None = None  # areas only, more is an alert
 
 
@@ -135,8 +135,7 @@ class VideoResponse(BaseModel):
     small_objects: bool
     zones: list[dict]
     classes: list[str]
-    zone_counts: dict[str, int]
-    total_count: int | None
+    zone_counts: dict[str, int]  # by zone ID, for lines "ID:in" and "ID:out"
     error_message: str | None
 
 

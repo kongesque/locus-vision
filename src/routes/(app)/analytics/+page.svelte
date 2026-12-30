@@ -20,12 +20,10 @@
 	import Stat from '#lib/components/stat.svelte';
 	import { downloadText } from '#lib/download.ts';
 	import { formatDate, formatDuration } from '#lib/format.ts';
-	import { canEdit } from '#lib/permissions.ts';
 	import type { Camera } from '#lib/types.ts';
 	import { pageVisible } from '#lib/visibility.ts';
+	import { countsOf } from '#lib/zones.ts';
 	import { onMount } from 'svelte';
-
-	let { data } = $props();
 
 	/** `ago` is for a single day. */
 	const PERIODS: { label: string; days: number; ago?: number }[] = [
@@ -36,16 +34,19 @@
 	];
 	const REFRESH_MS = 60_000;
 	const MAX_ROWS = 50;
-	const DIRECTIONS = { in: 'A to B', out: 'B to A' };
 
 	let cameras = $state.raw<Camera[]>();
 	let cameraId = $state('');
+	let countId = $state('');
 	let period = $state.raw(PERIODS[0]);
 	let report = $state.raw<Report & { range: string; weekday: string }>();
 	let error = $state('');
 	const save = new Action();
 
 	const camera = $derived(cameras?.find((c) => c.id === cameraId));
+	const counts = $derived(countsOf(camera?.zones ?? []));
+	const count = $derived(counts.find((c) => c.id === countId) ?? counts[0]);
+	const what = $derived(count.direction ? 'crossing' : 'visit');
 
 	onMount(async () => {
 		try {
@@ -65,20 +66,22 @@
 			.join('-');
 		const single = period.ago !== undefined;
 		const start = new Date(now.getTime() - period.days * 86_400_000).toISOString();
-		const range = new URLSearchParams({
+		const which = new URLSearchParams({
 			camera_id: cameraId,
+			zone_id: count.zoneId,
+			...(count.direction && { direction: count.direction })
+		});
+		const range = new URLSearchParams({
 			// Without a time zone, these are times of the server.
 			start_time: single ? `${date}T00:00:00` : start,
 			end_time: single ? `${date}T23:59:59.999` : now.toISOString()
 		}).toString();
 		try {
 			const [{ data: rows }, peak, heatmap, usual] = await Promise.all([
-				api<{ data: HourRow[] }>(`/api/analytics/export?${range}`, { signal }),
-				api<PeakHours>(`/api/analytics/peak-hours?${range}`, { signal }),
-				api<HeatmapGrid>(`/api/analytics/heatmap?${range}`, { signal }),
-				single
-					? api<Usual>(`/api/analytics/usual?camera_id=${cameraId}&day=${date}`, { signal })
-					: undefined
+				api<{ data: HourRow[] }>(`/api/analytics/export?${which}&${range}`, { signal }),
+				api<PeakHours>(`/api/analytics/peak-hours?${which}&${range}`, { signal }),
+				api<HeatmapGrid>(`/api/analytics/heatmap?${which}&${range}`, { signal }),
+				single ? api<Usual>(`/api/analytics/usual?${which}&day=${date}`, { signal }) : undefined
 			]);
 			if (signal.aborted) return;
 			const weekday = day.toLocaleDateString('en', { weekday: 'long' });
@@ -107,11 +110,28 @@
 		const { range } = report;
 		const filename = `visits-${camera?.name}.${format}`;
 		save.run(async () => {
-			const response = await apiResponse(`/api/analytics/export?${range}&format=${format}`);
+			const response = await apiResponse(
+				`/api/analytics/export?camera_id=${cameraId}&${range}&format=${format}`
+			);
 			downloadText(await response.text(), filename);
 		});
 	}
 </script>
+
+{#snippet zoneSelect(className: string)}
+	{#if counts.length > 1}
+		<select
+			class={['input input-quiet', className]}
+			aria-label="Zone or line"
+			value={count.id}
+			onchange={(e) => (countId = e.currentTarget.value)}
+		>
+			{#each counts as { id, name, direction } (id)}
+				<option value={id}>{name}{direction ? `, ${direction}` : ''}</option>
+			{/each}
+		</select>
+	{/if}
+{/snippet}
 
 <Page title="Analytics" full error={error || save.error} loading={!report && cameras?.length !== 0}>
 	{#snippet actions()}
@@ -126,6 +146,7 @@
 					<option value={id}>{name}</option>
 				{/each}
 			</select>
+			{@render zoneSelect('max-w-52 max-sm:hidden')}
 			<select class="input input-quiet" aria-label="Period" bind:value={period}>
 				{#each PERIODS as option (option.label)}
 					<option value={option}>{option.label}</option>
@@ -138,46 +159,41 @@
 		<Empty text="No cameras yet">
 			<p>Set up a <a class="link" href="/livestream">camera</a> to see its activity.</p>
 		</Empty>
-	{:else if report && camera && !camera.zones.length && !report.peak.total_events}
-		<div class="panes lg:grid-cols-2">
-			<section class="pane">
-				<h2 class="section-title mb-2">No zones or lines set up</h2>
-				<p class="max-w-sm text-muted-foreground">
-					This camera counts across the whole picture. A zone measures visits and time inside. A
-					line counts crossings.
-				</p>
-				{#if canEdit(data.user)}
-					<a class="link mt-3 inline-flex min-h-11 items-center" href="/create/{camera.id}">
-						Edit zones
-					</a>
-				{/if}
-			</section>
-			<Heatmap grid={report.heatmap} zones={[]} />
-		</div>
 	{:else if report}
 		{const { rows, peak, heatmap, usual, weekday } = $derived(report)}
-		<dl class="panes grid-cols-3 border-b">
-			<Stat label="Busiest hour" value={peak.total_events ? formatHour(peak.peak_hour) : '—'} />
-			<Stat label="Visits and crossings" value={peak.total_events.toLocaleString()} />
+		<div class="flex border-b px-2 py-1 empty:hidden sm:hidden">
+			{@render zoneSelect('max-w-full')}
+		</div>
+		<dl class={['panes border-b', count.direction ? 'grid-cols-2' : 'grid-cols-3']}>
 			<Stat
-				label="Average time in zone"
-				value={rows.some((row) => row.avg_dwell_time !== null)
-					? formatDuration(averageDwell(rows))
-					: '—'}
+				label={count.direction ? `Crossings ${count.direction}` : 'Visits'}
+				value={peak.total_events.toLocaleString()}
 			/>
+			<Stat label="Busiest hour" value={peak.total_events ? formatHour(peak.peak_hour) : '—'} />
+			{#if !count.direction}
+				<Stat
+					label="Average stay"
+					value={rows.length > 0 ? formatDuration(averageDwell(rows)) : '—'}
+				/>
+			{/if}
 		</dl>
 		<div class="panes flex-1 lg:grid-cols-2">
 			<div class="pane grid grid-cols-1 content-start gap-8">
-				<HoursChart {peak} {usual} text={usual && usualText(usual, weekday, period.ago === 0)} />
+				<HoursChart
+					{peak}
+					{what}
+					{usual}
+					text={usual && usualText(usual, weekday, period.ago === 0)}
+				/>
 				{#if rows.length > 0}
 					<section>
 						<div class="row mb-1">
-							<h2 class="section-title">Zones and lines by hour</h2>
+							<h2 class="section-title">By hour</h2>
 							<div class="-mr-2 flex">
 								{#each ['csv', 'json'] as const as format (format)}
 									<button
 										class="btn btn-quiet uppercase"
-										aria-label="Download as {format.toUpperCase()}"
+										title="Download all zones and lines as {format.toUpperCase()}"
 										disabled={save.busy}
 										onclick={() => download(format)}
 									>
@@ -190,29 +206,27 @@
 						<div
 							class="max-h-96 overflow-auto focus-visible:-outline-offset-2"
 							role="region"
-							aria-label="Zones and lines by hour"
+							aria-label="By hour"
 							tabindex="0"
 						>
 							<table class="table">
 								<thead class="sticky top-0 bg-background">
 									<tr>
 										<th>Hour</th>
-										<th>Zone</th>
-										<th class="number">Count</th>
-										<th class="number">Average time</th>
+										<th class="number">{count.direction ? 'Crossings' : 'Visits'}</th>
+										{#if !count.direction}<th class="number">Average stay</th>{/if}
 									</tr>
 								</thead>
 								<tbody>
-									{#each rows.slice(0, MAX_ROWS) as row (`${row.bucket} ${row.zone_id} ${row.direction}`)}
+									{#each rows.slice(0, MAX_ROWS) as row (row.bucket)}
 										<tr>
 											<td>{formatDate(new Date(row.bucket))}</td>
-											<td class="wrap-anywhere">
-												{row.zone}{row.direction ? `, ${DIRECTIONS[row.direction]}` : ''}
-											</td>
 											<td class="number">{row.visits.toLocaleString()}</td>
-											<td class="number whitespace-nowrap">
-												{row.avg_dwell_time === null ? '—' : formatDuration(row.avg_dwell_time)}
-											</td>
+											{#if row.avg_dwell_time !== null}
+												<td class="number whitespace-nowrap">
+													{formatDuration(row.avg_dwell_time)}
+												</td>
+											{/if}
 										</tr>
 									{/each}
 								</tbody>

@@ -49,7 +49,6 @@ CREATE TABLE IF NOT EXISTS video_tasks (
     zones                TEXT    NOT NULL,
     classes              TEXT    NOT NULL,
     zone_counts          TEXT    NOT NULL DEFAULT '{}',
-    total_count          INTEGER NULL,
     error_message        TEXT    NULL
 );
 

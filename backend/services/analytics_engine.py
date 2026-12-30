@@ -17,6 +17,12 @@ WAIT_SECONDS = 0.15  # longest wait to the next look
 WAIT_DISTANCE = 0.4  # or until an object moved by this part of its size
 BOUNDARY_FRACTION = 0.05
 VEHICLES = {"car", "truck", "bus", "train"}
+# Without zones, the picture is one area.
+WHOLE_PICTURE = {
+    "id": "view",
+    "name": "the picture",
+    "points": [{"x": x, "y": y} for x, y in ((0, 0), (1, 0), (1, 1), (0, 1))],
+}
 
 
 @dataclass
@@ -34,8 +40,6 @@ class FrameResult:
     """What was found in one frame. The event lists only hold what is new in this frame."""
 
     boxes: list[dict] = field(default_factory=list)
-    total_count: int = 0
-    zone_counts: dict[str, int] = field(default_factory=dict)
     zone_now: dict[str, int] = field(default_factory=dict)  # objects inside, not for lines
     zone_events: list[dict] = field(default_factory=list)
     line_events: list[dict] = field(default_factory=list)
@@ -51,7 +55,7 @@ class _Object:
     clock: float = 0.0
     center: tuple[float, float] | None = None
     entered: dict[str, float] = field(default_factory=dict)
-    counted: set[str | None] = field(default_factory=set)
+    counted: bool = False  # it was in a zone or crossed a line
     # Last side outside a line's margin, and a crossing waiting for confirmation.
     lines: dict[str, tuple[int, str | None]] = field(default_factory=dict)
 
@@ -98,7 +102,7 @@ class AnalyticsEngine:
         self.detection_floor = min(confidence, max(0.1, min(0.25, confidence / 2)))
         self.tracker = ByteTrack(threshold=confidence)
         self.changes = Changes()
-        self.zones = [z for z in map(self._parse_zone, zones or []) if z]
+        self.zones = [z for z in map(self._parse_zone, zones or [WHOLE_PICTURE]) if z]
         self.classes = self._class_ids(classes)
         self._wanted = self._wanted_classes()
         vehicles = {i for i, name in self.detector.names.items() if name in VEHICLES}
@@ -111,8 +115,6 @@ class AnalyticsEngine:
         self._last_whole = float("-inf")
         self._still = False
 
-        self.total_count = 0
-        self.zone_counts = {z.id: 0 for z in self.zones}
         self.last_result: FrameResult | None = None
         self._objects: dict[int, _Object] = {}
 
@@ -191,8 +193,6 @@ class AnalyticsEngine:
         for track_id in self._objects.keys() - self.tracker.ids():
             self._forget(result, track_id)
 
-        result.total_count = self.total_count
-        result.zone_counts = dict(self.zone_counts)
         result.zone_now = {z.id: 0 for z in self.zones if not z.is_line}
         for obj in self._objects.values():
             for zone_id in obj.entered:
@@ -202,7 +202,7 @@ class AnalyticsEngine:
 
     def finish(self) -> FrameResult:
         """End of the video or stream: objects still in a zone leave it."""
-        result = FrameResult(total_count=self.total_count, zone_counts=dict(self.zone_counts))
+        result = FrameResult()
         for track_id in list(self._objects):
             self._forget(result, track_id)
         return result
@@ -306,7 +306,7 @@ class AnalyticsEngine:
                     )
                     if direction:
                         crossed_line = True
-                        self._count(obj, zone.id)
+                        obj.counted = True
                         self._add_line_event(result, zone, track_id, label, direction, now)
                 else:
                     obj.lines.pop(zone.id, None)
@@ -319,7 +319,7 @@ class AnalyticsEngine:
                 inside.append(zone.name)
                 if not entered:
                     obj.entered[zone.id] = clock
-                    self._count(obj, zone.id)
+                    obj.counted = True
                     self._add_zone_event(result, zone.id, "enter", track_id, label, now, 0.0)
             elif entered:
                 dwell = clock - obj.entered.pop(zone.id)
@@ -327,8 +327,6 @@ class AnalyticsEngine:
 
         if not wanted:
             return
-        if not self.zones:
-            self._count(obj, None)
         result.boxes.append(
             {
                 "id": track_id,
@@ -341,19 +339,10 @@ class AnalyticsEngine:
                 "label": label,
                 "in_zone": bool(inside) or crossed_line,
                 "zones": inside,
-                "is_counted": bool(obj.counted),
+                "is_counted": obj.counted,
                 "dwell_time": clock - min(obj.entered.values()) if obj.entered else 0.0,
             }
         )
-
-    def _count(self, obj: _Object, zone_id: str | None) -> None:
-        """Count an object once in total, and once per zone."""
-        if not obj.counted:
-            self.total_count += 1
-        if zone_id not in obj.counted:
-            obj.counted.add(zone_id)
-            if zone_id is not None:
-                self.zone_counts[zone_id] += 1
 
     def _label(self, class_id: int) -> str:
         return self.detector.names.get(class_id) or f"class_{class_id}"

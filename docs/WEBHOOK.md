@@ -25,4 +25,4 @@ The message never has a picture. If the address does not answer, the app tries t
 
 ## How exact is it?
 
-On our test videos the number was right or off by one in 93 to 100% of the pictures, with one to three people in a zone. In a dense crowd the app sees only about half of the people, so choose a lower limit there and try it.
+Not perfectly, so do not set a limit that has to be right to the person. On our test videos, with one to three people in a zone, the number was right or off by one in 93 to 100% of the pictures. In a dense crowd the app sees only about half of the people, so choose a lower limit there and try it.

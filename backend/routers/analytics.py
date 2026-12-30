@@ -12,7 +12,10 @@ from fastapi import APIRouter, HTTPException
 from fastapi.responses import Response
 
 from database import connect
+from services.analytics_engine import WHOLE_PICTURE
 from services.history import COLUMNS, QUARTER, RETENTION_DAYS, ROWS, SAVE_WATCHED_SECONDS
+
+Direction = Literal["in", "out"]  # of a line
 
 router = APIRouter(prefix="/api/analytics", tags=["analytics"])
 
@@ -38,15 +41,18 @@ def _where(start: datetime | None, end: datetime | None, **columns: str | None) 
 def export_analytics(
     camera_id: str | None = None,
     zone_id: str | None = None,
+    direction: Direction | None = None,
     start_time: datetime | None = None,
     end_time: datetime | None = None,
     format: Literal["json", "csv"] = "json",
 ):
     """
     Visits of zones and lines for each hour, newest first. Dwell times are in seconds.
-    Lines have a direction instead: "in" is from A to B.
+    Lines have a direction instead, "in" or "out".
     """
-    where, params = _where(start_time, end_time, camera_id=camera_id, zone_id=zone_id)
+    where, params = _where(
+        start_time, end_time, camera_id=camera_id, zone_id=zone_id, direction=direction
+    )
     with connect() as conn:
         data = conn.execute(
             f"""SELECT strftime('%Y-%m-%dT%H:00:00', time, 'unixepoch', 'localtime') AS bucket,
@@ -59,6 +65,7 @@ def export_analytics(
         ).fetchall()
         cameras = conn.execute("SELECT zones FROM cameras").fetchall()
     names = {zone["id"]: zone["name"] for c in cameras for zone in c["zones"]}
+    names[WHOLE_PICTURE["id"]] = "Whole picture"
     for row in data:
         row["zone"] = names.get(row["zone_id"]) or row["zone_id"]
     if format == "json":
@@ -104,15 +111,18 @@ def _missing(camera_id: str, start: float, end: float) -> dict[int | None, float
 @router.get("/peak-hours")
 def get_peak_hours(
     camera_id: str,
-    zone_id: str | None = None,
+    zone_id: str,
+    direction: Direction | None = None,
     start_time: datetime | None = None,
     end_time: datetime | None = None,
 ):
     """
-    Visits by hour of the day, 0 to 23. "missing" is the part of the time that the camera
-    did not watch, 0 to 1. Fewer visits in such an hour do not mean that fewer came.
+    Visits of a zone or line by hour of the day, 0 to 23. "missing" is the part of the time
+    that the camera did not watch, 0 to 1. Fewer visits in such an hour do not mean that fewer came.
     """
-    where, params = _where(start_time, end_time, camera_id=camera_id, zone_id=zone_id)
+    where, params = _where(
+        start_time, end_time, camera_id=camera_id, zone_id=zone_id, direction=direction
+    )
     with connect() as conn:
         rows = conn.execute(
             f"""SELECT CAST(strftime('%H', time, 'unixepoch', 'localtime') AS INTEGER) AS hour,
@@ -147,10 +157,11 @@ def _is_unusual(count: int, past: list[int]) -> bool:
 
 
 @router.get("/usual")
-def get_usual(camera_id: str, day: date):
+def get_usual(camera_id: str, zone_id: str, day: date, direction: Direction | None = None):
     """
-    A day compared with the same weekday in the last 8 weeks. Today is compared up to this
-    time of the day. Leaves out days when the camera was off or counted in another way.
+    A day of a zone or line compared with the same weekday in the last 8 weeks. Today is
+    compared up to this time of the day. Leaves out days when the camera was off or counted
+    in another way.
     "usual" and "hours" are null with fewer than 3 such weeks.
     """
     start = datetime(day.year, day.month, day.day)
@@ -175,8 +186,9 @@ def get_usual(camera_id: str, day: date):
             rows = conn.execute(
                 """SELECT CAST(strftime('%H', time, 'unixepoch', 'localtime') AS INTEGER) AS hour,
                           count(*) AS visits, sum(time < ?) AS before
-                   FROM visits WHERE time >= ? AND time < ? AND camera_id = ? GROUP BY hour""",
-                (*(t.timestamp() for t in times), camera_id),
+                   FROM visits WHERE time >= ? AND time < ? AND camera_id = ? AND zone_id = ?
+                   AND direction IS coalesce(?, direction) GROUP BY hour""",
+                (*(t.timestamp() for t in times), camera_id, zone_id, direction),
             ).fetchall()
         hours = [0] * 24
         for row in rows:

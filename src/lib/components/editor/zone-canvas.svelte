@@ -60,16 +60,16 @@
 		return Math.hypot((a.x - b.x) * width, (a.y - b.y) * height);
 	}
 
-	/** Where to write A and B: on both sides of the middle of a line. */
+	/** Where to write the directions: on the side of a line where they lead to. */
 	function sides([a, b]: Point[]) {
 		const dx = (b.x - a.x) * width;
 		const dy = (b.y - a.y) * height;
-		const offset = 16 / (Math.hypot(dx, dy) || 1);
+		const offset = 20 / (Math.hypot(dx, dy) || 1);
 		const x = ((a.x + b.x) / 2) * width;
 		const y = ((a.y + b.y) / 2) * height;
 		return [
-			{ name: 'A', x: x + dy * offset, y: y - dx * offset },
-			{ name: 'B', x: x - dy * offset, y: y + dx * offset }
+			{ name: 'Out', x: x + dy * offset, y: y - dx * offset },
+			{ name: 'In', x: x - dy * offset, y: y + dx * offset }
 		];
 	}
 
