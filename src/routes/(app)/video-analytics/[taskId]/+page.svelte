@@ -98,7 +98,7 @@
 		{/if}
 	{/snippet}
 
-	{#if polled.error}<p class="notice notice-danger m-4" role="alert">{polled.error}</p>{/if}
+	{#if polled.error}<p class="notice notice-danger m-4 md:mx-5" role="alert">{polled.error}</p>{/if}
 
 	{#if task}
 		{#if task.status === 'completed'}
@@ -116,7 +116,9 @@
 				<p class="text-center text-muted-foreground">
 					{task.status === 'uploading'
 						? 'Processing starts after the upload finishes.'
-						: 'You can leave this page while the video is in the queue.'}
+						: task.status === 'processing'
+							? 'You can leave this page while the video is processed.'
+							: 'You can leave this page while the video is in the queue.'}
 				</p>
 			</div>
 		{/if}

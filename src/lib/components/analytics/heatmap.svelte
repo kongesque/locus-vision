@@ -47,6 +47,6 @@
 		</div>
 		<p class="note mt-3">Brighter areas had more detections.</p>
 	{:else}
-		<p class="text-muted-foreground">No objects in this period</p>
+		<p class="text-muted-foreground">No objects in this period.</p>
 	{/if}
 </section>

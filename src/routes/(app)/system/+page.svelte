@@ -10,7 +10,7 @@
 </script>
 
 <Page title="System" full>
-	{#if polled.error}<p class="notice notice-danger m-4" role="alert">{polled.error}</p>{/if}
+	{#if polled.error}<p class="notice notice-danger m-4 md:mx-5" role="alert">{polled.error}</p>{/if}
 
 	{#if polled.data}
 		{const { system, disk, detector, cameras } = $derived(polled.data)}
@@ -42,7 +42,7 @@
 		</dl>
 
 		<section class="pane">
-			<h2 class="section-title mb-2">Running cameras</h2>
+			<h2 class="section-title mb-3">Running cameras</h2>
 			{#if cameras.length > 0}
 				<!-- svelte-ignore a11y_no_noninteractive_tabindex (Keyboard users need to focus this scroll region.) -->
 				<div
@@ -62,7 +62,12 @@
 							{#each cameras as camera (camera.id)}
 								<tr>
 									<td class="wrap-anywhere">
-										<a class="hover:underline" href="/livestream/{camera.id}">{camera.name}</a>
+										<a
+											class="inline-flex items-center hover:underline max-md:min-h-11"
+											href="/livestream/{camera.id}"
+										>
+											{camera.name}
+										</a>
 									</td>
 									<td class="number">{camera.fps.toFixed(1)}</td>
 								</tr>
@@ -73,7 +78,7 @@
 			{:else}
 				<p class="text-muted-foreground">No cameras running</p>
 			{/if}
-			<p class="note mt-2">
+			<p class="note mt-3">
 				Prometheus metrics are at <a class="link" href="/api/metrics">/api/metrics</a>.
 			</p>
 		</section>

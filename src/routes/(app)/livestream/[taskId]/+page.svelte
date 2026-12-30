@@ -105,7 +105,7 @@
 		{/if}
 	{/snippet}
 
-	{#if camera.error}<p class="notice notice-danger m-4" role="alert">{camera.error}</p>{/if}
+	{#if camera.error}<p class="notice notice-danger m-4 md:mx-5" role="alert">{camera.error}</p>{/if}
 
 	{#if camera.data}
 		<div bind:this={screen} class="relative aspect-video min-h-0 bg-black text-neutral-400">
@@ -125,7 +125,7 @@
 {#snippet side()}
 	<ActivityFeed events={live.events} />
 	{#if hasAlerts && canNotify()}
-		<label class="check shrink-0 border-t px-4 py-3 text-muted-foreground">
+		<label class="check shrink-0 border-t px-4 py-3 text-muted-foreground md:px-5">
 			<input type="checkbox" checked={notifications} onchange={toggleNotifications} />
 			Alerts while this tab is in the background
 		</label>

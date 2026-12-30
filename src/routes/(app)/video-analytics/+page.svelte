@@ -36,7 +36,7 @@
 	{#snippet actions()}
 		{#if tasks.length > 0}
 			<input
-				class="input input-quiet w-28 px-2! md:w-48"
+				class="input w-32 border-border md:w-48"
 				type="search"
 				placeholder="Search"
 				aria-label="Search videos"

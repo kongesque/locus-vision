@@ -92,7 +92,7 @@
 	{#snippet actions()}
 		{#if cameras?.length}
 			<select
-				class="input input-quiet max-w-64 min-w-0"
+				class="input input-quiet max-w-32 min-w-0 sm:max-w-52 md:max-w-64"
 				aria-label="Camera"
 				title={camera?.name}
 				bind:value={cameraId}
@@ -110,7 +110,7 @@
 	{/snippet}
 
 	{#if error || save.error}
-		<p class="notice notice-danger m-4" role="alert">{error || save.error}</p>
+		<p class="notice notice-danger m-4 md:mx-5" role="alert">{error || save.error}</p>
 	{/if}
 
 	{#if cameras?.length === 0}

@@ -47,7 +47,7 @@
 		{/if}
 	{/snippet}
 
-	<div class="contents *:m-4">
+	<div class="contents *:m-4 md:*:mx-5">
 		{#if polled.error}<p class="notice notice-danger" role="alert">{polled.error}</p>{/if}
 		{#if disk && disk.percent >= DISK_WARNING_PERCENT}
 			<p class="notice notice-danger" role="alert">
@@ -90,7 +90,9 @@
 				{#each drafts as camera (camera.id)}
 					<li class="row py-1.5">
 						<span class="min-w-0 wrap-anywhere">{camera.name}</span>
-						<a class="link" href="/create/{camera.id}">Finish setup</a>
+						<a class="link inline-flex items-center max-md:min-h-11" href="/create/{camera.id}">
+							Finish setup
+						</a>
 					</li>
 				{/each}
 			</ul>
