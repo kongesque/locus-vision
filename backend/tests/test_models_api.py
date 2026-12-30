@@ -6,7 +6,7 @@ from urllib.error import HTTPError
 import pytest
 from conftest import make_model
 
-from config import settings
+from config import DEFAULT_MODEL, settings
 from services import model_manager as mm
 from services.onnx_detector import get_detector
 
@@ -105,6 +105,29 @@ def test_download(api, release, monkeypatch):
     assert wait_for_download(api) == {"status": "done", "progress": 100, "error": None}
     assert release["urls"] == [f"{mm.RELEASE_URL}/yolo26s-int8-arm.onnx"]
     assert [p.name for p in settings.models_dir.iterdir()] == ["yolo26s-int8.onnx"]
+
+
+def test_first_start_gets_the_default_model(install_first, release, monkeypatch):
+    """Also when the network comes later, but not next to a model of the user."""
+    monkeypatch.setattr(mm, "RETRY_SECONDS", 0.05)
+    body, release["body"] = release["body"], None
+    manager = mm.ModelManager()
+    install_first(manager)
+    while len(release["urls"]) < 2:
+        time.sleep(0.05)
+    release["body"] = body
+    model = settings.models_dir / f"{DEFAULT_MODEL}.onnx"
+    for _ in range(100):
+        if model.exists():
+            break
+        time.sleep(0.05)
+    assert model.exists()
+
+    model.rename(settings.models_dir / "mine.onnx")
+    tries = len(release["urls"])
+    install_first(manager)
+    time.sleep(0.2)
+    assert len(release["urls"]) == tries
 
 
 @pytest.mark.parametrize("change", [{"body": None}, {"body": b"no model"}, {"length": 10**6}])

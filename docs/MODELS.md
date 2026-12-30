@@ -1,6 +1,6 @@
 # Models
 
-The app comes without a model. Download **YOLO26 Small** in **Settings > Models**. It is one file of 10 MB, made for processors without a graphics card.
+The app downloads **YOLO26 Small** from GitHub when it starts for the first time. It is one file of 10 MB, made for processors without a graphics card. Without internet, upload it in **Settings > Models**: get it from the [release](https://github.com/kongesque/locus-vision/releases/tag/yolo26s-int8) on another computer. A Raspberry Pi needs the file that ends in `-arm`. Rename it to `yolo26s-int8.onnx` first.
 
 Each camera and video can use it in two ways:
 

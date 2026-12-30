@@ -1,6 +1,7 @@
 services:
   locusvision:
-    build: .
+    image: ghcr.io/kongesque/locus-vision
+    build: . # only with --build
     ports:
       - '3000:3000'
     volumes:

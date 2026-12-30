@@ -29,17 +29,18 @@ If you need recordings, security alerts or Home Assistant, [Frigate](https://fri
 
 ## Quick start
 
-With Docker:
+You need [Docker](https://docs.docker.com/engine/install/) and a 64-bit system.
 
 ```sh
-git clone https://github.com/kongesque/locus-vision.git
-cd locus-vision
-docker compose up --build -d
+mkdir locus-vision && cd locus-vision
+curl -O https://raw.githubusercontent.com/kongesque/locus-vision/main/docker-compose.yml
+docker compose up -d
 ```
 
 1. Open <http://localhost:3000>, or port 3000 at the address of your Raspberry Pi, and create the admin account.
-2. In **Settings > Models**, download **YOLO26 Small** (10 MB).
-3. Add a camera or upload a video.
+2. Add a camera or upload a video. The first start downloads the detection model (10 MB) from GitHub.
+
+To update, run `docker compose pull && docker compose up -d` in the same folder.
 
 <details>
 <summary>Run without Docker</summary>
@@ -86,6 +87,7 @@ pnpm dev:backend                           # server, reloads on changes
 pnpm dev                                   # web app at http://localhost:5173, in a second terminal
 pnpm lint && pnpm check && pnpm test       # web app
 cd backend && .venv/bin/python -m pytest   # server, also: ruff check, ruff format
+docker compose up --build                  # your own Docker image
 ```
 
 </details>
@@ -109,7 +111,7 @@ All cameras and videos share the processor. For more speed, use the smaller seco
 
 ## Limits
 
-- This is a beta. Back up `backend/data/` or the Docker volume before you upgrade.
+- Version 1.0 is not out yet. Until then, back up the Docker volume or `backend/data/` before you update. An update can need a new, empty one.
 - Models run on the CPU only.
 - Only give accounts to people you trust.
 - Use it in your own network. To reach it from the internet, use a VPN or an HTTPS proxy that passes on the `Host` header and WebSockets.
