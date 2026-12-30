@@ -8,7 +8,7 @@
 {#if live.state === 'live'}
 	<Status kind="success">
 		<span>
-			Live{#if live.fps}<span class="max-sm:hidden"> · {live.fps.toFixed(1)} fps</span>{/if}
+			Live{#if live.fps}<span class="max-sm:hidden">{` · ${live.fps.toFixed(1)} fps`}</span>{/if}
 		</span>
 	</Status>
 {:else if live.state === 'connecting'}
