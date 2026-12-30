@@ -19,8 +19,8 @@ DEFAULT_CONFIDENCE = 0.25
 IOU_THRESHOLD = 0.45
 
 SUPPORTED_MODELS = (
-    "Use a YOLOv8 or YOLO11 detection model exported to ONNX (FP32 or INT8) "
-    "with nms=False. The output must be [1, 4 + classes, boxes]."
+    "Use a YOLOv8, YOLO11 or YOLO26 detection model exported to ONNX (FP32 or INT8) "
+    "with nms=False and end2end=False. The output must be [1, 4 + classes, boxes]."
 )
 
 
