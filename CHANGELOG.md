@@ -4,7 +4,7 @@ All notable changes to Locus Vision are documented here.
 
 ## Unreleased
 
-This version is smaller, faster and more stable, above all on a Raspberry Pi. After the upgrade you have to sign in again, and analytics start empty. The old events stay in `locus_active.duckdb` and `archives` in the data folder, but the app no longer reads them.
+This version is smaller, faster and more stable, above all on a Raspberry Pi. There is no upgrade from an older version: start with an empty data folder.
 
 ### New
 
@@ -35,7 +35,6 @@ This version is smaller, faster and more stable, above all on a Raspberry Pi. Af
 - The event feed of a camera with zones was full of objects outside of them.
 - When two objects entered a zone in the same picture, the event feed and its download showed only one.
 - A camera that stopped sending without closing the connection was noticed late.
-- Result videos played slower than the original, and videos with an odd size failed.
 - Saving events could stop a camera for seconds.
 - The log no longer grows with every request and every try to reach a camera, which spares the SD card.
 - Large video uploads could fill the memory of a Raspberry Pi.
@@ -47,6 +46,7 @@ This version is smaller, faster and more stable, above all on a Raspberry Pi. Af
 
 - Hailo, CoreML (Mac), CUDA, FP16, TFLite and `.pt` support. Hailo never worked. Models now run with ONNX Runtime on the CPU.
 - ONVIF discovery, which found cameras but gave no video. USB cameras are still found.
+- The result video with boxes, and the heatmap on the live picture. A video shows its counts and one picture with your zones, and you can still download all boxes as JSON. Analytics keeps its heatmap.
 - "Still in zone" events. The old zone capacity alerts are replaced by the new limits.
 - Small things in the web app: the menu for camera columns, the pause button of the event feed, and the lists of processes and folder sizes on the System page.
 - The settings `LOCUS_JWT_SECRET`, `LOCUS_CORS_*` and `ORIGIN`, which are no longer needed.

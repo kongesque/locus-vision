@@ -37,7 +37,7 @@ class LiveStream:
         self._viewers: tuple[Viewer, ...] = ()  # replaced, never changed
         self._viewers_lock = threading.Lock()
         self.status = status_message("connecting")
-        self._counts = {"zone_counts": {}, "zone_now": {}, "total_count": 0, "points": []}
+        self._counts = {"zone_counts": {}, "zone_now": {}, "total_count": 0}
         self.feed = ActivityFeed(self.id, has_zones=bool(camera["zones"]))
         self._history = CameraHistory(self.id)
         self._limits = zone_limits.ZoneLimits(camera["zones"])
@@ -147,7 +147,6 @@ class LiveStream:
                         "zone_counts": result.zone_counts,
                         "zone_now": result.zone_now,
                         "total_count": result.total_count,
-                        "points": [{"x": e["x"], "y": e["y"]} for e in result.track_events],
                     }
                     if self._viewers:
                         self._send(self._update())

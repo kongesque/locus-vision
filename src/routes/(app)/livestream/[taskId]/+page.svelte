@@ -5,7 +5,6 @@
 	import { refreshCameras } from '#lib/cameras.svelte.ts';
 	import ActivityFeed from '#lib/components/cameras/activity-feed.svelte';
 	import LiveStatus from '#lib/components/cameras/live-status.svelte';
-	import LiveHeatmap from '#lib/components/cameras/live-heatmap.svelte';
 	import LivePicture from '#lib/components/cameras/live-picture.svelte';
 	import ConfirmDialog from '#lib/components/confirm-dialog.svelte';
 	import Icon from '#lib/components/icon.svelte';
@@ -25,10 +24,7 @@
 	const path = `/api/cameras/${id}`;
 	const back = { href: '/livestream', label: 'Cameras' };
 
-	let width = $state(0);
-	let height = $state(0);
 	let screen = $state<HTMLElement>();
-	let showHeatmap = $state(false);
 	let notifications = $state(false);
 	let renaming = $state(false);
 	let deleting = $state(false);
@@ -49,6 +45,8 @@
 		if (!notifications || !document.hidden) return;
 		for (const event of events.filter(isAlert)) notify(name, event);
 	}
+
+	const fullScreen = () => screen?.requestFullscreen();
 
 	async function toggleNotifications(e: Event & { currentTarget: HTMLInputElement }) {
 		const checkbox = e.currentTarget;
@@ -73,21 +71,12 @@
 	{/snippet}
 	{#snippet actions()}
 		{#if camera.data}
-			<button
-				class={['btn btn-quiet btn-icon', showHeatmap && 'bg-muted text-foreground']}
-				aria-pressed={showHeatmap}
-				aria-label="Heatmap"
-				title="Heatmap"
-				onclick={() => (showHeatmap = !showHeatmap)}
-			>
-				<Icon name="flame" />
-			</button>
 			{#if document.fullscreenEnabled}
 				<button
-					class="btn btn-quiet btn-icon"
+					class="btn btn-quiet btn-icon max-sm:hidden"
 					aria-label="Full screen"
 					title="Full screen"
-					onclick={() => screen?.requestFullscreen()}
+					onclick={fullScreen}
 				>
 					<Icon name="maximize" />
 				</button>
@@ -96,6 +85,9 @@
 				<a class="btn btn-quiet max-sm:hidden" href="/create/{id}">Edit zones</a>
 			{/if}
 			<MoreMenu>
+				{#if document.fullscreenEnabled}
+					<button class="sm:hidden" onclick={fullScreen}>Full screen</button>
+				{/if}
 				<a href="/analytics?camera={id}">Analytics</a>
 				{#if canEdit(data.user)}
 					<a class="sm:hidden" href="/create/{id}">Edit zones</a>
@@ -108,10 +100,7 @@
 
 	{#if camera.data}
 		<div bind:this={screen} class="relative aspect-video min-h-0 bg-black text-neutral-400">
-			<LivePicture {live} alt="Live picture of {name}" {zones} bind:width bind:height />
-			{#if showHeatmap && width}
-				<LiveHeatmap points={live.points} {width} {height} />
-			{/if}
+			<LivePicture {live} alt="Live picture of {name}" {zones} />
 		</div>
 		<div class="@container flex min-h-32 flex-1 overflow-y-auto px-4 py-5 md:px-5">
 			<ZoneCounts total={live.total} {zones} counts={live.counts} now={live.now} />
