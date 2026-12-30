@@ -17,7 +17,7 @@ from services import zone_limits
 from services.activity_feed import ActivityFeed
 from services.analytics_engine import FrameResult
 from services.livestream_manager import livestream_manager
-from services.video_capture import open_capture, shrink
+from services.video_capture import open_capture, shrink, why_no_picture
 
 SQUARE = [{"x": x, "y": y} for x, y in ((0.2, 0), (0.8, 0), (0.8, 1), (0.2, 1))]
 
@@ -114,6 +114,14 @@ def test_capture():
     assert time.monotonic() - started < 5
 
 
+def test_reason_for_no_picture(camera_url):
+    assert "does not answer" in why_no_picture("rtsp://user:secret@127.0.0.1:9/x")
+    assert "does not answer" in why_no_picture("rtsp:///x")
+    assert "does not answer" in why_no_picture("rtsp://camera:port/x")
+    assert "sends no video" in why_no_picture(camera_url)
+    assert "USB" in why_no_picture("/dev/video9")
+
+
 def test_capture_gives_the_newest_frame(camera_url):
     capture = open_capture(camera_url)
     ok, frame = capture.read()
@@ -190,8 +198,9 @@ def test_unreachable_camera_says_why(api, fake_model, monkeypatch, caplog):
     monkeypatch.setattr("services.livestream_manager.RETRY_SECONDS", 0.05)
     body = {"name": "Gone", "url": "http://127.0.0.1:9/x", "model_name": fake_model}
     stream = start(api, api.post("/api/cameras", json=body).json()["id"])
-    message = "No signal from the camera."
+    message = why_no_picture("http://127.0.0.1:9/x")
     wait_until(lambda: stream.status["message"] == message)
+    since = stream.status["since"]
     time.sleep(0.3)  # several tries, but one line in the log
     assert caplog.text.count(message) == 1
     with api.websocket_connect(f"/api/livestream/{stream.id}") as socket:
@@ -199,6 +208,7 @@ def test_unreachable_camera_says_why(api, fake_model, monkeypatch, caplog):
             "type": "status",
             "state": "offline",
             "message": message,
+            "since": since,
         }
         assert receive(socket, "update")["total_count"] is None
     started = time.monotonic()
@@ -213,7 +223,9 @@ def test_camera_comes_back(api, camera, monkeypatch):
     for problem in ("off", "hung"):
         wait_until(lambda: stream._counts["zone_now"] == {"z": 1})
         monkeypatch.setattr(HttpCamera, "problem", problem)
+        lost = time.time()
         wait_until(lambda: stream.status["message"] == "Connection lost.")
+        assert abs(stream.status["since"] - lost) < 0.2
         assert (stream._counts["zone_now"], stream._counts["zone_counts"]["z"]) == ({}, 1)
         monkeypatch.setattr(HttpCamera, "problem", None)
     wait_until(lambda: stream.status["state"] == "live")
@@ -279,7 +291,7 @@ def test_preview(api, camera, camera_url):
     ("source", "message"),
     [
         ("/etc/passwd", "Use an rtsp:// or http:// address"),
-        ("http://127.0.0.1:9/x", "No signal from the camera."),
+        ("http://127.0.0.1:9/x", "The camera does not answer."),
     ],
 )
 def test_preview_says_what_is_wrong(api, source, message):

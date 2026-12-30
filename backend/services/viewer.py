@@ -10,9 +10,12 @@ PING_SECONDS = 4  # the page connects again after a longer silence
 QUEUE_SIZE = 100
 
 
-def status_message(state: str, message: str = "") -> dict:
-    """The state is "connecting", "live" or "offline". The message says why it is offline."""
-    return {"type": "status", "state": state, "message": message}
+def status_message(state: str, message: str = "", since: float | None = None) -> dict:
+    """
+    The state is "connecting", "live" or "offline". The message says why it is offline,
+    and `since` is the time of the last picture.
+    """
+    return {"type": "status", "state": state, "message": message, "since": since}
 
 
 class Viewer:

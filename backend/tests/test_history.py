@@ -63,6 +63,44 @@ def test_nothing_is_lost_when_saving_fails(monkeypatch):
     assert len(query("SELECT * FROM visits")) == 1
 
 
+def test_time_without_the_camera(api):
+    """It watches from 9:00 to 10:30, with a break of 15 minutes and a short one."""
+    camera = CameraHistory("cam1")
+    day = datetime.combine(datetime.now().date() - timedelta(days=2), datetime.min.time())
+    nine = day.replace(hour=9).timestamp()
+    end = day + timedelta(days=1)
+    for second in range(0, 5402, 2):
+        if not 900 < second < 1800 and second not in (3000, 3002):
+            camera.add(FrameResult(), nine + second)
+    camera.save()
+    period = {"start_time": day.isoformat(), "end_time": end.isoformat()}
+    result = get(api, "peak-hours", camera_id="cam1", **period)
+    missing = [h["missing"] for h in result["hours"][8:12]]
+    assert missing == pytest.approx([1, 0.25, 0.5, 1], abs=0.005)
+    assert result["missing"] == pytest.approx(1 - 1.25 / 24, abs=0.001)
+
+    # Nobody comes: saved rarely, and at the end
+    count = "SELECT sum(seconds) FROM watched"
+    before = query(count)
+    camera.add(FrameResult(), nine + 5402)
+    camera.save()
+    assert query(count) == before
+    camera.save(last=True)
+    assert query(count)[0][0] == pytest.approx(before[0][0] + 2)
+
+
+def test_the_newest_minutes_are_not_missing(api):
+    """They are not saved yet."""
+    camera = CameraHistory("cam1")
+    now = time.time()
+    for second in range(7200, 400, -2):
+        camera.add(FrameResult(), now - second)
+    camera.save()
+    period = {"start_time": now - 7000, "end_time": now}
+    period = {k: datetime.fromtimestamp(v).isoformat() for k, v in period.items()}
+    assert get(api, "peak-hours", camera_id="cam1", **period)["missing"] == 0
+
+
 def test_heatmap(api):
     camera = CameraHistory("cam1")
     now = DAY.timestamp()
@@ -90,7 +128,12 @@ def test_peak_hours(api):
     result = get(api, "peak-hours", camera_id="cam1")
     assert (result["peak_hour"], result["peak_count"], result["total_events"]) == (14, 5, 7)
     assert [h["hour"] for h in result["hours"]] == list(range(24))
-    assert result["hours"][14] == {"hour": 14, "count": 5, "avg_dwell": 4.0}
+    assert result["hours"][14] == {
+        "hour": 14,
+        "count": 5,
+        "avg_dwell": 4.0,
+        "missing": 0,
+    }
     assert get(api, "peak-hours", camera_id="other")["total_events"] == 0
 
 
@@ -122,7 +165,7 @@ def test_times_with_a_time_zone(api):
     utc = datetime.now(timezone.utc)
     period = {"start_time": utc - timedelta(minutes=10), "end_time": utc}
     period = {k: v.isoformat().replace("+00:00", "Z") for k, v in period.items()}
-    assert get(api, "peak-hours", **period)["total_events"] == 1
+    assert get(api, "peak-hours", camera_id="cam1", **period)["total_events"] == 1
 
 
 def test_old_history_is_deleted():

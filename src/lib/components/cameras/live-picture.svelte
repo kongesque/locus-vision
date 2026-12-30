@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { formatSince } from '#lib/format.ts';
 	import type { Live } from '#lib/live.svelte.ts';
 	import type { Zone } from '#lib/types.ts';
 	import LiveBoxes from './live-boxes.svelte';
@@ -44,23 +45,32 @@
 			{alt}
 			class={[
 				'absolute inset-0 size-full object-contain transition-opacity',
-				!playing && 'opacity-40'
+				!playing && 'opacity-40 delay-2000'
 			]}
 			{onload}
 			onerror={live.shown}
 		/>
 	{/if}
-	{#if playing && width}
-		<LiveBoxes boxes={live.boxes} {zones} {width} {height} {small} />
+	{#if live.picture && width}
+		<LiveBoxes boxes={playing ? live.boxes : []} {zones} {width} {height} {small} />
 	{/if}
 	{#if !playing}
+		<!-- Later if there is a picture, so that nothing blinks when the network is gone for a moment. -->
 		<p
-			class="relative mx-3 rounded-md bg-black/75 px-3 py-1.5 text-center wrap-anywhere text-neutral-200"
+			class={[
+				'relative mx-3 max-w-72 rounded-md bg-black/75 px-3 py-1.5 text-center text-balance wrap-anywhere text-neutral-200',
+				live.picture && 'transition-opacity delay-2000 starting:opacity-0'
+			]}
 			role="status"
 		>
 			{#if live.state === 'offline'}
 				{live.message}
-				{#if live.retrying}<span class="block text-xs">Retrying automatically.</span>{/if}
+				{#if live.retrying}
+					<span class="block text-xs">
+						{small && live.since ? `Offline since ${formatSince(live.since)}. ` : ''}Retrying
+						automatically.
+					</span>
+				{/if}
 			{:else}
 				Connecting
 			{/if}

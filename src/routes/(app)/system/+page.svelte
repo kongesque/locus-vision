@@ -2,7 +2,7 @@
 	import { api } from '#lib/api.ts';
 	import Page from '#lib/components/page.svelte';
 	import Stat from '#lib/components/stat.svelte';
-	import { formatMb } from '#lib/format.ts';
+	import { formatDuration, formatMb } from '#lib/format.ts';
 	import { Polled } from '#lib/polled.svelte.ts';
 	import type { SystemStats } from '#lib/types.ts';
 
@@ -11,7 +11,7 @@
 
 <Page title="System" full error={polled.error} loading={!polled.data}>
 	{#if polled.data}
-		{const { system, disk, detector, cameras } = $derived(polled.data)}
+		{const { app, system, disk, detector, cameras } = $derived(polled.data)}
 		<dl class="panes grid-cols-2 border-b lg:grid-cols-4">
 			<Stat
 				label="Processor"
@@ -72,7 +72,8 @@
 				<p class="text-muted-foreground">No cameras running</p>
 			{/if}
 			<p class="note mt-3">
-				Prometheus metrics are at <a class="link" href="/api/metrics">/api/metrics</a>.
+				Locus Vision {app.version}, running for {formatDuration(app.uptime_seconds)}. Prometheus
+				metrics are at <a class="link" href="/api/metrics">/api/metrics</a>.
 			</p>
 		</section>
 	{/if}

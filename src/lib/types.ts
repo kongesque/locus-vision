@@ -100,6 +100,7 @@ export interface AppSettings {
 }
 
 export interface SystemStats {
+	app: { version: string; uptime_seconds: number };
 	system: {
 		cpu_percent: number;
 		memory_percent: number;

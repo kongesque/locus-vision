@@ -11,6 +11,7 @@ router = APIRouter(tags=["system"])
 @router.get("/api/system/stats", dependencies=[Depends(get_current_user)])
 def get_system_stats():
     return {
+        "app": metrics_collector.app(),
         "system": metrics_collector.system(),
         "disk": metrics_collector.disk(),
         "detector": metrics_collector.detector(),

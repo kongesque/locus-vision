@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { formatDuration, formatMb, formatTime, parseUtc } from './format.ts';
+import { formatDuration, formatMb, formatSince, formatTime, parseUtc } from './format.ts';
 
 it('formatTime shows the date of events that are older than a day', () => {
 	const now = new Date(2026, 0, 2, 13, 4, 5).getTime();
@@ -14,6 +14,13 @@ it('formatDuration', () => {
 	expect(formatDuration(600)).toBe('10 min');
 	expect(formatDuration(3599)).toBe('1 h 0 min');
 	expect(formatDuration(7800)).toBe('2 h 10 min');
+	expect(formatDuration(76 * 3600)).toBe('3 days 4 h');
+});
+
+it('formatSince has the date if it was not today', () => {
+	const now = new Date(2026, 0, 2, 13, 4);
+	expect(formatSince(+new Date(2026, 0, 2, 0, 5), now)).toBe('00:05');
+	expect(formatSince(+new Date(2026, 0, 1, 23, 5), now)).toMatch(/1.*23:05/);
 });
 
 it('formatMb', () => {

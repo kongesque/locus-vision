@@ -11,9 +11,11 @@ export interface HourRow {
 }
 
 export interface PeakHours {
-	hours: { hour: number; count: number }[];
+	hours: { hour: number; count: number; missing: number }[];
 	peak_hour: number;
 	total_events: number;
+	/** The part of the time that the camera did not watch, 0 to 1. Also for each hour. */
+	missing: number;
 }
 
 /** How often objects were seen in each cell of the picture. */

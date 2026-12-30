@@ -9,7 +9,7 @@ from fastapi import Depends, FastAPI
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException
 
-from config import BASE_DIR, settings
+from config import BASE_DIR, VERSION, settings
 from database import connect, init_db
 from routers import analytics, auth, cameras, livestream, models, system, videos
 from routers import settings as settings_routes
@@ -70,7 +70,7 @@ class WebApp(StaticFiles):
 
 app = FastAPI(
     title="LocusVision",
-    version="0.1.0-beta.1",
+    version=VERSION,
     lifespan=lifespan,
     dependencies=[Depends(auth.check_origin)],
     docs_url="/api/docs",
