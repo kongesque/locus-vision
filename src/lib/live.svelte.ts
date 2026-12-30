@@ -113,10 +113,10 @@ export class Live {
 			this.#close();
 			if (this.state !== 'offline') {
 				this.state = 'offline';
-				this.now = {};
+				this.#clearReadings();
 				this.message = opened ? 'Connection lost.' : 'The server is not reachable.';
 			}
-			if (this.#options.retry?.() === false) return;
+			if (!this.retrying) return;
 			// Goes to the sign-in page if the session has ended.
 			if (!opened) api('/api/auth/me').catch(() => {});
 			const delay = RETRY_MS[Math.min(this.#failures++, RETRY_MS.length - 1)];
@@ -146,12 +146,24 @@ export class Live {
 		this.picture = jpeg ? URL.createObjectURL(jpeg) : '';
 	}
 
+	get retrying() {
+		return this.#options.retry?.() !== false;
+	}
+
+	#clearReadings() {
+		this.total = undefined;
+		this.now = {};
+		this.fps = 0;
+	}
+
 	#receive(message: Message) {
 		if (message.type === 'status') {
 			this.state = message.state;
 			this.message = message.message;
-			if (message.state !== 'live') this.now = {};
+			if (message.state !== 'live') this.#clearReadings();
 		} else if (message.type === 'update') {
+			// A newly opened socket also gets the last update of an offline camera.
+			if (this.state !== 'live') return;
 			this.#failures = 0;
 			this.fps = message.fps;
 			this.total = message.total_count;
