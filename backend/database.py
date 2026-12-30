@@ -33,11 +33,9 @@ CREATE TABLE IF NOT EXISTS users (
 );
 
 CREATE TABLE IF NOT EXISTS sessions (
-    id                  INTEGER PRIMARY KEY AUTOINCREMENT,
-    user_id             INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    refresh_token_hash  TEXT    NOT NULL,
-    expires_at          TEXT    NOT NULL,
-    created_at          TEXT    NOT NULL DEFAULT (datetime('now'))
+    token_hash  TEXT    PRIMARY KEY,
+    user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    expires_at  TEXT    NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS app_settings (
@@ -46,7 +44,6 @@ CREATE TABLE IF NOT EXISTS app_settings (
 );
 
 CREATE INDEX IF NOT EXISTS idx_sessions_user_id ON sessions(user_id);
-CREATE INDEX IF NOT EXISTS idx_sessions_expires ON sessions(expires_at);
 
 -- Default app settings
 INSERT OR IGNORE INTO app_settings (key, value) VALUES ('allow_signup', 'false');
@@ -120,16 +117,22 @@ NEW_COLUMNS = {
 }
 
 
+async def _columns(db: aiosqlite.Connection, table: str) -> set[str]:
+    cursor = await db.execute(f"PRAGMA table_info({table})")
+    return {row["name"] for row in await cursor.fetchall()}
+
+
 async def init_db() -> None:
     """Create missing tables and columns."""
     async with get_db() as db:
+        if "refresh_token_hash" in await _columns(db, "sessions"):
+            await db.execute("DROP TABLE sessions")  # old sign-ins, users sign in again
         await db.executescript(SCHEMA)
         await db.execute(
             "INSERT OR IGNORE INTO app_settings (key, value) VALUES ('default_model', ?)", (DEFAULT_MODEL,)
         )
         for table, columns in NEW_COLUMNS.items():
-            cursor = await db.execute(f"PRAGMA table_info({table})")
-            existing = {row["name"] for row in await cursor.fetchall()}
+            existing = await _columns(db, table)
             for column, definition in columns.items():
                 if column not in existing:
                     await db.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")

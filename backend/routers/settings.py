@@ -15,7 +15,6 @@ from models import (
     MessageResponse,
     PasswordChange,
     RoleUpdate,
-    SessionResponse,
     UserResponse,
 )
 from routers.auth import get_current_user, require_admin
@@ -79,17 +78,6 @@ async def change_password(data: PasswordChange, user: dict = Depends(get_current
     await _update_user(user["id"], password_hash=hash_password(data.new_password))
     await _delete_sessions(user["id"])
     return {"message": "Password changed successfully"}
-
-
-@router.get("/api/settings/sessions", response_model=list[SessionResponse])
-async def list_sessions(user: dict = Depends(get_current_user)):
-    async with get_db() as db:
-        cursor = await db.execute(
-            "SELECT id, created_at, expires_at FROM sessions "
-            "WHERE user_id = ? AND expires_at > datetime('now') ORDER BY created_at DESC",
-            (user["id"],),
-        )
-        return [dict(row) for row in await cursor.fetchall()]
 
 
 @router.delete("/api/settings/sessions", response_model=MessageResponse)

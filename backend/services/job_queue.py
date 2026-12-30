@@ -2,7 +2,6 @@
 
 import json
 import logging
-import shutil
 import sqlite3
 import subprocess
 import threading
@@ -12,6 +11,7 @@ from pathlib import Path
 
 import cv2
 import numpy as np
+from imageio_ffmpeg import get_ffmpeg_exe
 
 from config import settings
 from services.analytics_engine import AnalyticsEngine
@@ -40,12 +40,10 @@ class Mp4Writer:
     """Writes frames as H.264, which browsers can play."""
 
     def __init__(self, path: Path, width: int, height: int, fps: float):
-        if not shutil.which("ffmpeg"):
-            raise RuntimeError("ffmpeg is not installed")
         self._path = path
         self._partial = path.with_suffix(".part.mp4")
         command = [
-            "ffmpeg", "-y", "-loglevel", "error",
+            get_ffmpeg_exe(), "-y", "-loglevel", "error",
             "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{width}x{height}", "-r", f"{fps:g}", "-i", "pipe:0",
             # H.264 needs an even width and height
             "-vf", "pad=ceil(iw/2)*2:ceil(ih/2)*2", "-c:v", "libx264", "-preset", "veryfast",
@@ -114,7 +112,8 @@ class VideoJobQueue:
         try:
             finished = self._process(task)
         except Exception as e:
-            logger.exception("Video %s failed", task_id)
+            known = isinstance(e, (FileNotFoundError, ValueError, RuntimeError))
+            logger.error("Video %s failed: %s", task_id, e, exc_info=not known)
             self._execute(
                 "UPDATE video_tasks SET status = 'failed', error_message = ? WHERE id = ?", (str(e), task_id)
             )

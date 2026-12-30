@@ -112,8 +112,11 @@ class UserResponse(BaseModel):
 
 class TokenResponse(BaseModel):
     access_token: str
-    refresh_token: str | None = None
     token_type: str = "bearer"
+
+
+class SignupStatusResponse(BaseModel):
+    allow_signup: bool
 
 
 class SetupStatusResponse(BaseModel):
@@ -127,12 +130,6 @@ class MessageResponse(BaseModel):
 class AppSettingsResponse(BaseModel):
     allow_signup: bool
     default_model: str
-
-
-class SessionResponse(BaseModel):
-    id: int
-    created_at: str
-    expires_at: str
 
 
 class VideoTask(BaseModel):
