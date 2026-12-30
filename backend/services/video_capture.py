@@ -14,7 +14,8 @@ NETWORK_SCHEMES = ("rtsp://", "rtsps://", "http://", "https://")
 TIMEOUT_MS = 10_000
 STALL_SECONDS = 5  # without a picture, from a camera that worked
 MAX_AGE_SECONDS = 0.1
-HALF_FRAME = 0.02
+FRAME = 0.04  # seconds, about the time between two pictures of a camera
+ONE_THREAD_WIDTH = 2560
 PICTURE_WIDTH = 1280  # of a live picture, larger ones are shrunk
 
 # A camera that is off would fill the log with messages from OpenCV and FFmpeg.
@@ -37,6 +38,20 @@ def encode_jpeg(frame: np.ndarray) -> bytes:
     return cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 80])[1].tobytes()
 
 
+def _open(source, backend=cv2.CAP_ANY, options=()) -> cv2.VideoCapture:
+    """
+    Open a stream with one decoder thread, which needs 40% less processor time than one
+    for each core. Only that is too slow for 4K pictures.
+    """
+    if not options:
+        return cv2.VideoCapture(source, backend)
+    capture = cv2.VideoCapture(source, backend, [*options, cv2.CAP_PROP_N_THREADS, 1])
+    if capture.get(cv2.CAP_PROP_FRAME_WIDTH) > ONE_THREAD_WIDTH:
+        capture.release()
+        capture = cv2.VideoCapture(source, backend, options)
+    return capture
+
+
 class LiveCapture:
     """
     Opens and reads a camera in its own thread and only keeps a fresh frame,
@@ -53,14 +68,14 @@ class LiveCapture:
         threading.Thread(target=self._reader, args=source, daemon=True).start()
 
     def _reader(self, *source) -> None:
-        capture = cv2.VideoCapture(*source)
+        capture = _open(*source)
         taken = 0.0
         while self._running:
             ok = capture.grab()
             # Converting a picture costs as much as decoding it, so skip what nobody needs.
             now = time.monotonic()
             fresh = self._frame is not None and now - taken < MAX_AGE_SECONDS
-            if ok and (fresh or now < self.next - HALF_FRAME):
+            if ok and (fresh or now < self.next - FRAME / 2):
                 continue
             frame = None
             if ok:
@@ -94,8 +109,6 @@ def open_capture(source: str) -> LiveCapture:
             TIMEOUT_MS,
             cv2.CAP_PROP_READ_TIMEOUT_MSEC,
             TIMEOUT_MS,
-            cv2.CAP_PROP_N_THREADS,
-            1,  # more need up to 60% more processor time
         ]
         return LiveCapture(source, cv2.CAP_FFMPEG, timeouts)
     if source.isdigit():

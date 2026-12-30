@@ -10,7 +10,7 @@ def changed(*spots, known=NONE, uncertain=NONE, picture=GRAY) -> list:
     """Areas for a gray picture with some light spots."""
     changes = Changes()
     assert changes.find(GRAY, NONE, NONE) == [(0, 0, 480, 288)]
-    changes.looked(GRAY, [(0, 0, 480, 288)])
+    changes.looked([(0, 0, 480, 288)])
     picture = picture.copy()
     for x1, y1, x2, y2 in spots:
         picture[y1:y2, x1:x2] += 20
@@ -44,10 +44,11 @@ def test_uncertain_objects_are_looked_at_again():
 
 def test_slow_changes_add_up():
     changes = Changes()
-    changes.looked(GRAY, [])
+    changes.find(GRAY, NONE, NONE)
+    changes.looked([])
     found = []
-    for level in range(1, 12):
+    for level in range(1, 8):
         picture = GRAY.copy()
         picture[100:140, 100:120] += level
         found.append(bool(changes.find(picture, NONE, NONE)))
-    assert found == [False] * 8 + [True] * 3
+    assert found == [False] * 4 + [True] * 3

@@ -4,7 +4,8 @@ import cv2
 import numpy as np
 
 CELL = 32  # pixels, the step in which a YOLO model can change its size
-DIFFERENCE = 8  # levels of 255, less is noise
+BLUR = 7  # pixels, against noise
+DIFFERENCE = 4  # levels of 255 after the blur
 MARGIN = 32  # pixels around a change, the detector finds less without surroundings
 RUN_COST = 16  # cells. One more run of the model costs as much as this area
 WHOLE_SHARE = 0.5  # when more than this changed, look at everything
@@ -40,6 +41,7 @@ def _cells(box: np.ndarray) -> tuple[slice, slice]:
 
 class Changes:
     def __init__(self):
+        self._now: np.ndarray | None = None  # the picture of the last find()
         self._seen: np.ndarray | None = None  # each part as the detector last saw it
 
     def find(self, picture: np.ndarray, known: np.ndarray, uncertain: np.ndarray) -> list[Area]:
@@ -48,11 +50,11 @@ class Changes:
         Uncertain boxes are always inside.
         """
         h, w = picture.shape[:2]
-        if self._seen is None or self._seen.shape != picture.shape:
+        self._now = cv2.blur(picture, (BLUR, BLUR))
+        if self._seen is None:
             return [(0, 0, w, h)]
-        b, g, r = cv2.split(cv2.absdiff(picture, self._seen))
+        b, g, r = cv2.split(cv2.absdiff(self._now, self._seen))
         _, mask = cv2.threshold(cv2.max(cv2.max(b, g), r), DIFFERENCE, 255, cv2.THRESH_BINARY)
-        mask = cv2.erode(mask, None)
         if not len(uncertain) and not cv2.countNonZero(mask):
             return []
 
@@ -74,9 +76,9 @@ class Changes:
             return [(0, 0, w, h)]
         return [tuple(CELL * n for n in area) for area in areas]
 
-    def looked(self, picture: np.ndarray, areas: list[Area]) -> None:
-        """The detector has seen these areas."""
-        if self._seen is None or self._seen.shape != picture.shape:
-            self._seen = picture.copy()
+    def looked(self, areas: list[Area]) -> None:
+        """The detector has seen these areas of the last picture."""
+        if self._seen is None:
+            self._seen = self._now
         for x1, y1, x2, y2 in areas:
-            self._seen[y1:y2, x1:x2] = picture[y1:y2, x1:x2]
+            self._seen[y1:y2, x1:x2] = self._now[y1:y2, x1:x2]

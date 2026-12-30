@@ -10,7 +10,7 @@ from services.activity_feed import ActivityFeed
 from services.analytics_engine import AnalyticsEngine
 from services.history import CameraHistory
 from services.metrics_collector import metrics_collector
-from services.video_capture import HALF_FRAME, encode_jpeg, open_capture, shrink
+from services.video_capture import FRAME, encode_jpeg, open_capture, shrink
 from services.viewer import Viewer, status_message
 
 logger = logging.getLogger(__name__)
@@ -131,17 +131,18 @@ class LiveStream:
                 self._set_status("live")
 
                 now = time.time()
-                capture.next = started + max(1 / self.fps, took)
-                if started < next_look:  # only for the page
+                # At the set speed, or when this picture is probably done.
+                capture.next = max(capture.next + 1 / self.fps, started + took - FRAME)
+                if started < next_look - FRAME / 2:  # only for the page
                     result = engine.follow(started)
                 else:
                     result = engine.process_frame(frame, now, clock=started)
-                    next_look = started + max(1 / self.fps, engine.wait) - HALF_FRAME
+                    next_look = started + engine.wait
                     self.stats.add_frame()
                     self._publish(result, now)
                 waiting = [(v, v.wanted_width) for v in self._viewers if v.wanted_width]
                 if not self._viewers:
-                    capture.next = max(capture.next, next_look + HALF_FRAME)
+                    capture.next = max(capture.next, next_look)
                 if waiting:
                     boxes = self._boxes(result, frame)
                     widths = {width for _, width in waiting}

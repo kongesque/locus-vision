@@ -12,7 +12,7 @@ from services.onnx_detector import DEFAULT_CONFIDENCE, get_detector, letterbox
 from services.tracker import ByteTrack, share_inside
 
 WHOLE_SECONDS = 0.8  # at least this often, look at the whole picture
-STILL_SECONDS = 3.0  # the same when nothing changes at all
+STILL_SECONDS = 2.0  # the same when nothing changes at all
 WAIT_SECONDS = 0.15  # longest wait to the next look
 WAIT_DISTANCE = 0.4  # or until an object moved by this part of its size
 BOUNDARY_FRACTION = 0.05
@@ -228,7 +228,7 @@ class AnalyticsEngine:
             self._last_whole = clock
 
         found = self.detector.look(picture, areas, self.detection_floor, self._detection_classes)
-        self.changes.looked(picture, areas)
+        self.changes.looked(areas)
         # Nothing changed at objects that are not inside an area, so they are still there.
         left, top, right, bottom = np.array(areas).T[:, :, None]
         x1, y1, x2, y2 = boxes.T
