@@ -1,6 +1,7 @@
 """Pydantic models for request/response validation."""
 
 import re
+from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -177,7 +178,7 @@ class CameraUpdate(BaseModel):
     model_name: str | None = None
     fps: int | None = Field(None, ge=1, le=60)
     confidence_threshold: float | None = Field(None, gt=0, lt=1)
-    status: str | None = None
+    status: Literal["draft", "active"] | None = None
     zones: str | None = None
     classes: str | None = None
 

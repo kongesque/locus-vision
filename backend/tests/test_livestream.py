@@ -154,13 +154,23 @@ def test_camera_crud(api, camera):
     assert livestream_manager.get("cam") is stream
     changed = api.put("/api/cameras/cam", json={"confidence_threshold": 0.4}).json()
     assert changed["confidence_threshold"] == 0.4
-    assert livestream_manager.get("cam") is None  # starts again with the new settings
+    assert livestream_manager.get("cam") not in (stream, None)  # started again
 
     assert [c["id"] for c in api.get("/api/cameras").json()] == ["cam"]
     assert api.delete("/api/cameras/cam").status_code == 200
     for method in ("GET", "PUT", "DELETE"):
         assert api.request(method, "/api/cameras/cam", json={}).status_code == 404
     assert api.get("/api/livestream/cam/recent-events").json() == {"events": []}
+
+
+def test_active_cameras_start_with_the_app(api, camera):
+    with api:
+        assert livestream_manager.get("cam") is None  # still a draft
+        api.put("/api/cameras/cam", json={"status": "active"})
+        assert livestream_manager.get("cam")
+    assert livestream_manager.get("cam") is None
+    with api:
+        wait_until(lambda: livestream_manager.get("cam").stats.total_frames > 2)
 
 
 def test_new_camera_keeps_its_threshold(api):

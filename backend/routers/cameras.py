@@ -96,6 +96,7 @@ async def create_camera(camera: CameraCreate):
 
 @router.put("/{camera_id}", response_model=CameraResponse)
 async def update_camera(camera_id: str, update: CameraUpdate):
+    """An active camera runs all the time, and starts again when its settings change."""
     updates = update.model_dump(exclude_none=True)
     async with get_db() as db:
         await _get_camera(db, camera_id)
@@ -108,8 +109,9 @@ async def update_camera(camera_id: str, update: CameraUpdate):
             await db.commit()
         camera = await _get_camera(db, camera_id)
     if updates.keys() - {"name", "status"}:
-        # The next viewer starts it again with the new settings.
         await asyncio.to_thread(livestream_manager.stop, camera_id)
+    if camera["status"] == "active":
+        livestream_manager.get_or_start(camera)
     return camera
 
 

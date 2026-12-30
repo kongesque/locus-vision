@@ -1,52 +1,25 @@
 # Benchmarks
 
-Model speed only, at 640×640. Each model ran for 15 seconds. Live video is slower, because decoding, tracking and analytics also take time.
+## Raspberry Pi 5 (8 GB)
 
-## Apple M5 (16 GB)
+Time for one 1280×720 frame, with motion check, detection, tracking and counting. Measured for 15 seconds per model with ONNX Runtime 1.32.0 on Raspberry Pi OS (Debian 13).
 
-FP32, CoreML, ONNX Runtime 1.24.2.
+| Model        |  FPS |    Median | 99% of frames |
+| ------------ | ---: | --------: | ------------: |
+| yolo11n-int8 | 10.5 |   95.0 ms |      108.6 ms |
+| yolo11s-int8 |  5.8 |  173.0 ms |      173.9 ms |
+| yolo11m-int8 |  2.7 |  370.3 ms |      379.4 ms |
+| yolo11n      |  6.3 |  158.8 ms |      164.4 ms |
+| yolo11s      |  2.5 |  393.4 ms |      451.6 ms |
+| yolo11m      |  0.9 | 1074.7 ms |     1083.2 ms |
 
-| Model   | Size  | FPS | Median latency | p99 latency |
-| ------- | ----- | --- | -------------- | ----------- |
-| YOLO11n | 10 MB | 200 | 5.0 ms         | 6.6 ms      |
-| YOLO11s | 36 MB | 118 | 8.5 ms         | 9.9 ms      |
-| YOLO11m | 77 MB | 62  | 16.1 ms        | 19.4 ms     |
-
-## Raspberry Pi 5 (8 GB), CPU
-
-ONNX Runtime 1.24.4. INT8 is static quantization with QDQ nodes.
-
-| Model   | Precision | Size  | FPS | Median latency | p99 latency |
-| ------- | --------- | ----- | --- | -------------- | ----------- |
-| YOLO11n | FP32      | 10 MB | 5   | 188.9 ms       | 275.5 ms    |
-| YOLO11n | INT8      | 3 MB  | 14  | 69.9 ms        | 93.7 ms     |
-
-The INT8 file in the current release is fast but finds nothing, so use FP32.
-
-The Apple M5 and Pi CPU runs had a 3 second warmup and a 2 second pause between models. FPS comes from the median latency.
-
-## Raspberry Pi 5 with Hailo-8L (13 TOPS)
-
-**The app cannot run these models yet.** The numbers come from Hailo's own tool, `hailortcli benchmark`, in streaming mode with HailoRT 4.23.0. They include data transfer to the chip, but not resizing, box filtering or tracking.
-
-| Model              | Size  | FPS | Hardware latency |
-| ------------------ | ----- | --- | ---------------- |
-| YOLOv6n            | 14 MB | 355 | 7.0 ms           |
-| YOLOv5n-seg        | 7 MB  | 65  | 14.2 ms          |
-| YOLOv5s-personface | 26 MB | 64  | 13.7 ms          |
-| YOLOX-s            | 21 MB | 61  | 14.8 ms          |
-| YOLOv8s            | 35 MB | 59  | 13.1 ms          |
-| YOLOv8s-pose       | 23 MB | 51  | 18.9 ms          |
-
-The models come from the Hailo model zoo, which had no YOLO11 files when this was measured.
+The app uses three of the four cores for detection, so one is left for the cameras and the web app. All four would be 4% faster and use 40% more CPU.
 
 ## Measure it yourself
 
-```sh
-# CPU or CoreML. Tests the YOLO11n, s and m files in backend/data/models
-cd backend && source .venv/bin/activate
-python scripts/benchmark_inference.py
+This tests all installed models. Stop the app first.
 
-# Hailo
-hailortcli benchmark /usr/share/hailo-models/<model>.hef
+```sh
+cd backend
+.venv/bin/python scripts/benchmark.py
 ```

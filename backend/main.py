@@ -8,7 +8,7 @@ import uvicorn
 from fastapi import Depends, FastAPI
 
 from config import settings
-from database import init_db
+from database import get_db, init_db
 from routers import analytics, auth, cameras, livestream, models, system, video_processing
 from routers import settings as settings_routes
 from services.archiver import archiver
@@ -24,6 +24,10 @@ async def lifespan(app: FastAPI):
     await init_db()
     job_queue.start()
     archiver.start()
+    async with get_db() as db:
+        cursor = await db.execute("SELECT * FROM cameras WHERE status = 'active'")
+        for camera in await cursor.fetchall():
+            livestream_manager.get_or_start(dict(camera))
     yield
     for stop in (livestream_manager.stop_all, job_queue.stop, archiver.stop):
         await asyncio.to_thread(stop)
