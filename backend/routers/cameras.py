@@ -94,7 +94,9 @@ async def create_camera(camera: CameraCreate):
     marks = ", ".join("?" * len(values))
     async with get_db() as db:
         try:
-            await db.execute(f"INSERT INTO cameras ({columns}) VALUES ({marks})", tuple(values.values()))
+            await db.execute(
+                f"INSERT INTO cameras ({columns}) VALUES ({marks})", tuple(values.values())
+            )
         except sqlite3.IntegrityError:
             raise HTTPException(status_code=409, detail="A camera with this ID already exists")
         await db.commit()

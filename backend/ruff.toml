@@ -1,0 +1,12 @@
+line-length = 100
+
+[lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "C4", "RET"]
+ignore = [
+    "B008", # Depends() in arguments is how FastAPI works
+    "B904", # HTTPException already has the reason
+    "B905",
+    "SIM105",
+    "SIM117",
+    "E402", # scripts and tests set up their path first
+]

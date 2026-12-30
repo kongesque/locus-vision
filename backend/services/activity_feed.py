@@ -43,7 +43,11 @@ class ActivityFeed:
                 new.append(self._event("zone_exit", message, e["zone"], now))
         for e in result.line_events:
             way = "A → B" if e["direction"] == "in" else "B → A"
-            new.append(self._event("line_cross", f"{e['label']} crossed {e['zone']} ({way})", e["zone"], now))
+            new.append(
+                self._event(
+                    "line_cross", f"{e['label']} crossed {e['zone']} ({way})", e["zone"], now
+                )
+            )
         for alert in result.alerts:
             new.append(self._event(alert["type"], alert["message"], alert["zone"], now))
 
@@ -59,7 +63,10 @@ class ActivityFeed:
     def save(self) -> None:
         if not self._unsaved:
             return
-        rows = [(self.camera_id, e["type"], e["message"], e["zone"], e["timestamp"]) for e in self._unsaved]
+        rows = [
+            (self.camera_id, e["type"], e["message"], e["zone"], e["timestamp"])
+            for e in self._unsaved
+        ]
         with closing(sqlite3.connect(settings.database_path)) as conn, conn:
             conn.executemany(
                 "INSERT INTO livestream_events (camera_id, type, message, zone, timestamp) "

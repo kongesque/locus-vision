@@ -129,7 +129,8 @@ async def init_db() -> None:
             await db.execute("DROP TABLE sessions")  # old sign-ins, users sign in again
         await db.executescript(SCHEMA)
         await db.execute(
-            "INSERT OR IGNORE INTO app_settings (key, value) VALUES ('default_model', ?)", (DEFAULT_MODEL,)
+            "INSERT OR IGNORE INTO app_settings (key, value) VALUES ('default_model', ?)",
+            (DEFAULT_MODEL,),
         )
         for table, columns in NEW_COLUMNS.items():
             existing = await _columns(db, table)
@@ -161,5 +162,7 @@ async def get_app_setting(key: str) -> str:
 
 async def set_app_setting(key: str, value: str) -> None:
     async with get_db() as db:
-        await db.execute("INSERT OR REPLACE INTO app_settings (key, value) VALUES (?, ?)", (key, value))
+        await db.execute(
+            "INSERT OR REPLACE INTO app_settings (key, value) VALUES (?, ?)", (key, value)
+        )
         await db.commit()

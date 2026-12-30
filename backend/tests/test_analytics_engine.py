@@ -102,7 +102,12 @@ def test_line_direction_and_wrong_way(engine):
 
 @pytest.mark.parametrize(
     "start,end,expected",
-    [((0, 5), (10, 5), "in"), ((10, 5), (0, 5), "out"), ((0, 5), (4, 5), None), ((0, 50), (10, 50), None)],
+    [
+        ((0, 5), (10, 5), "in"),
+        ((10, 5), (0, 5), "out"),
+        ((0, 5), (4, 5), None),
+        ((0, 50), (10, 50), None),
+    ],
 )
 def test_crossing_direction(start, end, expected):
     """The line goes up from (5, 10) to (5, 0)."""
@@ -114,7 +119,9 @@ def test_class_filters(engine):
     result = walk.see((100, 0), (100, 1))
     assert [e["label"] for e in result.zone_events] == ["car"]
     assert walk.engine._wanted_classes() == [1]
-    assert [b["label"] for b in engine(classes=["person"]).see((50, 0), (150, 1)).boxes] == ["person"]
+    assert [b["label"] for b in engine(classes=["person"]).see((50, 0), (150, 1)).boxes] == [
+        "person"
+    ]
 
 
 def test_positions_are_relative_to_the_frame(engine):
@@ -128,7 +135,12 @@ def test_unfinished_zones_are_skipped(engine):
 
 
 def test_draw_annotations(engine):
-    walk = engine([{"id": "z", "points": SQUARE, "color": "#ff0000"}, {"id": "l", "type": "line", "points": LINE}])
+    walk = engine(
+        [
+            {"id": "z", "points": SQUARE, "color": "#ff0000"},
+            {"id": "l", "type": "line", "points": LINE},
+        ]
+    )
     result = walk.see((100, 1))
     frame = np.zeros((SIZE, SIZE, 3), dtype=np.uint8)
     walk.engine.draw_annotations(frame, result)

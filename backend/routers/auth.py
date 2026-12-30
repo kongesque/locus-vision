@@ -95,7 +95,12 @@ async def register(data: UserCreate, token: str | None = Depends(get_token)):
         try:
             cursor = await db.execute(
                 "INSERT INTO users (email, name, password_hash, role) VALUES (?, ?, ?, ?)",
-                (data.email, data.name, hash_password(data.password), "admin" if first else "viewer"),
+                (
+                    data.email,
+                    data.name,
+                    hash_password(data.password),
+                    "admin" if first else "viewer",
+                ),
             )
         except sqlite3.IntegrityError:
             raise HTTPException(status_code=409, detail="Email already registered")
@@ -117,7 +122,7 @@ async def login(data: UserLogin, request: Request):
 
     async with get_db() as db:
         cursor = await db.execute(
-            "SELECT id, password_hash, is_active FROM users WHERE email = ?", (data.email,)
+            "SELECT id, password_hash, is_active FROM users WHERE email = ?", (data.email.strip(),)
         )
         user = await cursor.fetchone()
         if not user or not verify_password(data.password, user["password_hash"]):
@@ -130,7 +135,8 @@ async def login(data: UserLogin, request: Request):
         token = new_token()
         await db.execute("DELETE FROM sessions WHERE expires_at <= datetime('now')")
         await db.execute(
-            "INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, datetime('now', ?))",
+            "INSERT INTO sessions (token_hash, user_id, expires_at) "
+            "VALUES (?, ?, datetime('now', ?))",
             (hash_token(token), user["id"], f"+{SESSION_DAYS} days"),
         )
         await db.commit()

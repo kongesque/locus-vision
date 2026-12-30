@@ -31,7 +31,10 @@ def test_boxes_are_in_frame_pixels(tmp_path):
 
 def test_class_names(tmp_path):
     path = tmp_path / "m.onnx"
-    assert OnnxDetector(make_model(path, names="{0: 'cat', 1: 'dog'}")).names == {0: "cat", 1: "dog"}
+    assert OnnxDetector(make_model(path, names="{0: 'cat', 1: 'dog'}")).names == {
+        0: "cat",
+        1: "dog",
+    }
     assert OnnxDetector(make_model(path)).names == {0: "class_0", 1: "class_1"}
     assert OnnxDetector(make_model(path, classes=80, shape=(1, 84, 100))).names[79] == "toothbrush"
 

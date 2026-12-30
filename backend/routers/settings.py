@@ -95,7 +95,9 @@ async def delete_own_account(user: dict = Depends(get_current_user)):
 # ── Users (admin only) ───────────────────────────────────────────
 
 
-@router.get("/api/admin/users", response_model=list[UserResponse], dependencies=[Depends(require_admin)])
+@router.get(
+    "/api/admin/users", response_model=list[UserResponse], dependencies=[Depends(require_admin)]
+)
 async def list_users():
     async with get_db() as db:
         cursor = await db.execute(f"SELECT {USER_COLUMNS} FROM users ORDER BY id")
@@ -134,7 +136,9 @@ async def delete_user(user_id: int, admin: dict = Depends(require_admin)):
 
 
 @router.get(
-    "/api/admin/app-settings", response_model=AppSettingsResponse, dependencies=[Depends(require_admin)]
+    "/api/admin/app-settings",
+    response_model=AppSettingsResponse,
+    dependencies=[Depends(require_admin)],
 )
 async def get_app_settings():
     return {
@@ -144,7 +148,9 @@ async def get_app_settings():
 
 
 @router.put(
-    "/api/admin/app-settings", response_model=AppSettingsResponse, dependencies=[Depends(require_admin)]
+    "/api/admin/app-settings",
+    response_model=AppSettingsResponse,
+    dependencies=[Depends(require_admin)],
 )
 async def update_app_settings(data: AppSettingsUpdate):
     if data.allow_signup is not None:
@@ -154,7 +160,9 @@ async def update_app_settings(data: AppSettingsUpdate):
     return await get_app_settings()
 
 
-@router.delete("/api/admin/media", response_model=MessageResponse, dependencies=[Depends(require_admin)])
+@router.delete(
+    "/api/admin/media", response_model=MessageResponse, dependencies=[Depends(require_admin)]
+)
 async def delete_all_media():
     """Delete all cameras and videos. Models stay."""
     await asyncio.to_thread(livestream_manager.stop_all)

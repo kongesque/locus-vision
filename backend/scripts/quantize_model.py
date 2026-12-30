@@ -27,7 +27,9 @@ from services.onnx_detector import OnnxDetector, letterbox
 class Photos(CalibrationDataReader):
     def __init__(self, folder: Path, detector: OnnxDetector):
         self.detector = detector
-        self.paths = iter(sorted(p for p in folder.iterdir() if p.suffix.lower() in (".jpg", ".jpeg", ".png")))
+        self.paths = iter(
+            sorted(p for p in folder.iterdir() if p.suffix.lower() in (".jpg", ".jpeg", ".png"))
+        )
 
     def get_next(self) -> dict | None:
         path = next(self.paths, None)
@@ -52,7 +54,9 @@ def nodes_to_keep(model: onnx.ModelProto) -> list[str]:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawTextHelpFormatter
+    )
     parser.add_argument("model", type=Path)
     parser.add_argument("photos", type=Path)
     parser.add_argument("output", type=Path)

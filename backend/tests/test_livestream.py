@@ -30,7 +30,9 @@ class HttpCamera(BaseHTTPRequestHandler):
                 frame = np.zeros((120, 160, 3), dtype=np.uint8)
                 cv2.rectangle(frame, (i * 5 % 120, 30), (i * 5 % 120 + 40, 90), (255, 255, 255), -1)
                 picture = cv2.imencode(".jpg", frame)[1].tobytes()
-                head = f"--frame\r\nContent-Type: image/jpeg\r\nContent-Length: {len(picture)}\r\n\r\n"
+                head = (
+                    f"--frame\r\nContent-Type: image/jpeg\r\nContent-Length: {len(picture)}\r\n\r\n"
+                )
                 self.wfile.write(head.encode() + picture + b"\r\n")
                 time.sleep(0.03)
         except OSError:
@@ -52,7 +54,13 @@ def camera_url():
 @pytest.fixture
 def camera(api, camera_url, fake_model):
     zones = json.dumps([{"id": "z", "name": "Door", "points": SQUARE}])
-    body = {"id": "cam", "name": "Gate", "url": camera_url, "model_name": fake_model, "zones": zones}
+    body = {
+        "id": "cam",
+        "name": "Gate",
+        "url": camera_url,
+        "model_name": fake_model,
+        "zones": zones,
+    }
     assert api.post("/api/cameras", json=body).status_code == 200
     yield "cam"
     livestream_manager.stop_all()
@@ -150,7 +158,10 @@ def test_unknown_camera(api):
 def test_camera_crud(api, camera):
     assert api.post("/api/cameras", json={"id": "cam", "name": "Again"}).status_code == 409
     stream = start(api, camera)
-    assert api.put("/api/cameras/cam", json={"name": "Yard", "status": "active"}).json()["name"] == "Yard"
+    assert (
+        api.put("/api/cameras/cam", json={"name": "Yard", "status": "active"}).json()["name"]
+        == "Yard"
+    )
     assert livestream_manager.get("cam") is stream
     changed = api.put("/api/cameras/cam", json={"confidence_threshold": 0.4}).json()
     assert changed["confidence_threshold"] == 0.4

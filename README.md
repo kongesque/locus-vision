@@ -72,7 +72,7 @@ Install it as above, then run `pip install -r requirements-dev.txt` for the test
 ```sh
 pnpm dev                                   # http://localhost:5173, reloads on changes
 pnpm lint && pnpm check && pnpm test       # web app
-cd backend && .venv/bin/python -m pytest   # API server
+cd backend && .venv/bin/python -m pytest   # API server, also: ruff check, ruff format
 ```
 
 </details>

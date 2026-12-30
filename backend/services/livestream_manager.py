@@ -37,7 +37,9 @@ def _message_frame(text: str) -> bytes:
     frame = np.full((360, 640, 3), 40, dtype=np.uint8)
     (width, _), _ = cv2.getTextSize(text, cv2.FONT_HERSHEY_SIMPLEX, 0.6, 1)
     position = (max(10, (640 - width) // 2), 185)
-    cv2.putText(frame, text, position, cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 255), 1, cv2.LINE_AA)
+    cv2.putText(
+        frame, text, position, cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 255), 1, cv2.LINE_AA
+    )
     return encode_jpeg(frame)
 
 

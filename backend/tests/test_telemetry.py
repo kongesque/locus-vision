@@ -32,7 +32,13 @@ def test_buffer_writes_all_events():
     buffer.add(
         FrameResult(
             zone_events=[
-                {"timestamp": 1.0, "zone_id": "z", "event_type": "enter", "track_id": 1, "dwell_time": 0.0}
+                {
+                    "timestamp": 1.0,
+                    "zone_id": "z",
+                    "event_type": "enter",
+                    "track_id": 1,
+                    "dwell_time": 0.0,
+                }
             ],
             line_events=[{"timestamp": 2.0, "line_id": "l", "direction": "in", "track_id": 1}],
             track_events=[{"timestamp": 3.0, "track_id": 1, "class_id": 2, "x": 0.5, "y": 0.5}],
@@ -49,12 +55,16 @@ def test_buffer_writes_all_events():
 def test_positions_are_saved_every_two_seconds():
     buffer = TelemetryBuffer("cam1")
     for i in range(50):  # 5 seconds, 2 objects
-        events = [{"timestamp": 10 + i / 10, "track_id": t, "class_id": 0, "x": 0, "y": 0} for t in (1, 2)]
+        events = [
+            {"timestamp": 10 + i / 10, "track_id": t, "class_id": 0, "x": 0, "y": 0} for t in (1, 2)
+        ]
         buffer.add(FrameResult(track_events=events))
         if i == 25:
             buffer.flush()
     buffer.flush()
-    assert telemetry.query("SELECT track_id, count(*) FROM object_tracks GROUP BY 1 ORDER BY 1") == [(1, 3), (2, 3)]
+    assert telemetry.query(
+        "SELECT track_id, count(*) FROM object_tracks GROUP BY 1 ORDER BY 1"
+    ) == [(1, 3), (2, 3)]
 
 
 def test_damaged_file_is_replaced(tmp_path):
@@ -106,7 +116,11 @@ def test_times_with_a_time_zone(api):
 
 
 def test_heatmap(api):
-    rows = [(DAY, "cam1", 1, 0, 0.25, 0.5), (DAY, "cam1", 1, 0, 640.0, 300.0), (DAY, "cam2", 1, 0, 0.1, 0.1)]
+    rows = [
+        (DAY, "cam1", 1, 0, 0.25, 0.5),
+        (DAY, "cam1", 1, 0, 640.0, 300.0),
+        (DAY, "cam2", 1, 0, 0.1, 0.1),
+    ]
     telemetry.insert("object_tracks", rows)
     assert query(api, "heatmap", camera_id="cam1") == {"points": [{"x": 0.25, "y": 0.5}]}
 
@@ -122,7 +136,9 @@ def test_archive_keeps_every_row():
 
     files = list(settings.archives_dir.glob("zone_events_*.parquet"))
     assert len(files) == 2
-    saved = duckdb.sql(f"SELECT camera_id, count(*) FROM '{settings.archives_dir}/*.parquet' GROUP BY 1")
+    saved = duckdb.sql(
+        f"SELECT camera_id, count(*) FROM '{settings.archives_dir}/*.parquet' GROUP BY 1"
+    )
     assert sorted(saved.fetchall()) == [("first", 4), ("second", 4)]
     assert telemetry.query("SELECT DISTINCT camera_id FROM zone_events") == [("cam1",)]
 

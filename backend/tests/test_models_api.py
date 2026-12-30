@@ -15,7 +15,9 @@ def no_old_jobs():
 
 
 def upload(api, path, filename=None):
-    return api.post("/api/models/upload", files={"file": (filename or path.name, path.read_bytes())})
+    return api.post(
+        "/api/models/upload", files={"file": (filename or path.name, path.read_bytes())}
+    )
 
 
 def test_list(api, fake_model):

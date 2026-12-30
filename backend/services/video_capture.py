@@ -62,7 +62,12 @@ class LiveCapture:
 def open_capture(source: str) -> LiveCapture:
     """Open a stream URL or a local camera (/dev/video0 or 0). Does not wait for it."""
     if source.startswith(NETWORK_SCHEMES):
-        timeouts = [cv2.CAP_PROP_OPEN_TIMEOUT_MSEC, TIMEOUT_MS, cv2.CAP_PROP_READ_TIMEOUT_MSEC, TIMEOUT_MS]
+        timeouts = [
+            cv2.CAP_PROP_OPEN_TIMEOUT_MSEC,
+            TIMEOUT_MS,
+            cv2.CAP_PROP_READ_TIMEOUT_MSEC,
+            TIMEOUT_MS,
+        ]
         return LiveCapture(source, cv2.CAP_FFMPEG, timeouts)
     if source.isdigit():
         return LiveCapture(int(source))

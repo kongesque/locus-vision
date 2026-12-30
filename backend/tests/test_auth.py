@@ -105,7 +105,9 @@ def test_admin_manages_users(api):
         assert api.request(method, f"/api/admin/users/{me}{path}", json=body).status_code == 400
         assert api.request(method, f"/api/admin/users/9999{path}", json=body).status_code == 404
 
-    assert api.put(f"/api/admin/users/{viewer}/role", json={"role": "admin"}).json()["role"] == "admin"
+    assert (
+        api.put(f"/api/admin/users/{viewer}/role", json={"role": "admin"}).json()["role"] == "admin"
+    )
     assert not api.put(f"/api/admin/users/{viewer}/active").json()["is_active"]
     login = {"email": VIEWER["email"], "password": PASSWORD}
     assert api.post("/api/auth/login", json=login).status_code == 403
@@ -123,7 +125,12 @@ def test_viewers_can_look_but_not_change(api):
 
     assert api.get("/api/cameras/cam").json()["url"] is None
     assert api.get("/api/cameras").json()[0]["url"] is None
-    for path in ("/api/models", "/api/video/history", "/api/system/stats", "/api/livestream/cam/status"):
+    for path in (
+        "/api/models",
+        "/api/video/history",
+        "/api/system/stats",
+        "/api/livestream/cam/status",
+    ):
         assert api.get(path).status_code == 200
 
     # Every other route that changes something or opens an address
@@ -138,8 +145,12 @@ def test_viewers_can_look_but_not_change(api):
             )
             if path.startswith(own) or (method == "get" and not admin_page):
                 continue
-            res = api.request(method.upper(), path.format(camera_id="cam", task_id="x", model_name="x", user_id=1))
+            res = api.request(
+                method.upper(), path.format(camera_id="cam", task_id="x", model_name="x", user_id=1)
+            )
             assert res.status_code == 403, f"{method} {path}"
             checked += 1
     assert checked >= 15
-    assert api.post("/api/auth/register", json={**VIEWER, "email": "x@example.com"}).status_code == 403
+    assert (
+        api.post("/api/auth/register", json={**VIEWER, "email": "x@example.com"}).status_code == 403
+    )
