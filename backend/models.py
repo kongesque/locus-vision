@@ -111,6 +111,7 @@ class VideoCreate(BaseModel):
     model_name: str | None = None
     fps: Fps = 12
     confidence_threshold: Confidence = 0.25
+    small_objects: bool = False
     zones: list[Zone] = []
     classes: list[str] = []
 
@@ -131,6 +132,7 @@ class VideoResponse(BaseModel):
     model_name: str
     fps: int
     confidence_threshold: float
+    small_objects: bool
     zones: list[dict]
     classes: list[str]
     zone_counts: dict[str, int]
@@ -145,6 +147,7 @@ class CameraCreate(BaseModel):
     model_name: str | None = None
     fps: Fps = 15
     confidence_threshold: Confidence = 0.25
+    small_objects: bool = False
     status: Literal["draft", "active"] = "draft"
     zones: list[Zone] = []
     classes: list[str] = []
@@ -157,6 +160,7 @@ class CameraUpdate(BaseModel):
     model_name: str | None = None
     fps: Fps | None = None
     confidence_threshold: Confidence | None = None
+    small_objects: bool | None = None
     status: Literal["draft", "active"] | None = None
     zones: list[Zone] | None = None
     classes: list[str] | None = None
@@ -170,6 +174,7 @@ class CameraResponse(BaseModel):
     model_name: str
     fps: int
     confidence_threshold: float
+    small_objects: bool
     status: str
     zones: list[dict]
     classes: list[str]

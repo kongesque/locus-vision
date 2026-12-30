@@ -17,10 +17,7 @@ FILE_ENDING = "-arm.onnx" if platform.machine() in ("aarch64", "arm64") else ".o
 
 # name -> (label, size in MB)
 CATALOG: dict[str, tuple[str, float]] = {
-    "yolo26s-480x288-int8": ("YOLO26 Small (recommended)", 10.2),
-    "yolo26s-640x384-int8": ("YOLO26 Small, for small objects", 10.3),
-    "yolo26s-int8": ("YOLO26 Small, for square or upright pictures", 10.3),
-    "yolo26m-int8": ("YOLO26 Medium, for the most detail", 21.4),
+    "yolo26s-int8": ("YOLO26 Small", 10.2),
 }
 
 

@@ -51,7 +51,8 @@ class Changes:
         """
         h, w = picture.shape[:2]
         self._now = cv2.blur(picture, (BLUR, BLUR))
-        if self._seen is None:
+        if self._seen is None or self._seen.shape != picture.shape:
+            self._seen = None
             return [(0, 0, w, h)]
         b, g, r = cv2.split(cv2.absdiff(self._now, self._seen))
         _, mask = cv2.threshold(cv2.max(cv2.max(b, g), r), DIFFERENCE, 255, cv2.THRESH_BINARY)

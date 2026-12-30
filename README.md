@@ -116,7 +116,7 @@ All cameras and videos share the processor. For more speed, use the smaller seco
 
 ## More
 
-- [Models](docs/MODELS.md): the full list, and how to add your own
+- [Models](docs/MODELS.md): accuracy, speed, and how to add your own
 - [Changelog](CHANGELOG.md)
 - [Issues](https://github.com/kongesque/locus-vision/issues): known problems, bug reports and ideas
 

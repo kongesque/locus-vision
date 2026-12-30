@@ -8,7 +8,7 @@ import cv2
 import numpy as np
 
 from services.changes import Changes
-from services.onnx_detector import DEFAULT_CONFIDENCE, get_detector, letterbox
+from services.onnx_detector import DEFAULT_CONFIDENCE, get_detector
 from services.tracker import ByteTrack, share_inside
 
 WHOLE_SECONDS = 0.8  # at least this often, look at the whole picture
@@ -90,9 +90,11 @@ class AnalyticsEngine:
         zones: list[dict] | None = None,
         classes: list[str] | None = None,
         confidence: float = DEFAULT_CONFIDENCE,
+        small_objects: bool = False,
     ):
         self.detector = get_detector(model_name)
         self.confidence = confidence
+        self.small_objects = small_objects
         self.detection_floor = min(confidence, max(0.1, min(0.25, confidence / 2)))
         self.tracker = ByteTrack(threshold=confidence)
         self.changes = Changes()
@@ -207,8 +209,8 @@ class AnalyticsEngine:
 
     def _detect(self, frame: np.ndarray, clock: float) -> np.ndarray | None:
         """All objects in the frame. Only looks where something changed. None if nothing did."""
-        w, h = self.detector.input_w, self.detector.input_h
-        picture, scale, pad_x, pad_y = letterbox(frame, w, h)
+        picture, scale, pad_x, pad_y = self.detector.fit(frame, self.small_objects)
+        h, w = picture.shape[:2]
         offset = np.array([pad_x, pad_y, pad_x, pad_y])
 
         def in_picture(boxes: list) -> np.ndarray:

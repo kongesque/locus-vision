@@ -235,6 +235,9 @@ def test_camera_crud(api, camera):
     assert api.get("/api/system/stats").json()["cameras"][0]["name"] == "Yard"
     changed = api.put(f"/api/cameras/{camera}", json={"confidence_threshold": 0.4}).json()
     assert changed["confidence_threshold"] == 0.4
+    changed = api.put(f"/api/cameras/{camera}", json={"small_objects": True}).json()
+    assert changed["small_objects"] is True
+    assert livestream_manager.get(camera)._engine_options["small_objects"]
     assert livestream_manager.get(camera) not in (stream, None)  # started again
     api.put(f"/api/cameras/{camera}", json={"status": "draft"})
     assert livestream_manager.get(camera) is None

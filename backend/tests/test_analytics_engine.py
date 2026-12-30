@@ -9,6 +9,7 @@ from services.analytics_engine import (
     AnalyticsEngine,
     crossing_direction,
 )
+from services.onnx_detector import letterbox
 
 SIZE = 200  # frames are 200 x 200
 SQUARE = [{"x": 0.4, "y": 0.0}, {"x": 0.6, "y": 0.0}, {"x": 0.6, "y": 1.0}, {"x": 0.4, "y": 1.0}]
@@ -55,6 +56,9 @@ class Found:
     def __init__(self, names, rows):
         self.names, self.rows = names, rows
         self.areas = []  # of the last look
+
+    def fit(self, frame, small_objects):
+        return letterbox(frame, self.input_w, self.input_h)
 
     def look(self, picture, areas, conf, classes):
         self.areas = areas

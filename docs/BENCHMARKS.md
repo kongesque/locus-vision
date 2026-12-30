@@ -2,16 +2,14 @@
 
 ## Raspberry Pi 5 (8 GB)
 
-Time to look at one whole 1280×720 picture. Measured for 15 seconds per model with ONNX Runtime 1.32.0 on Raspberry Pi OS (Debian 13).
+Time to look at one whole 1280×720 picture with YOLO26 Small. Measured for 15 seconds with ONNX Runtime 1.32.0 on Raspberry Pi OS (Debian 13).
 
-| Model                |  FPS |   Median | 99% of frames |
-| -------------------- | ---: | -------: | ------------: |
-| yolo26s-480x288-int8 | 22.6 |  44.3 ms |       45.3 ms |
-| yolo26s-640x384-int8 | 13.2 |  76.0 ms |       76.7 ms |
-| yolo26s-int8         |  8.1 | 122.8 ms |      126.2 ms |
-| yolo26m-int8         |  3.6 | 281.2 ms |      288.2 ms |
+| Setting                  |  FPS |  Median | 99% of frames |
+| ------------------------ | ---: | ------: | ------------: |
+| Normal                   | 24.1 | 41.5 ms |       42.0 ms |
+| Small or distant objects | 13.7 | 73.1 ms |       74.2 ms |
 
-These are the files for ARM processors. The files before them needed 57, 99, 163 and 363 ms. On the 5,000 photos of COCO val2017, run on the Raspberry Pi, the default model has the same accuracy as before: 38.7 mAP.
+This is the file for ARM processors. On the 5,000 photos of COCO val2017, run on the Raspberry Pi, it gets 38.7 mAP with the normal setting.
 
 The app uses three of the four cores for detection, so one is left for the cameras and the web app. All four would be 4% faster and use 40% more CPU.
 

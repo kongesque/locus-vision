@@ -52,3 +52,12 @@ def test_slow_changes_add_up():
         picture[100:140, 100:120] += level
         found.append(bool(changes.find(picture, NONE, NONE)))
     assert found == [False] * 4 + [True] * 3
+
+
+def test_a_picture_with_another_size_is_new():
+    changes = Changes()
+    for picture in (GRAY, GRAY.transpose(1, 0, 2)):
+        h, w = picture.shape[:2]
+        assert changes.find(picture, NONE, NONE) == [(0, 0, w, h)]
+        changes.looked([(0, 0, w, h)])
+        assert changes.find(picture, NONE, NONE) == []

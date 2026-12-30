@@ -54,6 +54,17 @@ def test_models_with_a_free_size(tmp_path):
     assert not OnnxDetector(make_model(path)).any_size
 
 
+def test_picture_size(tmp_path):
+    path = tmp_path / "m.onnx"
+    detector = OnnxDetector(make_model(path, size=("height", "width"), best_size="[288, 480]"))
+    wide, upright = np.zeros((108, 192, 3), np.uint8), np.zeros((192, 108, 3), np.uint8)
+    assert detector.fit(wide)[0].shape == (288, 480, 3)
+    assert detector.fit(upright)[0].shape == (480, 288, 3)
+    assert detector.fit(wide, small_objects=True)[0].shape == (384, 640, 3)
+    fixed = OnnxDetector(make_model(path, size=(96, 160)))
+    assert fixed.fit(upright, small_objects=True)[0].shape == (96, 160, 3)
+
+
 def test_boxes_at_the_edge_of_an_area_are_left_out(tmp_path):
     boxes = [(20, 32, 16, 16, 1), (58, 32, 12, 16, 1), (6, 32, 12, 16, 0)]
     path = make_model(tmp_path / "m.onnx", boxes=boxes, size=("height", "width"))

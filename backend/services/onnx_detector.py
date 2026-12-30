@@ -17,6 +17,7 @@ from services.metrics_collector import metrics_collector
 
 DEFAULT_CONFIDENCE = 0.25
 IOU_THRESHOLD = 0.45
+SMALL_OBJECTS = 4 / 3  # times the size of the picture, needs almost twice the work
 CUT = 2  # pixels. Closer to the edge of an area, an object can go on outside of it
 
 SUPPORTED_MODELS = (
@@ -136,18 +137,31 @@ class OnnxDetector:
             blob = np.ascontiguousarray(picture)[None]
         return self.session.run(None, {self.input_name: blob})
 
+    def fit(
+        self, frame: np.ndarray, small_objects: bool = False
+    ) -> tuple[np.ndarray, float, int, int]:
+        """The picture to look at, see letterbox(). A model of any size gets the best one."""
+        width, height = self.input_w, self.input_h
+        if self.any_size:
+            if small_objects:
+                width, height = (round(n * SMALL_OBJECTS / 32) * 32 for n in (width, height))
+            if frame.shape[0] > frame.shape[1]:
+                width, height = min(width, height), max(width, height)
+        return letterbox(frame, width, height)
+
     def detect(
         self,
         frame: np.ndarray,
         conf: float = DEFAULT_CONFIDENCE,
         classes: list[int] | None = None,
+        small_objects: bool = False,
     ) -> np.ndarray:
         """
         Find objects in a BGR frame. An empty or missing class list means all classes.
         Returns rows of x1, y1, x2, y2, confidence, class.
         """
-        picture, scale, pad_x, pad_y = letterbox(frame, self.input_w, self.input_h)
-        found = self.look(picture, [(0, 0, self.input_w, self.input_h)], conf, classes)
+        picture, scale, pad_x, pad_y = self.fit(frame, small_objects)
+        found = self.look(picture, [(0, 0, *picture.shape[1::-1])], conf, classes)
         found[:, :4] = (found[:, :4] - [pad_x, pad_y, pad_x, pad_y]) / scale
         return found
 

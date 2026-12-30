@@ -33,6 +33,7 @@ class LiveStream:
             "zones": camera["zones"],
             "classes": camera["classes"],
             "confidence": camera["confidence_threshold"],
+            "small_objects": camera["small_objects"],
         }
         self._viewers: tuple[Viewer, ...] = ()  # replaced, never changed
         self._viewers_lock = threading.Lock()
