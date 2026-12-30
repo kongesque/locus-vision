@@ -14,7 +14,8 @@ type Message =
 	| {
 			type: 'update';
 			fps: number;
-			total_count: number;
+			/** Null until the first picture */
+			total_count: number | null;
 			zone_counts: Record<string, number>;
 			zone_now: Record<string, number>;
 	  }
@@ -48,7 +49,7 @@ export class Live {
 	/** Undefined until it is known */
 	total = $state<number>();
 	counts = $state.raw<Record<string, number>>({});
-	/** How many objects are in each zone at the moment, not for lines */
+	/** How many objects are in each zone at the moment, not for lines. Empty when nobody knows. */
 	now = $state.raw<Record<string, number>>({});
 	/** Newest first */
 	events = $state.raw<CameraEvent[]>([]);
@@ -113,7 +114,7 @@ export class Live {
 			this.#close();
 			if (this.state !== 'offline') {
 				this.state = 'offline';
-				this.#clearReadings();
+				this.now = {};
 				this.message = opened ? 'Connection lost.' : 'The server is not reachable.';
 			}
 			if (!this.retrying) return;
@@ -146,27 +147,20 @@ export class Live {
 		this.picture = jpeg ? URL.createObjectURL(jpeg) : '';
 	}
 
+	/** False when it does not connect again after an error */
 	get retrying() {
 		return this.#options.retry?.() !== false;
-	}
-
-	#clearReadings() {
-		this.total = undefined;
-		this.now = {};
-		this.fps = 0;
 	}
 
 	#receive(message: Message) {
 		if (message.type === 'status') {
 			this.state = message.state;
 			this.message = message.message;
-			if (message.state !== 'live') this.#clearReadings();
+			if (message.state !== 'live') this.now = {};
 		} else if (message.type === 'update') {
-			// A newly opened socket also gets the last update of an offline camera.
-			if (this.state !== 'live') return;
 			this.#failures = 0;
 			this.fps = message.fps;
-			this.total = message.total_count;
+			this.total = message.total_count ?? undefined;
 			this.counts = message.zone_counts;
 			this.now = message.zone_now;
 		} else if (message.type === 'boxes') {
