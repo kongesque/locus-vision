@@ -232,7 +232,7 @@
 			@apply h-11 border-t px-4 py-1.5;
 		}
 		& .number {
-			@apply text-right;
+			@apply text-right whitespace-nowrap;
 		}
 	}
 	.notice {

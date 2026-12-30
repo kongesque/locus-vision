@@ -29,7 +29,7 @@
 	);
 
 	/** Loads the values again after an error too, so that the controls show what is saved. */
-	async function send(action: Action, path: string, json?: unknown) {
+	async function send(action: Action, path: string, json: unknown) {
 		await action.run(() => api(path, { method: 'PUT', json }));
 		await refreshAll();
 	}
@@ -99,7 +99,7 @@
 								value={user.role}
 								disabled={isSelf || userAction.busy}
 								onchange={(e) =>
-									send(userAction, `/api/admin/users/${user.id}/role`, {
+									send(userAction, `/api/admin/users/${user.id}`, {
 										role: e.currentTarget.value
 									})}
 							>
@@ -113,7 +113,8 @@
 								aria-label="{user.name} can sign in"
 								checked={user.is_active}
 								disabled={isSelf || userAction.busy}
-								onchange={() => send(userAction, `/api/admin/users/${user.id}/active`)}
+								onchange={() =>
+									send(userAction, `/api/admin/users/${user.id}`, { is_active: !user.is_active })}
 							/>
 						</td>
 						<td class="number">

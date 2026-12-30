@@ -54,8 +54,7 @@
 			if (newPassword !== repeatedPassword) throw new ApiError('The new passwords are different.');
 			await api('/api/settings/password', {
 				method: 'PUT',
-				json: { current_password: currentPassword, new_password: newPassword },
-				stayOn401: true
+				json: { current_password: currentPassword, new_password: newPassword }
 			});
 			leave();
 		});

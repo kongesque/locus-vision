@@ -119,8 +119,8 @@
 			/>
 			<Stat label="Busiest hour" value={peak.total_events ? formatHour(peak.peak_hour) : 'None'} />
 		</div>
-		<div class="grid gap-4 lg:grid-cols-2">
-			<div class="grid content-start gap-4">
+		<div class="grid gap-4 *:min-w-0 lg:grid-cols-2">
+			<div class="grid grid-cols-1 content-start gap-4">
 				<HoursChart {peak} />
 				{#if rows.length > 0}
 					<section>
@@ -149,7 +149,7 @@
 									{#each rows.slice(0, MAX_ROWS) as row (`${row.bucket} ${row.zone_id} ${row.direction}`)}
 										<tr>
 											<td class="whitespace-nowrap">{formatDate(new Date(row.bucket))}</td>
-											<td class="wrap-anywhere">
+											<td class="min-w-28 wrap-anywhere">
 												{row.zone}{row.direction ? `, ${DIRECTIONS[row.direction]}` : ''}
 											</td>
 											<td class="number">{row.visits.toLocaleString()}</td>

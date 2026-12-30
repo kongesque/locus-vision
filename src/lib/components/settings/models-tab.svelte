@@ -3,13 +3,14 @@
 	import { api } from '#lib/api.ts';
 	import { Models } from '#lib/models.svelte.ts';
 	import type { Model } from '#lib/types.ts';
+	import { untrack } from 'svelte';
 	import ConfirmDialog from '../confirm-dialog.svelte';
 	import FormResult from '../form-result.svelte';
 	import ModelDownload from '../model-download.svelte';
 
 	let { editable }: { editable: boolean } = $props();
 
-	const models = new Models();
+	const models = new Models(untrack(() => editable));
 	const upload = new Action();
 	let input = $state<HTMLInputElement>();
 	let selected = $state.raw<Model>();

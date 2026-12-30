@@ -63,8 +63,13 @@
 			class="grid auto-rows-min gap-4 bg-background md:grid-cols-[repeat(var(--columns),minmax(0,1fr))] [&:fullscreen]:overflow-y-auto [&:fullscreen]:p-4"
 			style:--columns={columns}
 		>
+			<!-- Pictures do not continue by themselves after the server was away. -->
 			{#each cameras as camera, i (camera.id)}
-				<CameraCard {camera} fps={polled.data?.running.get(camera.id)} live={i < MAX_LIVE} />
+				<CameraCard
+					{camera}
+					fps={polled.data?.running.get(camera.id)}
+					live={i < MAX_LIVE && !polled.error}
+				/>
 			{/each}
 		</div>
 	{:else if polled.data}

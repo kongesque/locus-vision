@@ -1,4 +1,3 @@
-import { newId } from '#lib/id.ts';
 import type { Point, Zone } from '#lib/types.ts';
 import { nextColor } from '#lib/zones.ts';
 
@@ -16,6 +15,12 @@ const DEFAULT_SHAPES: Record<Zone['type'], Point[]> = {
 		{ x: 0.75, y: 0.5 }
 	]
 };
+
+/** A random ID. `crypto.randomUUID` does not exist on pages opened over plain HTTP. */
+function newId(): string {
+	const bytes = crypto.getRandomValues(new Uint8Array(16));
+	return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+}
 
 /** The zones that are being drawn, with undo. Zone arrays are replaced, never changed. */
 export class ZoneEditor {

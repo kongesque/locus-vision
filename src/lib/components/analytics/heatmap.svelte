@@ -22,7 +22,7 @@
 	});
 </script>
 
-<section class="card">
+<section class="card self-start">
 	<h2 class="section-title mb-3">Where objects were seen</h2>
 	{#if grid.points.length > 0}
 		<div

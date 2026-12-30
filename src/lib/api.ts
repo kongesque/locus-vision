@@ -1,5 +1,4 @@
-import { errorDetail, UNREACHABLE } from './error-detail.ts';
-
+const UNREACHABLE = 'The server is not reachable';
 const TIMEOUT_MS = 30_000;
 
 export class ApiError extends Error {
@@ -22,6 +21,15 @@ interface Options {
 	stayOn401?: boolean;
 	/** The one that a `load` function gets */
 	fetch?: typeof fetch;
+}
+
+/** The message of a failed API response. */
+export async function errorDetail(response: Response): Promise<string> {
+	const body = await response.json().catch(() => null);
+	const detail = Array.isArray(body?.detail) ? body.detail[0]?.msg : body?.detail;
+	if (typeof detail === 'string' && detail) return detail.replace(/^Value error, /, '');
+	if ([502, 503, 504].includes(response.status)) return UNREACHABLE;
+	return `The server answered with error ${response.status}.`;
 }
 
 async function toError(response: Response, stayOn401 = false): Promise<ApiError> {

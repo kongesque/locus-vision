@@ -119,7 +119,9 @@
 
 <Page title={name} back={{ href: '/livestream', label: 'Cameras' }}>
 	{#snippet status()}
-		{#if live.data?.fps}
+		{#if error}
+			<Status kind="danger">Not connected</Status>
+		{:else if live.data?.fps}
 			<Status kind="success">Live, {live.data.fps.toFixed(1)} fps</Status>
 		{:else if camera.data}
 			<Status kind="warning">Connecting</Status>

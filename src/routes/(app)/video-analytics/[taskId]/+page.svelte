@@ -55,10 +55,6 @@
 			<button class="btn btn-quiet" onclick={() => (renaming = true)}>Rename</button>
 			<button class="btn btn-quiet" onclick={() => (deleting = true)}>Delete</button>
 		{/if}
-		{#if task?.status === 'completed'}
-			<a class="btn" href="{path}/result" download="{name}.mp4">Download video</a>
-			<a class="btn" href="{path}/data" download="{name}.json">Download data</a>
-		{/if}
 	{/snippet}
 
 	{#if polled.error}<p class="notice notice-danger" role="alert">{polled.error}</p>{/if}
@@ -103,6 +99,15 @@
 						</div>
 					{/each}
 				</dl>
+				{#if task.status === 'completed'}
+					<div
+						class="flex items-center gap-1 rounded-xl border py-1 pr-2 pl-4 text-muted-foreground"
+					>
+						<span class="flex-1">Download</span>
+						<a class="btn btn-quiet" href="{path}/result" download="{name}.mp4">Video</a>
+						<a class="btn btn-quiet" href="{path}/data" download="{name}.json">Data</a>
+					</div>
+				{/if}
 			</div>
 		</div>
 	{:else if !polled.error}

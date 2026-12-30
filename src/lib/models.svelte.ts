@@ -20,11 +20,12 @@ export class Models {
 
 	#downloading = $derived(Object.values(this.downloads).some((d) => d.status === 'downloading'));
 
-	constructor() {
+	/** Only admins may see the downloads. */
+	constructor(withDownloads = true) {
 		$effect(() => {
 			untrack(() => {
 				this.load();
-				this.#loadDownloads();
+				if (withDownloads) this.#loadDownloads();
 			});
 		});
 		$effect(() => {

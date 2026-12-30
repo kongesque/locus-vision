@@ -1,16 +1,10 @@
 import { expect, it } from 'vitest';
 import { averageDwell } from './analytics.ts';
-import { errorDetail } from './error-detail.ts';
-import { newId } from './id.ts';
+import { errorDetail } from './api.ts';
 import { canEdit } from './permissions.ts';
 import { labelsIn, objectsOverTime } from './timeline.ts';
 import type { Zone } from './types.ts';
 import { nextColor } from './zones.ts';
-
-it('newId makes different IDs', () => {
-	expect(newId()).toMatch(/^[0-9a-f]{32}$/);
-	expect(newId()).not.toBe(newId());
-});
 
 it('canEdit only allows admins', () => {
 	expect(canEdit({ role: 'admin' })).toBe(true);
@@ -55,5 +49,6 @@ it('objectsOverTime takes the most objects in each part', () => {
 	expect(labelsIn(data)).toEqual(['car', 'person']);
 	expect(objectsOverTime(data, 2)).toEqual([2, 1]);
 	expect(objectsOverTime(data, 2, 'car')).toEqual([1, 0]);
+	expect(objectsOverTime(data, 5)).toEqual([2, 2, 2, 2, 1]);
 	expect(objectsOverTime({ frames: [] }, 2)).toEqual([0, 0]);
 });

@@ -57,11 +57,14 @@
 	}
 </script>
 
-<div class="absolute inset-0 grid place-items-center">
+<div class="absolute inset-0 grid place-items-center rounded-[inherit]">
 	<img
 		bind:this={image}
 		{alt}
-		class={['absolute inset-0 size-full object-contain', phase !== 'playing' && 'invisible']}
+		class={[
+			'absolute inset-0 size-full rounded-[inherit] object-contain',
+			phase !== 'playing' && 'invisible'
+		]}
 	/>
 	{#if phase !== 'playing'}
 		<p class="p-4 text-center" role="status">
