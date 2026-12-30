@@ -1,21 +1,22 @@
 <script lang="ts">
 	interface Props {
 		file: File;
+		failed: boolean;
 		/** Size of the picture, 0 until it is known */
 		width: number;
 		height: number;
 	}
 
-	let { file, width = $bindable(), height = $bindable() }: Props = $props();
+	let { file, failed = $bindable(), width = $bindable(), height = $bindable() }: Props = $props();
 
 	let video = $state<HTMLVideoElement>();
-	let failed = $state(false);
 
 	$effect(() => {
 		if (!video) return;
 		const element = video;
 		const url = URL.createObjectURL(file);
 		failed = false;
+		width = height = 0;
 		element.src = url;
 		return () => {
 			element.removeAttribute('src');
@@ -23,13 +24,6 @@
 			URL.revokeObjectURL(url);
 		};
 	});
-
-	/** Without a size there is nothing to draw on, so a video the browser cannot play gets 16:9. */
-	function useDefaultSize() {
-		failed = true;
-		width = 16;
-		height = 9;
-	}
 </script>
 
 <video
@@ -39,14 +33,17 @@
 	loop
 	autoplay
 	playsinline
-	onloadedmetadata={(e) => {
+	onloadeddata={(e) => {
 		width = e.currentTarget.videoWidth;
 		height = e.currentTarget.videoHeight;
 	}}
-	onerror={useDefaultSize}
+	onerror={() => {
+		failed = true;
+		width = height = 0;
+	}}
 ></video>
 {#if failed}
-	<p class="absolute inset-0 grid place-items-center p-4 text-center">
-		This browser cannot show the video, but the server may be able to process it.
+	<p role="status" class="absolute inset-0 grid place-items-center p-4 text-center">
+		This browser can’t preview the video. The server may still be able to process it.
 	</p>
 {/if}
