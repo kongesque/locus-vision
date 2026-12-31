@@ -91,7 +91,7 @@
 					{:else if test.done}
 						The test message was sent.
 					{:else}
-						This address gets a message when a zone is over its limit.
+						Gets a message when a zone is over its limit or a camera is offline.
 					{/if}
 				</span>
 			</label>

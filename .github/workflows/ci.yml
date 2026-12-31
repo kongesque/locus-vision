@@ -69,9 +69,18 @@ jobs:
           curl -sfL http://localhost:3000/ | grep -q '<html'
           # The hours in Analytics need the time zone of the computer.
           docker compose exec -T locusvision python -c 'import time; assert time.timezone == -9 * 3600'
-          docker compose restart --timeout 10
-          for i in $(seq 30); do curl -sf http://localhost:3000/api/health && exit 0; sleep 1; done
-          exit 1
+          # The commands in the README
+          user='{"email": "a@example.com", "name": "a", "password": "first-pass-123"}'
+          json='Content-Type: application/json'
+          curl -sf -H "$json" -d "$user" http://localhost:3000/api/auth/register
+          docker compose stop --timeout 10
+          docker compose cp locusvision:/app/backend/data/locusvision.db .
+          docker compose cp locusvision.db locusvision:/app/backend/data/
+          docker compose start
+          for i in $(seq 30); do curl -sf http://localhost:3000/api/health && break; sleep 1; done
+          new=$(docker compose exec -T locusvision python backend/reset_password.py a@example.com)
+          user="{\"email\": \"a@example.com\", \"password\": \"${new#*: }\"}"
+          curl -sf -H "$json" -d "$user" http://localhost:3000/api/auth/login
       - if: always()
         run: docker compose logs; docker image ls
 

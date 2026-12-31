@@ -441,3 +441,21 @@ def test_zone_over_its_limit(api, camera, monkeypatch):
     assert sent[0]["text"] == "Gate: Door has 1, more than 0"
     assert (sent[0]["camera"], sent[0]["zone_id"], sent[0]["over"]) == ("Gate", "z", True)
     assert "over_limit" in [e["type"] for e in stream.feed.events]
+
+
+def test_camera_that_is_offline(api, camera, monkeypatch):
+    sent = []
+    monkeypatch.setattr(zone_limits, "send", sent.append)
+    stream = start(api, camera)
+    wait_until(lambda: stream.stats.total_frames)
+    monkeypatch.setattr(HttpCamera, "problem", "off")
+    wait_until(lambda: stream.status["state"] == "offline")
+    time.sleep(1.5)  # it tries again, but tells nobody yet
+    assert not sent
+    monkeypatch.setattr("services.livestream_manager.OFFLINE_SECONDS", 0)
+    wait_until(lambda: sent)
+    monkeypatch.setattr(HttpCamera, "problem", None)
+    wait_until(lambda: len(sent) == 2)
+    assert [message["offline"] for message in sent] == [True, False]
+    assert sent[0]["text"].startswith("Gate: Offline. ")
+    assert [e["type"] for e in stream.feed.events if "line" in e["type"]] == ["offline", "online"]

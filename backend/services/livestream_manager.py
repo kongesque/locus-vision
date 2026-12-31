@@ -25,6 +25,7 @@ from services.viewer import Viewer, status_message
 logger = logging.getLogger(__name__)
 
 RETRY_SECONDS = 5  # the first tries are faster
+OFFLINE_SECONDS = 60  # before it is an alert, a camera can start again
 SAVE_SECONDS = 30  # rarely, to spare the SD card
 UPDATE_SECONDS = 0.5
 PICTURE_DELAY = 0.2  # seconds, and more for each other camera, as the model needs longer
@@ -51,6 +52,8 @@ class LiveStream:
         self._viewers_lock = threading.Lock()
         self.status = status_message("connecting")
         self._last_picture = time.time()  # or when it was started
+        self._offline_since: float | None = None
+        self._told_offline = False
         self._next_save = 0.0
         self.feed = ActivityFeed(self.id)
         self._history = CameraHistory(self.id, self.zones)
@@ -144,6 +147,7 @@ class LiveStream:
                 message = "Unexpected error. The log of the server has more."
             if not self._stop.is_set():
                 self._set_status("offline", message)
+                self._tell_offline(message)
                 self._save_sometimes()
         if engine:
             self._publish(engine.finish(), time.time())
@@ -162,6 +166,10 @@ class LiveStream:
                 if not ok:
                     return "Connection lost." if self._live else why_no_picture(self.source)
                 self._set_status("live")
+                self._offline_since = None
+                if self._told_offline:
+                    self._told_offline = False
+                    self._tell("online", {"offline": False, "text": "Online again"}, time.time())
                 if started < next_look - FRAME / 2:
                     continue  # it was read before the last look was done
 
@@ -181,7 +189,7 @@ class LiveStream:
                     next_update = started + UPDATE_SECONDS
                     self._update_counts(result.zone_now)
                     for change in self._limits.check(result.zone_now, started):
-                        self._tell(change, now)
+                        self._tell("over_limit" if change["over"] else "within_limit", change, now)
                 self._save_sometimes()
                 took = time.monotonic() - started
         finally:
@@ -264,10 +272,16 @@ class LiveStream:
         if events:
             self._send({"type": "events", "events": events})
 
-    def _tell(self, change: dict, now: float) -> None:
-        """A zone went over its limit, or came back."""
-        kind = "over_limit" if change["over"] else "within_limit"
-        event = self.feed.add_event(kind, change["text"], change["zone"], now)
+    def _tell_offline(self, reason: str) -> None:
+        now = time.monotonic()
+        self._offline_since = self._offline_since or now
+        if not self._told_offline and now - self._offline_since >= OFFLINE_SECONDS:
+            self._told_offline = True
+            self._tell("offline", {"offline": True, "text": f"Offline. {reason}"}, time.time())
+
+    def _tell(self, kind: str, change: dict, now: float) -> None:
+        """Something that people want to know when no page is open."""
+        event = self.feed.add_event(kind, change["text"], change.get("zone"), now)
         self._send({"type": "events", "events": [event]})
         zone_limits.send(
             {

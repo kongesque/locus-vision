@@ -19,7 +19,7 @@ class ActivityFeed:
     def __init__(self, camera_id: str):
         self.camera_id = camera_id
         self.events: deque[dict] = deque(maxlen=MAX_EVENTS)
-        self._unsaved: list[dict] = []
+        self._unsaved: deque[dict] = deque(maxlen=MAX_EVENTS)
         self._load()
 
     def add(self, result: FrameResult, now: float) -> list[dict]:

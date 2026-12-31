@@ -8,6 +8,8 @@ from fastapi.testclient import TestClient
 from starlette.testclient import WebSocketDenialResponse
 from starlette.websockets import WebSocketDisconnect
 
+from reset_password import reset_password
+
 VIEWER = {"name": "Viewer", "email": "viewer@example.com", "password": "beta-pass-123"}
 PASSWORD = VIEWER["password"]
 
@@ -28,6 +30,15 @@ def test_first_user_is_admin_and_the_next_needs_an_admin(anonymous):
     sign_in(anonymous, "admin@example.com")
     assert anonymous.post("/api/auth/register", json=VIEWER).json()["role"] == "viewer"
     assert anonymous.post("/api/auth/register", json=VIEWER).status_code == 409
+
+
+def test_reset_password(api):
+    with pytest.raises(SystemExit, match="admin@example.com"):
+        reset_password("nobody@example.com")
+    login = {"email": "admin@example.com", "password": reset_password("Admin@example.com")}
+    assert api.get("/api/auth/me").status_code == 401  # signed out everywhere
+    assert api.post("/api/auth/login", json={**login, "password": PASSWORD}).status_code == 401
+    assert api.post("/api/auth/login", json=login).status_code == 200
 
 
 def test_signup_when_enabled(api):
