@@ -45,21 +45,22 @@ To update, run `docker compose pull && docker compose up -d` in the same folder.
 <details>
 <summary>Back up, restore, or reset a password</summary>
 
-One file has all settings, accounts and counts, but not your videos and models. Copy it while the app is stopped:
+Everything is in one folder: settings, accounts, counts, videos and models. Stop the app first:
 
 ```sh
 docker compose stop
 # Back up
-docker compose cp locusvision:/app/backend/data/locusvision.db .
-# Or restore
-docker compose run --rm -T locusvision sh -c 'cat > backend/data/locusvision.db' < locusvision.db
+docker compose run --rm -T locusvision tar -C backend/data -c . > locus-backup.tar
+# Or restore, this replaces everything
+docker compose run --rm -T locusvision sh -c 'rm -rf backend/data/* && tar -C backend/data -x' < locus-backup.tar
 docker compose start
 ```
 
-If you forgot your password, this prints a new one:
+If you forgot your password, this gives you a new one:
 
 ```sh
 docker compose exec locusvision python backend/reset_password.py you@example.com
+docker compose restart
 ```
 
 </details>

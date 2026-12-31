@@ -237,7 +237,6 @@ def test_pictures_use_the_frames_of_the_model(camera_url):
     assert capture.read()[0]
     capture.next = never
     time.sleep(0.1)
-    capture.read()
     now = time.monotonic()
     assert capture.picture(now, never, now + 0.3) is None  # the model needs none
     now = time.monotonic()
@@ -454,6 +453,9 @@ def test_camera_that_is_offline(api, camera, monkeypatch):
     assert not sent
     monkeypatch.setattr("services.livestream_manager.OFFLINE_SECONDS", 0)
     wait_until(lambda: sent)
+    livestream_manager.stop(camera)
+    stream = start(api, camera)  # like after a change of the address
+    wait_until(lambda: stream.status["state"] == "offline")
     monkeypatch.setattr(HttpCamera, "problem", None)
     wait_until(lambda: len(sent) == 2)
     assert [message["offline"] for message in sent] == [True, False]

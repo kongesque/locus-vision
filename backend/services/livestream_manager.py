@@ -52,10 +52,12 @@ class LiveStream:
         self._viewers_lock = threading.Lock()
         self.status = status_message("connecting")
         self._last_picture = time.time()  # or when it was started
-        self._offline_since: float | None = None
-        self._told_offline = False
+        self._last_seen = time.monotonic()
         self._next_save = 0.0
         self.feed = ActivityFeed(self.id)
+        # Also from before a restart or a change of the camera
+        states = [e["type"] for e in self.feed.events if e["type"] in ("offline", "online")]
+        self._told_offline = states[-1:] == ["offline"]
         self._history = CameraHistory(self.id, self.zones)
         self._update_counts({})
         self._limits = zone_limits.ZoneLimits(self.zones)
@@ -78,7 +80,9 @@ class LiveStream:
             self._capture.release()
         if self._thread.is_alive():
             self._thread.join(timeout=5)
-        if pictures := self._pictures:
+        with self._viewers_lock:
+            pictures = self._pictures
+        if pictures:
             pictures.join(timeout=5)
         for viewer in self._viewers:
             viewer.close()
@@ -89,7 +93,8 @@ class LiveStream:
     def add_viewer(self, viewer: Viewer) -> None:
         with self._viewers_lock:
             self._viewers += (viewer,)
-            if not self._pictures and not self._stop.is_set():
+            running = self._pictures and self._pictures.is_alive()
+            if not running and not self._stop.is_set():
                 self._pictures = threading.Thread(target=self._show, daemon=True)
                 self._pictures.start()
         viewer.on_ask = self._picture_wanted.set
@@ -166,7 +171,7 @@ class LiveStream:
                 if not ok:
                     return "Connection lost." if self._live else why_no_picture(self.source)
                 self._set_status("live")
-                self._offline_since = None
+                self._last_seen = started
                 if self._told_offline:
                     self._told_offline = False
                     self._tell("online", {"offline": False, "text": "Online again"}, time.time())
@@ -238,8 +243,8 @@ class LiveStream:
         nearest = min(live[1], key=lambda result: abs(result.clock - taken))
         boxes = self._boxes(nearest.at(taken), shape)
         for viewer in self._viewers:
-            if viewer.waiting and viewer.width in jpegs:
-                viewer.send_picture(jpegs[viewer.width], boxes)
+            if viewer.waiting and (jpeg := jpegs.get(viewer.width)):
+                viewer.send_picture(jpeg, boxes)
 
     @staticmethod
     def _boxes(result: FrameResult, shape: tuple) -> dict:
@@ -273,9 +278,7 @@ class LiveStream:
             self._send({"type": "events", "events": events})
 
     def _tell_offline(self, reason: str) -> None:
-        now = time.monotonic()
-        self._offline_since = self._offline_since or now
-        if not self._told_offline and now - self._offline_since >= OFFLINE_SECONDS:
+        if not self._told_offline and time.monotonic() - self._last_seen >= OFFLINE_SECONDS:
             self._told_offline = True
             self._tell("offline", {"offline": True, "text": f"Offline. {reason}"}, time.time())
 

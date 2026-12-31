@@ -4,6 +4,7 @@ import secrets
 import sys
 
 from auth import hash_password
+from config import settings
 from database import connect
 
 
@@ -24,4 +25,6 @@ def reset_password(email: str) -> str:
 if __name__ == "__main__":
     if len(sys.argv) != 2:
         raise SystemExit(__doc__)
+    if not settings.database_path.exists():
+        raise SystemExit(f"There is no database in {settings.data_dir}")
     print("New password:", reset_password(sys.argv[1]))
