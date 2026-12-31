@@ -65,13 +65,26 @@ jobs:
       - run: docker compose up --build --detach
       - name: Check that it starts, stays up and stops
         run: |
-          for i in $(seq 30); do curl -sf http://localhost:3000/api/health && break; sleep 1; done
+          ready() { for i in $(seq 30); do curl -sf http://localhost:3000/api/health && return; sleep 1; done; exit 1; }
+          post() { curl -sf -H 'Content-Type: application/json' -d "$2" "http://localhost:3000/api/auth/$1"; }
+          login() { post login "{\"email\": \"a@example.com\", \"password\": \"$1\"}"; }
+          ready
           curl -sfL http://localhost:3000/ | grep -q '<html'
           # The hours in Analytics need the time zone of the computer.
           docker compose exec -T locusvision python -c 'import time; assert time.timezone == -9 * 3600'
-          docker compose restart --timeout 10
-          for i in $(seq 30); do curl -sf http://localhost:3000/api/health && exit 0; sleep 1; done
-          exit 1
+          # The commands in the README
+          post register '{"email": "a@example.com", "name": "a", "password": "first-pass-123"}'
+          docker compose stop --timeout 10
+          docker compose run --rm -T locusvision tar -C backend/data -c . > locus-backup.tar
+          docker compose start
+          ready
+          new=$(docker compose exec -T locusvision python backend/reset_password.py a@example.com)
+          login "${new#*: }"
+          docker compose kill
+          docker compose run --rm -T locusvision sh -c 'rm -rf backend/data/* && tar -C backend/data -x' < locus-backup.tar
+          docker compose start
+          ready
+          login first-pass-123
       - if: always()
         run: docker compose logs; docker image ls
 

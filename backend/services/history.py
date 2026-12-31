@@ -6,6 +6,7 @@ from collections import Counter, deque
 from datetime import date, datetime, timedelta
 
 from database import connect
+from services.activity_feed import MAX_EVENTS
 from services.analytics_engine import FrameResult
 from services.counts import add_counts, count_name, no_counts
 
@@ -107,7 +108,13 @@ def delete_old() -> None:
         conn.execute("DELETE FROM visits WHERE time < ?", (oldest,))
         conn.execute("DELETE FROM heatmap WHERE hour < ?", (oldest // 3600,))
         conn.execute("DELETE FROM watched WHERE quarter < ?", (oldest // QUARTER,))
-        conn.execute("DELETE FROM livestream_events WHERE timestamp < ?", (oldest,))
+        # Pages only show the newest messages of a camera.
+        conn.execute(
+            """DELETE FROM livestream_events WHERE id IN (SELECT id FROM (
+                   SELECT id, row_number() OVER (PARTITION BY camera_id ORDER BY id DESC) AS place
+                   FROM livestream_events) WHERE place > ?)""",
+            (MAX_EVENTS,),
+        )
 
 
 def delete_camera(conn, camera_id: str) -> None:

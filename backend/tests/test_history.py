@@ -290,5 +290,15 @@ def test_old_history_is_deleted():
             when = now - days * 86400
             conn.execute("INSERT INTO visits VALUES ('cam', 'z', ?, 1, NULL)", (when,))
             conn.execute("INSERT INTO heatmap VALUES ('cam', ?, 1, 1)", (when // 3600,))
+        for camera, count in (("cam", history.MAX_EVENTS + 5), ("quiet", 3)):
+            conn.executemany(
+                "INSERT INTO livestream_events (camera_id, type, message, timestamp) "
+                "VALUES (?, 'zone', ?, 1)",
+                [(camera, str(i)) for i in range(count)],
+            )
     history.delete_old()
+    assert query(
+        "SELECT camera_id, count(*), min(CAST(message AS INTEGER)) "
+        "FROM livestream_events GROUP BY camera_id"
+    ) == [("cam", history.MAX_EVENTS, 5), ("quiet", 3, 0)]
     assert query("SELECT count(*) FROM visits") == query("SELECT count(*) FROM heatmap") == [(1,)]

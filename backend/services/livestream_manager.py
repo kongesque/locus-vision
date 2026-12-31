@@ -25,6 +25,7 @@ from services.viewer import Viewer, status_message
 logger = logging.getLogger(__name__)
 
 RETRY_SECONDS = 5  # the first tries are faster
+OFFLINE_SECONDS = 60  # before it is an alert, a camera can start again
 SAVE_SECONDS = 30  # rarely, to spare the SD card
 UPDATE_SECONDS = 0.5
 PICTURE_DELAY = 0.2  # seconds, and more for each other camera, as the model needs longer
@@ -51,8 +52,12 @@ class LiveStream:
         self._viewers_lock = threading.Lock()
         self.status = status_message("connecting")
         self._last_picture = time.time()  # or when it was started
+        self._last_seen = time.monotonic()
         self._next_save = 0.0
         self.feed = ActivityFeed(self.id)
+        # Also from before a restart or a change of the camera
+        states = [e["type"] for e in self.feed.events if e["type"] in ("offline", "online")]
+        self._told_offline = states[-1:] == ["offline"]
         self._history = CameraHistory(self.id, self.zones)
         self._update_counts({})
         self._limits = zone_limits.ZoneLimits(self.zones)
@@ -75,7 +80,9 @@ class LiveStream:
             self._capture.release()
         if self._thread.is_alive():
             self._thread.join(timeout=5)
-        if pictures := self._pictures:
+        with self._viewers_lock:
+            pictures = self._pictures
+        if pictures:
             pictures.join(timeout=5)
         for viewer in self._viewers:
             viewer.close()
@@ -86,7 +93,8 @@ class LiveStream:
     def add_viewer(self, viewer: Viewer) -> None:
         with self._viewers_lock:
             self._viewers += (viewer,)
-            if not self._pictures and not self._stop.is_set():
+            running = self._pictures and self._pictures.is_alive()
+            if not running and not self._stop.is_set():
                 self._pictures = threading.Thread(target=self._show, daemon=True)
                 self._pictures.start()
         viewer.on_ask = self._picture_wanted.set
@@ -144,6 +152,7 @@ class LiveStream:
                 message = "Unexpected error. The log of the server has more."
             if not self._stop.is_set():
                 self._set_status("offline", message)
+                self._tell_offline(message)
                 self._save_sometimes()
         if engine:
             self._publish(engine.finish(), time.time())
@@ -162,6 +171,10 @@ class LiveStream:
                 if not ok:
                     return "Connection lost." if self._live else why_no_picture(self.source)
                 self._set_status("live")
+                self._last_seen = started
+                if self._told_offline:
+                    self._told_offline = False
+                    self._tell("online", {"offline": False, "text": "Online again"}, time.time())
                 if started < next_look - FRAME / 2:
                     continue  # it was read before the last look was done
 
@@ -181,7 +194,7 @@ class LiveStream:
                     next_update = started + UPDATE_SECONDS
                     self._update_counts(result.zone_now)
                     for change in self._limits.check(result.zone_now, started):
-                        self._tell(change, now)
+                        self._tell("over_limit" if change["over"] else "within_limit", change, now)
                 self._save_sometimes()
                 took = time.monotonic() - started
         finally:
@@ -230,8 +243,8 @@ class LiveStream:
         nearest = min(live[1], key=lambda result: abs(result.clock - taken))
         boxes = self._boxes(nearest.at(taken), shape)
         for viewer in self._viewers:
-            if viewer.waiting and viewer.width in jpegs:
-                viewer.send_picture(jpegs[viewer.width], boxes)
+            if viewer.waiting and (jpeg := jpegs.get(viewer.width)):
+                viewer.send_picture(jpeg, boxes)
 
     @staticmethod
     def _boxes(result: FrameResult, shape: tuple) -> dict:
@@ -264,10 +277,14 @@ class LiveStream:
         if events:
             self._send({"type": "events", "events": events})
 
-    def _tell(self, change: dict, now: float) -> None:
-        """A zone went over its limit, or came back."""
-        kind = "over_limit" if change["over"] else "within_limit"
-        event = self.feed.add_event(kind, change["text"], change["zone"], now)
+    def _tell_offline(self, reason: str) -> None:
+        if not self._told_offline and time.monotonic() - self._last_seen >= OFFLINE_SECONDS:
+            self._told_offline = True
+            self._tell("offline", {"offline": True, "text": f"Offline. {reason}"}, time.time())
+
+    def _tell(self, kind: str, change: dict, now: float) -> None:
+        """Something that people want to know when no page is open."""
+        event = self.feed.add_event(kind, change["text"], change.get("zone"), now)
         self._send({"type": "events", "events": [event]})
         zone_limits.send(
             {

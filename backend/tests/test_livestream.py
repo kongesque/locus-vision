@@ -237,7 +237,6 @@ def test_pictures_use_the_frames_of_the_model(camera_url):
     assert capture.read()[0]
     capture.next = never
     time.sleep(0.1)
-    capture.read()
     now = time.monotonic()
     assert capture.picture(now, never, now + 0.3) is None  # the model needs none
     now = time.monotonic()
@@ -441,3 +440,24 @@ def test_zone_over_its_limit(api, camera, monkeypatch):
     assert sent[0]["text"] == "Gate: Door has 1, more than 0"
     assert (sent[0]["camera"], sent[0]["zone_id"], sent[0]["over"]) == ("Gate", "z", True)
     assert "over_limit" in [e["type"] for e in stream.feed.events]
+
+
+def test_camera_that_is_offline(api, camera, monkeypatch):
+    sent = []
+    monkeypatch.setattr(zone_limits, "send", sent.append)
+    stream = start(api, camera)
+    wait_until(lambda: stream.stats.total_frames)
+    monkeypatch.setattr(HttpCamera, "problem", "off")
+    wait_until(lambda: stream.status["state"] == "offline")
+    time.sleep(1.5)  # it tries again, but tells nobody yet
+    assert not sent
+    monkeypatch.setattr("services.livestream_manager.OFFLINE_SECONDS", 0)
+    wait_until(lambda: sent)
+    livestream_manager.stop(camera)
+    stream = start(api, camera)  # like after a change of the address
+    wait_until(lambda: stream.status["state"] == "offline")
+    monkeypatch.setattr(HttpCamera, "problem", None)
+    wait_until(lambda: len(sent) == 2)
+    assert [message["offline"] for message in sent] == [True, False]
+    assert sent[0]["text"].startswith("Gate: Offline. ")
+    assert [e["type"] for e in stream.feed.events if "line" in e["type"]] == ["offline", "online"]

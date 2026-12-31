@@ -13,7 +13,7 @@ Locus Vision turns your own cameras into sensors. It tells you how many people o
 
 - **Count:** draw zones and lines on the camera view to count people, vehicles and other objects. An object counts when the center of its box enters the zone or crosses the line, and again when it comes back. Each zone and line has its own count, with in and out apart.
 - **Know now:** see how many are in each zone at the moment.
-- **Get told:** an alert when a zone has more objects than you allow, in the app and to a [webhook](docs/WEBHOOK.md).
+- **Get told:** an alert when a zone has more objects than you allow or a camera is offline, in the app and to a [webhook](docs/WEBHOOK.md).
 - **Watch live:** RTSP and USB cameras, with detections, counts and an event feed.
 - **Normal or not:** today compared with the same weekday in past weeks.
 - **Look back:** peak hours, time spent in a zone, heatmaps and CSV or JSON export.
@@ -41,6 +41,29 @@ docker compose up -d
 2. Add a camera or upload a video. The first start downloads the detection model (10 MB) from GitHub.
 
 To update, run `docker compose pull && docker compose up -d` in the same folder.
+
+<details>
+<summary>Back up, restore, or reset a password</summary>
+
+Everything is in one folder: settings, accounts, counts, videos and models. Stop the app first:
+
+```sh
+docker compose stop
+# Back up
+docker compose run --rm -T locusvision tar -C backend/data -c . > locus-backup.tar
+# Or restore, this replaces everything
+docker compose run --rm -T locusvision sh -c 'rm -rf backend/data/* && tar -C backend/data -x' < locus-backup.tar
+docker compose start
+```
+
+If you forgot your password, this gives you a new one:
+
+```sh
+docker compose exec locusvision python backend/reset_password.py you@example.com
+docker compose restart
+```
+
+</details>
 
 <details>
 <summary>Run without Docker</summary>
@@ -111,11 +134,11 @@ All cameras and videos share the processor. For more speed, use the smaller seco
 
 ## Limits
 
-- Back up the Docker volume or `backend/data/` before you update.
+- Back up before you update.
 - Models run on the CPU only.
 - Only give accounts to people you trust. `/api/metrics` needs no account: everyone in your network can read the names and counts of your zones there.
 - Use it in your own network. To reach it from the internet, use a VPN or an HTTPS proxy that passes on the `Host` header and WebSockets.
-- Events and analytics are kept for 90 days.
+- Analytics are kept for 90 days.
 
 ## More
 

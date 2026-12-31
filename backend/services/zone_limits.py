@@ -1,4 +1,4 @@
-"""Notices when a zone has too many objects, and tells other programs with a webhook."""
+"""Notices when a zone has too many objects, and sends messages to the webhook."""
 
 import http.client
 import json

@@ -1,6 +1,6 @@
 # Webhook
 
-Locus Vision can tell another program when a zone has too many objects, for example Home Assistant, Node-RED, n8n or Slack.
+Locus Vision can tell another program when a zone has too many objects or a camera is offline, for example Home Assistant, Node-RED, n8n or Slack.
 
 1. Edit the zones of a camera, select an area and fill in **Alert when there are more than**. With 0 you get an alert as soon as something is inside.
 2. Put the address of the other program in **Settings > Admin > Webhook** and send a test.
@@ -17,6 +17,18 @@ When more objects are inside for 5 seconds, the address gets a `POST` with this 
 	"limit": 5,
 	"over": true,
 	"text": "Entrance: Queue has 6, more than 5",
+	"time": "2026-12-30T13:30:00+00:00"
+}
+```
+
+When a camera gives no picture for a minute, the address gets this. A second message with `"offline": false` comes when it is back.
+
+```json
+{
+	"camera_id": "3f2a…",
+	"camera": "Entrance",
+	"offline": true,
+	"text": "Entrance: Offline. The camera does not answer. Check its power, its network and its address.",
 	"time": "2026-12-30T13:30:00+00:00"
 }
 ```
