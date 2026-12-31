@@ -1,5 +1,6 @@
 """The model list, and downloads from the GitHub release."""
 
+import contextlib
 import hashlib
 import logging
 import platform
@@ -110,9 +111,9 @@ class ModelManager:
             logger.info("Downloaded %s", target.name)
         except Exception as e:
             logger.error("Download of %s failed: %s", name, e)
+            with contextlib.suppress(OSError):
+                partial.unlink()  # before anybody can try again
             job.update(status="error", error=str(e) or type(e).__name__)
-        finally:
-            partial.unlink(missing_ok=True)
 
 
 model_manager = ModelManager()
