@@ -284,3 +284,33 @@ def test_how_many_are_in_a_zone_now(engine):
     for _ in range(15):
         result = walk.see((90, 0), dt=0.1)
     assert result.zone_now == {"z": 1}
+
+
+def test_somebody_who_appears_inside_a_zone_for_a_moment_does_not_count(engine):
+    walk = engine([{"id": "z", "points": SQUARE}])
+    walk.see(dt=0.1)
+    events = [e for _ in range(3) for e in walk.see((100, 1), dt=0.07).zone_events]
+    events += [e for _ in range(20) for e in walk.see(dt=0.1).zone_events]
+    assert events == []
+
+
+def test_somebody_who_appears_inside_a_zone_and_stays_counts(engine):
+    walk = engine([{"id": "z", "points": SQUARE}])
+    walk.see(dt=0.1)
+    walk.see((100, 1), dt=0.1)
+    assert walk.see((100, 1), dt=0.1).zone_events == []
+    started = walk.time
+    assert walk.see((100, 1), dt=0.1).zone_events == []
+    (enter,) = walk.see((100, 1), dt=0.1).zone_events
+    assert (enter["event_type"], enter["timestamp"]) == ("enter", started)
+    walk.see((115, 1), dt=0.1)
+    (leave,) = walk.see((130, 1), dt=0.1).zone_events
+    assert leave["event_type"] == "exit"
+    assert leave["dwell_time"] == pytest.approx(walk.time - started)
+
+
+def test_a_slow_camera_counts_at_the_second_look(engine):
+    walk = engine([{"id": "z", "points": SQUARE}])
+    walk.see(dt=0.7)
+    walk.see((100, 1), dt=0.7)
+    assert [e["event_type"] for e in walk.see((100, 1), dt=0.7).zone_events] == ["enter"]

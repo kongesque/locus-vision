@@ -36,11 +36,13 @@ Does it still count the same? We replayed videos with known people at the speed 
 
 | Scenes          |       Line F1 | Zone entry F1 | ID switches |  People found |
 | --------------- | ------------: | ------------: | ----------: | ------------: |
-| Busy, 2 videos  | 85.0% → 85.0% | 73.1% → 72.3% |     61 → 57 | 41.2% → 45.0% |
-| Normal, 4 parts | 83.2% → 84.5% | 68.7% → 71.8% |     22 → 17 | 80.4% → 78.8% |
-| Quiet, 5 parts  | 93.5% → 95.1% | 88.0% → 98.4% |      17 → 6 | 87.2% → 80.8% |
+| Busy, 2 videos  | 85.0% → 85.1% | 73.1% → 75.5% |     61 → 50 | 41.2% → 45.1% |
+| Normal, 4 parts | 83.2% → 83.7% | 68.7% → 76.2% |     22 → 17 | 80.4% → 79.6% |
+| Quiet, 5 parts  | 93.5% → 96.9% | 88.0% → 98.6% |      17 → 5 | 87.2% → 81.7% |
 
 F1 counts both missed and false events, and 100% is perfect. "People found" is the share of people with a box at a given moment. It is lower in quiet scenes: a person who is hard to see gets fewer tries.
+
+Four more street videos from MOT15 are harder: the line F1 is 79.6% and the zone entry F1 75.5%.
 
 A camera with a smaller stream needs less: 960×540 in place of 1080p takes 93% of processor time and not 105% in the normal scene. 4K cameras get fewer looks than before, about 4 per second and not 6. Use their smaller second stream.
 

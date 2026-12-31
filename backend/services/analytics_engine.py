@@ -16,6 +16,7 @@ STILL_SECONDS = 2.0  # the same when nothing changes at all
 WAIT_SECONDS = 0.15  # longest wait to the next look
 WAIT_DISTANCE = 0.4  # or until an object moved by this part of its size
 BOUNDARY_FRACTION = 0.05
+SURE_SECONDS = 0.25  # somebody who appears inside a zone counts after this time
 VEHICLES = {"car", "truck", "bus", "train"}
 # Without zones, the picture is one area.
 WHOLE_PICTURE = {
@@ -69,6 +70,8 @@ class _Object:
     clock: float = 0.0
     center: tuple[float, float] | None = None
     entered: dict[str, float] = field(default_factory=dict)
+    # Entered, but not counted yet: the time of the event, and when it is sure.
+    unsure: dict[str, tuple[float, float]] = field(default_factory=dict)
     counted: bool = False  # it was in a zone or crossed a line
     # Last side outside a line's margin, and a crossing waiting for confirmation.
     lines: dict[str, tuple[int, str | None]] = field(default_factory=dict)
@@ -282,11 +285,11 @@ class AnalyticsEngine:
         x1, y1, x2, y2 = box
         center = ((x1 + x2) / 2, (y1 + y2) / 2)
         obj = self._objects.get(track_id)
-        first_center = None
+        first_center, first_clock = None, clock
         if obj is None:
             obj = self._objects[track_id] = _Object(class_id, class_id)
-            first = self.tracker.first_boxes.get(track_id)
-            if first is not None:
+            if track_id in self.tracker.first_seen:
+                first, first_clock = self.tracker.first_seen[track_id]
                 first_center = (float(first[0] + first[2]) / 2, float(first[1] + first[3]) / 2)
         elif conf >= self.confidence:
             obj.update_label(class_id)
@@ -318,17 +321,22 @@ class AnalyticsEngine:
                 continue
 
             entered = zone.id in obj.entered
-            band = min(margin, scale)
-            threshold = -band if entered else band if previous is not None else 0
-            if allowed and cv2.pointPolygonTest(shape, center, True) >= threshold:
+            distance = cv2.pointPolygonTest(shape, center, True) if allowed else -np.inf
+            if distance > (-min(margin, scale) if entered else 0):
                 inside.append(zone.name)
                 if not entered:
                     obj.entered[zone.id] = clock
-                    obj.counted = True
-                    self._add_zone_event(result, zone.id, "enter", track_id, label, now, 0.0)
+                    appeared = (
+                        first_center is not None
+                        and cv2.pointPolygonTest(shape, first_center, True) >= 0
+                    )
+                    obj.unsure[zone.id] = (now, first_clock + SURE_SECONDS if appeared else clock)
+                if zone.id in obj.unsure and clock >= obj.unsure[zone.id][1]:
+                    self._count_entry(result, obj, zone.id, track_id)
             elif entered:
-                dwell = clock - obj.entered.pop(zone.id)
-                self._add_zone_event(result, zone.id, "exit", track_id, label, now, dwell)
+                if allowed:
+                    self._count_entry(result, obj, zone.id, track_id)
+                self._leave(result, obj, zone.id, track_id, now, clock)
 
         if not wanted:
             return
@@ -368,6 +376,20 @@ class AnalyticsEngine:
             }
         )
 
+    def _count_entry(self, result, obj, zone_id, track_id) -> None:
+        if zone_id in obj.unsure:
+            now, _ = obj.unsure.pop(zone_id)
+            obj.counted = True
+            self._add_zone_event(
+                result, zone_id, "enter", track_id, self._label(obj.label), now, 0.0
+            )
+
+    def _leave(self, result, obj, zone_id, track_id, now, clock) -> None:
+        dwell = clock - obj.entered.pop(zone_id)
+        if obj.unsure.pop(zone_id, None) is None:
+            label = self._label(obj.label)
+            self._add_zone_event(result, zone_id, "exit", track_id, label, now, dwell)
+
     def _add_line_event(self, result, zone, track_id, label, direction, now) -> None:
         result.line_events.append(
             {
@@ -384,8 +406,5 @@ class AnalyticsEngine:
     def _forget(self, result: FrameResult, track_id: int) -> None:
         """A lost object left its zones when it was last seen."""
         obj = self._objects.pop(track_id)
-        label = self._label(obj.label)
-        for zone_id, entered in obj.entered.items():
-            self._add_zone_event(
-                result, zone_id, "exit", track_id, label, obj.timestamp, obj.clock - entered
-            )
+        for zone_id in list(obj.entered):
+            self._leave(result, obj, zone_id, track_id, obj.timestamp, obj.clock)
