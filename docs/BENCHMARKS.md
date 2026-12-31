@@ -30,7 +30,7 @@ The cameras are videos that play in a loop. The busy scenes are real recordings.
 | Busy                        |       2 |                       20 → 17 | 356% → 309% | 291 → 239 MB |
 | Busy                        |       4 |                       16 → 17 | 382% → 381% | 438 → 308 MB |
 
-Left is the app before this, which looked at the whole picture as soon as something moved. A viewer adds 15 to 30%. The page shows about 14 pictures per second and does not wait for the model. It is 0.2 seconds late, so that the boxes fit. A busy place with many people gains the least, because something moves everywhere.
+Left is the app before this, which looked at the whole picture as soon as something moved. A viewer adds 15 to 30%. The page shows about 13 pictures per second and does not wait for the model. It is 0.2 seconds late, so that the boxes fit. With four cameras it shows 5 to 8 per second, because the model comes first. A busy place with many people gains the least, because something moves everywhere.
 
 Does it still count the same? We replayed videos with known people at the speed of a Pi 5, three times each. The settings were chosen on other videos. The quiet and normal scenes are made as above, so a real camera can give other results.
 

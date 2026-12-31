@@ -231,6 +231,26 @@ def test_pictures_do_not_wait_for_the_model(api, camera, monkeypatch):
     wait_until(lambda: not stream._pictures)  # nobody watches
 
 
+def test_pictures_use_the_frames_of_the_model(camera_url):
+    never = float("inf")
+    capture = open_capture(camera_url)
+    assert capture.read()[0]
+    capture.next = never
+    time.sleep(0.1)
+    capture.read()
+    now = time.monotonic()
+    assert capture.picture(now, never, now + 0.3) is None  # the model needs none
+    now = time.monotonic()
+    capture.next = now + 0.2
+    frame, taken = capture.picture(now, never, now + 5)
+    capture.next = never
+    assert capture.read()[1] is frame
+    assert capture.taken == taken
+    now = time.monotonic()
+    assert capture.picture(now, now, now + 5)  # it waited long enough
+    capture.release()
+
+
 def test_connections_close_when_a_session_ends(api, camera):
     start(api, camera)
     user = {"name": "Viewer", "email": "viewer@example.com", "password": "beta-pass-123"}

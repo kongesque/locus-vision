@@ -19,6 +19,7 @@ STALL_SECONDS = 5  # without a picture, from a camera that worked
 MAX_AGE_SECONDS = 0.1
 FRAME = 0.04  # seconds, about the time between two pictures of a camera
 ONE_THREAD_WIDTH = 2560
+NEVER = (float("inf"), float("inf"))
 PICTURE_WIDTH = 1280  # of a live picture, larger ones are shrunk
 
 # A camera that is off would fill the log with messages from OpenCV and FFmpeg.
@@ -67,7 +68,7 @@ class LiveCapture:
         self.next = 0.0  # when `read` needs the next frame, on the monotonic clock
         self.taken = 0.0  # when the last frame from `read` was taken
         self._frame: tuple[np.ndarray, float] | None = None  # for `read`, with its time
-        self._next_picture = float("inf")
+        self._picture_times = NEVER  # the first and the last time for it
         self._picture: tuple[np.ndarray, float] | None = None
         self._changed = threading.Condition()
         self._running = True
@@ -83,7 +84,8 @@ class LiveCapture:
             now = time.monotonic()
             fresh = self._frame is not None and now - taken < MAX_AGE_SECONDS
             for_read = not fresh and now >= self.next - FRAME / 2
-            for_picture = now >= self._next_picture - FRAME / 2
+            first, last = self._picture_times
+            for_picture = now >= (first if for_read else last) - FRAME / 2
             if ok and not (for_read or for_picture):
                 continue
             frame = None
@@ -97,7 +99,7 @@ class LiveCapture:
                     self._frame = frame
                 if for_picture:
                     self._picture = frame
-                    self._next_picture = float("inf")
+                    self._picture_times = NEVER
                 self._changed.notify_all()
             del frame
         capture.release()
@@ -113,13 +115,18 @@ class LiveCapture:
         frame, self.taken = new
         return True, frame
 
-    def picture(self, when: float) -> tuple[np.ndarray, float] | None:
-        """Wait for a frame at this time, and return it with its time. None without one."""
+    def picture(self, first: float, last: float, until: float) -> tuple[np.ndarray, float] | None:
+        """
+        A frame with its time, or None when there is none `until` then. It is one that
+        `read` gets too, which costs nothing, or its own when none came until `last`.
+        """
         with self._changed:
-            self._picture, self._next_picture = None, when
-            self._changed.wait_for(lambda: self._picture or not self._running, STALL_SECONDS)
+            self._picture, self._picture_times = None, (first, last)
+            self._changed.wait_for(
+                lambda: self._picture or not self._running, max(until - time.monotonic(), 0)
+            )
             picture, self._picture = self._picture, None
-            self._next_picture = float("inf")
+            self._picture_times = NEVER
         return picture
 
     def release(self) -> None:

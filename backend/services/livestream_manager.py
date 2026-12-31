@@ -13,6 +13,7 @@ from services.history import CameraHistory
 from services.metrics_collector import metrics_collector
 from services.video_capture import (
     FRAME,
+    STALL_SECONDS,
     LiveCapture,
     encode_jpeg,
     open_capture,
@@ -26,7 +27,8 @@ logger = logging.getLogger(__name__)
 RETRY_SECONDS = 5  # the first tries are faster
 SAVE_SECONDS = 30  # rarely, to spare the SD card
 UPDATE_SECONDS = 0.5
-PICTURE_DELAY = 0.2  # seconds
+PICTURE_DELAY = 0.2  # seconds, and more for each other camera, as the model needs longer
+MORE_DELAY = 0.05
 
 
 class LiveStream:
@@ -191,6 +193,7 @@ class LiveStream:
         """
         Send pictures to the pages that ask, in a thread of its own, so they do not wait
         for the model. They are a little late, so it has seen what the boxes have to show.
+        With more cameras they take fewer frames of their own, to leave the time to the model.
         """
         next_picture = 0.0
         pending: deque[tuple[float, tuple, dict]] = deque()  # taken, shape, JPEG by width
@@ -207,16 +210,18 @@ class LiveStream:
                         return
                 continue
 
-            next_picture = max(next_picture, now)
-            if not (picture := live[0].picture(next_picture)):
+            others = sum(s._live is not None for s in livestream_manager.all() if s is not self)
+            last = next_picture + others / self.fps
+            delay = PICTURE_DELAY + MORE_DELAY * others
+            due = pending[0][0] + delay if pending else now + STALL_SECONDS
+            if picture := live[0].picture(next_picture, last, due):
+                frame, taken = picture
+                next_picture = max(next_picture, taken - FRAME) + 1 / self.fps
+                jpegs = {width: encode_jpeg(shrink(frame, width)) for width in widths}
+                pending.append((taken, frame.shape, jpegs))
+            elif time.monotonic() < due:
                 self._stop.wait(0.1)  # the camera is gone
-                continue
-            next_picture += 1 / self.fps
-            frame, taken = picture
-            jpegs = {width: encode_jpeg(shrink(frame, width)) for width in widths}
-            pending.append((taken, frame.shape, jpegs))
-            while pending and (due := pending[0][0] + PICTURE_DELAY) < next_picture:
-                self._stop.wait(max(due - time.monotonic(), 0))
+            while pending and pending[0][0] + delay <= time.monotonic():
                 self._send_picture(*pending.popleft())
 
     def _send_picture(self, taken: float, shape: tuple, jpegs: dict[int, bytes]) -> None:
