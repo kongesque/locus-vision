@@ -9,7 +9,7 @@ import numpy as np
 
 from services.changes import Changes
 from services.onnx_detector import DEFAULT_CONFIDENCE, get_detector
-from services.tracker import ByteTrack, share_inside
+from services.tracker import COAST_SECONDS, ByteTrack, share_inside
 
 WHOLE_SECONDS = 0.8  # at least this often, look at the whole picture
 STILL_SECONDS = 2.0  # the same when nothing changes at all
@@ -44,6 +44,20 @@ class FrameResult:
     zone_events: list[dict] = field(default_factory=list)
     line_events: list[dict] = field(default_factory=list)
     positions: list[tuple[float, float]] = field(default_factory=list)  # 0 to 1
+    clock: float = 0.0
+    speeds: dict[int, tuple[float, float]] = field(default_factory=dict)  # pixels per second
+
+    def at(self, clock: float) -> "FrameResult":
+        """The same objects a little later, where they should be by then."""
+        passed = clock - self.clock
+        moving = min(passed, COAST_SECONDS)
+        boxes = []
+        for box in self.boxes:
+            vx, vy = self.speeds.get(box["id"], (0, 0))
+            x, y = round(box["x"] + vx * moving, 1), round(box["y"] + vy * moving, 1)
+            dwell = box["dwell_time"] + passed if box["zones"] else 0.0
+            boxes.append({**box, "x": x, "y": y, "dwell_time": dwell})
+        return replace(self, boxes=boxes, clock=clock, zone_events=[], line_events=[])
 
 
 @dataclass(slots=True)
@@ -168,7 +182,8 @@ class AnalyticsEngine:
             for track in self.tracker.visible():
                 obj = self._objects[track.id]
                 obj.timestamp, obj.clock = now, clock
-            return self.follow(clock)
+            self.last_result = replace(self.last_result, speeds={}).at(clock)
+            return self.last_result
 
         h, w = frame.shape[:2]
         if self._size != (w, h):
@@ -184,7 +199,7 @@ class AnalyticsEngine:
                 else:
                     self._shapes.append((zone, points, float(np.ptp(points, axis=0).min()) / 5))
 
-        result = FrameResult()
+        result = FrameResult(clock=clock)
         for row, track_id in self.tracker.update(detections, clock):
             x1, y1, x2, y2, conf, class_id = (float(v) for v in detections[row])
             self._process_object(
@@ -197,6 +212,7 @@ class AnalyticsEngine:
         for obj in self._objects.values():
             for zone_id in obj.entered:
                 result.zone_now[zone_id] += 1
+        result.speeds = {t.id: (t.vx, t.vy) for t in self.tracker.visible()}
         self.last_result = result
         return result
 
@@ -243,17 +259,6 @@ class AnalyticsEngine:
         found = found[(share_inside(found, boxes[still]) < 0.6).all(axis=1)]
         found[:, :4] = (found[:, :4] - offset) / scale
         return np.concatenate([found, np.reshape([known[i].row for i in still], (-1, 6))])
-
-    def follow(self, clock: float) -> FrameResult:
-        """The last result, with the objects where they should be by now."""
-        tracks = {t.id: t for t in self.tracker.tracks}
-        boxes = []
-        for box in self.last_result.boxes:
-            entered = self._objects[box["id"]].entered
-            dwell = clock - min(entered.values()) if entered else 0.0
-            x, y, _, _ = tracks[box["id"]].predict(clock)
-            boxes.append({**box, "x": round(x, 1), "y": round(y, 1), "dwell_time": dwell})
-        return replace(self.last_result, boxes=boxes, zone_events=[], line_events=[])
 
     @staticmethod
     def _cross_line(obj, zone_id, previous, first_center, center, a, b, band) -> str | None:

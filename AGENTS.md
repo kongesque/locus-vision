@@ -12,7 +12,7 @@ A sensor for places: it turns your own cameras into data about how a place is us
 - `src/`: SvelteKit web app, built to static files in `build/`.
 - `src/lib/live.svelte.ts`: the browser side of a live camera. The browser draws the boxes.
 - `backend/main.py`: one FastAPI server for the API and the web app.
-- `backend/services/livestream_manager.py`: one thread per camera: read, detect, count.
+- `backend/services/livestream_manager.py`: one thread per camera: read, detect, count. A second one sends the pictures while somebody watches.
 - `backend/services/viewer.py`: the WebSocket to an open page.
 - `backend/services/analytics_engine.py`: tracking, zones and lines, for cameras and videos.
 - `backend/services/changes.py`: which parts of a picture have to be looked at again.

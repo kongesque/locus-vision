@@ -249,8 +249,8 @@ def test_a_lost_object_is_looked_for_where_it_was(engine):
 def test_boxes_follow_their_objects_between_two_looks(engine):
     walk = engine()
     for x in (50, 60, 70):
-        walk.see((x, 1), dt=0.1)
-    (box,) = walk.engine.follow(walk.time + 0.05).boxes
+        result = walk.see((x, 1), dt=0.1)
+    (box,) = result.at(walk.time + 0.05).boxes
     assert box["x"] == pytest.approx(70 + 5 - 20, abs=1)
 
 
