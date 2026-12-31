@@ -49,8 +49,10 @@ One file has all settings, accounts and counts, but not your videos and models. 
 
 ```sh
 docker compose stop
-docker compose cp locusvision:/app/backend/data/locusvision.db .    # back up
-docker compose cp locusvision.db locusvision:/app/backend/data/     # or restore
+# Back up
+docker compose cp locusvision:/app/backend/data/locusvision.db .
+# Or restore
+docker compose run --rm -T locusvision sh -c 'cat > backend/data/locusvision.db' < locusvision.db
 docker compose start
 ```
 
