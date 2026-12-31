@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.3
+
+Fewer surprises.
+
+- A message when a camera is offline, and when it is back
+- A large upload no longer stops the cameras for seconds
+- The database stays much smaller
+- A way to reset a forgotten password
+- How to back up and restore
+
 ## 1.2
 
 Smoother live view.
