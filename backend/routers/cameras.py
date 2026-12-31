@@ -51,7 +51,7 @@ def _show_preview(source: str, viewer: Viewer) -> None:
             ok, frame = capture.read()
             if not ok:
                 break
-            if viewer.wanted_width:
+            if viewer.waiting:
                 viewer.send(status_message("live"))
                 viewer.send_picture(encode_jpeg(frame))
             time.sleep(PREVIEW_INTERVAL)

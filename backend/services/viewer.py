@@ -2,6 +2,7 @@
 
 import asyncio
 import time
+from collections.abc import Callable
 
 from fastapi import WebSocket, WebSocketDisconnect
 
@@ -31,8 +32,10 @@ class Viewer:
     def __init__(self):
         self._loop = asyncio.get_running_loop()
         self._queue: asyncio.Queue = asyncio.Queue(QUEUE_SIZE)
-        self.wanted_width = 0  # 0 when the page did not ask for a picture
+        self.width = 0  # of the pictures that the page asks for
+        self.waiting = False  # for a picture
         self.asked = 0.0  # when it last did, on the monotonic clock
+        self.on_ask: Callable[[], None] = lambda: None
         self.closed = False
 
     def send(self, message: dict) -> None:
@@ -41,7 +44,7 @@ class Viewer:
 
     def send_picture(self, jpeg: bytes, boxes: dict | None = None) -> None:
         """The objects in a picture come right before it. The page draws them."""
-        self.wanted_width = 0
+        self.waiting = False
         if boxes:
             self._send(boxes)
         self._send(jpeg)
@@ -87,7 +90,9 @@ class Viewer:
         try:
             while True:
                 size = await socket.receive_text()
-                self.wanted_width = PICTURE_WIDTH // 2 if size == "small" else PICTURE_WIDTH
+                self.width = PICTURE_WIDTH // 2 if size == "small" else PICTURE_WIDTH
                 self.asked = time.monotonic()
+                self.waiting = True
+                self.on_ask()
         except WebSocketDisconnect:
             self._put(None)

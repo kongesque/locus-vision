@@ -59,12 +59,16 @@ class LiveCapture:
     """
     Opens and reads a camera in its own thread and only keeps a fresh frame,
     so a slow detector does not fall behind the camera. Shrinks large pictures.
+    One thread can `read` for the detector, and one can take a `picture` for the pages.
     """
 
     def __init__(self, *source):
         """Takes the arguments of cv2.VideoCapture."""
-        self.next = 0.0  # when the next picture is needed, on the monotonic clock
-        self._frame: np.ndarray | None = None
+        self.next = 0.0  # when `read` needs the next frame, on the monotonic clock
+        self.taken = 0.0  # when the last frame from `read` was taken
+        self._frame: tuple[np.ndarray, float] | None = None  # for `read`, with its time
+        self._next_picture = float("inf")
+        self._picture: tuple[np.ndarray, float] | None = None
         self._changed = threading.Condition()
         self._running = True
         self._wait = 2 * TIMEOUT_MS / 1000 + 1  # opening can take both timeouts
@@ -78,32 +82,51 @@ class LiveCapture:
             # Converting a picture costs as much as decoding it, so skip what nobody needs.
             now = time.monotonic()
             fresh = self._frame is not None and now - taken < MAX_AGE_SECONDS
-            if ok and (fresh or now < self.next - FRAME / 2):
+            for_read = not fresh and now >= self.next - FRAME / 2
+            for_picture = now >= self._next_picture - FRAME / 2
+            if ok and not (for_read or for_picture):
                 continue
             frame = None
             if ok:
                 ok, frame = capture.retrieve()
                 taken = time.monotonic()
-                frame = shrink(frame) if ok else None
+                frame = (shrink(frame), taken) if ok else None
             with self._changed:
                 self._running = self._running and ok
-                self._frame = frame
-                self._changed.notify()
+                if for_read or self._frame or not ok:
+                    self._frame = frame
+                if for_picture:
+                    self._picture = frame
+                    self._next_picture = float("inf")
+                self._changed.notify_all()
+            del frame
         capture.release()
 
     def read(self) -> tuple[bool, np.ndarray | None]:
         """Wait for a new frame. False when the camera is gone."""
         with self._changed:
             self._changed.wait_for(lambda: self._frame is not None or not self._running, self._wait)
-            frame, self._frame = self._frame, None
+            new, self._frame = self._frame, None
         self._wait = STALL_SECONDS
-        return frame is not None, frame
+        if new is None:
+            return False, None
+        frame, self.taken = new
+        return True, frame
+
+    def picture(self, when: float) -> tuple[np.ndarray, float] | None:
+        """Wait for a frame at this time, and return it with its time. None without one."""
+        with self._changed:
+            self._picture, self._next_picture = None, when
+            self._changed.wait_for(lambda: self._picture or not self._running, STALL_SECONDS)
+            picture, self._picture = self._picture, None
+            self._next_picture = float("inf")
+        return picture
 
     def release(self) -> None:
         """Can be called from any thread, and ends a `read` that waits."""
         with self._changed:
             self._running = False
-            self._changed.notify()
+            self._changed.notify_all()
 
 
 def open_capture(source: str) -> LiveCapture:

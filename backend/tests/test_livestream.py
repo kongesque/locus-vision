@@ -18,6 +18,7 @@ from services import zone_limits
 from services.activity_feed import ActivityFeed
 from services.analytics_engine import FrameResult
 from services.livestream_manager import livestream_manager
+from services.onnx_detector import OnnxDetector
 from services.video_capture import open_capture, shrink, why_no_picture
 
 SQUARE = [{"x": x, "y": y} for x, y in ((0.2, 0), (0.8, 0), (0.8, 1), (0.2, 1))]
@@ -190,7 +191,7 @@ def test_viewers_get_pictures_and_events(api, camera):
         assert receive(socket, "events")["events"][-1]["message"] == "Car entered Door"
         update = receive(socket, "counts")
         assert update["today"] == update["now"] == {"z": 1}
-        assert not any(v.wanted_width for v in stream._viewers)
+        assert not any(v.waiting for v in stream._viewers)
         for size in ("large", "small", "large"):
             socket.send_text(size)
             (box,) = receive(socket, "boxes")["boxes"]
@@ -200,13 +201,34 @@ def test_viewers_get_pictures_and_events(api, camera):
         # Without a new request there is no other picture.
         frames = stream.stats.total_frames
         wait_until(lambda: stream.stats.total_frames > frames + 5)
-        assert not any(v.wanted_width for v in stream._viewers)
+        assert not any(v.waiting for v in stream._viewers)
         socket.send_text("large")  # the page is open again
         assert receive_picture(socket).startswith(b"\xff\xd8")
         livestream_manager.stop(camera)
         with pytest.raises(WebSocketDisconnect):
             receive(socket, "none")
     wait_until(lambda: not stream._viewers)
+
+
+def test_pictures_do_not_wait_for_the_model(api, camera, monkeypatch):
+    look = OnnxDetector.look
+
+    def slow_look(*args):
+        time.sleep(0.4)
+        return look(*args)
+
+    monkeypatch.setattr(OnnxDetector, "look", slow_look)
+    stream = start(api, camera)
+    wait_until(lambda: stream.feed.events)
+    with api.websocket_connect(f"/api/livestream/{camera}") as socket:
+        looks, started = stream.stats.total_frames, time.monotonic()
+        for _ in range(10):
+            socket.send_text("small")
+            assert receive(socket, "boxes")["boxes"]
+            receive_picture(socket)
+        assert time.monotonic() - started < 2
+        assert stream.stats.total_frames - looks < 6
+    wait_until(lambda: not stream._pictures)  # nobody watches
 
 
 def test_connections_close_when_a_session_ends(api, camera):

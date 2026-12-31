@@ -3,11 +3,12 @@
 import logging
 import threading
 import time
+from collections import deque
 from datetime import UTC, datetime
 
 from services import zone_limits
 from services.activity_feed import ActivityFeed
-from services.analytics_engine import AnalyticsEngine
+from services.analytics_engine import AnalyticsEngine, FrameResult
 from services.history import CameraHistory
 from services.metrics_collector import metrics_collector
 from services.video_capture import (
@@ -25,6 +26,7 @@ logger = logging.getLogger(__name__)
 RETRY_SECONDS = 5  # the first tries are faster
 SAVE_SECONDS = 30  # rarely, to spare the SD card
 UPDATE_SECONDS = 0.5
+PICTURE_DELAY = 0.2  # seconds
 
 
 class LiveStream:
@@ -55,17 +57,24 @@ class LiveStream:
         self.stats = metrics_collector.add_camera(self.id, camera["name"])
         self._stop = threading.Event()
         self._capture: LiveCapture | None = None
+        # The capture and its last results for the pages. None without a picture.
+        self._live: tuple[LiveCapture, tuple[FrameResult, ...]] | None = None
+        self._picture_wanted = threading.Event()
         self._thread = threading.Thread(target=self._run, name=f"camera-{self.id}", daemon=True)
+        self._pictures: threading.Thread | None = None  # only while somebody watches
 
     def start(self) -> None:
         self._thread.start()
 
     def stop(self) -> None:
         self._stop.set()
+        self._picture_wanted.set()
         if self._capture:  # it can wait long for a camera that hangs
             self._capture.release()
         if self._thread.is_alive():
             self._thread.join(timeout=5)
+        if pictures := self._pictures:
+            pictures.join(timeout=5)
         for viewer in self._viewers:
             viewer.close()
         metrics_collector.remove_camera(self.id)
@@ -75,6 +84,10 @@ class LiveStream:
     def add_viewer(self, viewer: Viewer) -> None:
         with self._viewers_lock:
             self._viewers += (viewer,)
+            if not self._pictures and not self._stop.is_set():
+                self._pictures = threading.Thread(target=self._show, daemon=True)
+                self._pictures.start()
+        viewer.on_ask = self._picture_wanted.set
         viewer.send(self.status)
         viewer.send(self.counts)
         viewer.send({"type": "events", "events": list(self.feed.events)})
@@ -84,6 +97,7 @@ class LiveStream:
     def remove_viewer(self, viewer: Viewer) -> None:
         with self._viewers_lock:
             self._viewers = tuple(v for v in self._viewers if v is not viewer)
+        self._picture_wanted.set()  # the thread ends after the last one
 
     def _send(self, message: dict) -> None:
         for viewer in self._viewers:
@@ -136,8 +150,7 @@ class LiveStream:
     def _watch(self, engine: AnalyticsEngine) -> str:
         """Analyse the camera until it stops. Returns the reason."""
         capture = self._capture = open_capture(self.source)
-        seen_picture = False
-        next_update = next_look = took = 0.0
+        next_look = next_update = took = 0.0
         try:
             while not self._stop.is_set():
                 ok, frame = capture.read()
@@ -145,30 +158,23 @@ class LiveStream:
                 if self._stop.is_set():
                     break
                 if not ok:
-                    return "Connection lost." if seen_picture else why_no_picture(self.source)
-                seen_picture = True
+                    return "Connection lost." if self._live else why_no_picture(self.source)
                 self._set_status("live")
+                if started < next_look - FRAME / 2:
+                    continue  # it was read before the last look was done
 
                 now = time.time()
                 # At the set speed, or when this picture is probably done.
                 capture.next = max(capture.next + 1 / self.fps, started + took - FRAME)
-                if started < next_look - FRAME / 2:  # only for the page
-                    result = engine.follow(started)
-                else:
-                    result = engine.process_frame(frame, now, clock=started)
-                    next_look = started + engine.wait
-                    self.stats.add_frame()
-                    self._publish(result, now)
-                waiting = [(v, v.wanted_width) for v in self._viewers if v.wanted_width]
-                # Pages in the background do not ask for pictures.
-                if not any(v.asked > started - 2 for v in self._viewers):
-                    capture.next = max(capture.next, next_look)
-                if waiting:
-                    boxes = self._boxes(result, frame)
-                    widths = {width for _, width in waiting}
-                    pictures = {w: encode_jpeg(shrink(frame, w)) for w in widths}
-                    for viewer, width in waiting:
-                        viewer.send_picture(pictures[width], boxes)
+                result = engine.process_frame(frame, now, clock=capture.taken)
+                next_look = capture.next = max(capture.next, started + engine.wait)
+                if self._live:
+                    self._live = capture, (*self._live[1][-5:], result)
+                else:  # a page can wait for this since it was opened
+                    self._live = capture, (result,)
+                    self._picture_wanted.set()
+                self.stats.add_frame()
+                self._publish(result, now)
                 if started >= next_update:
                     next_update = started + UPDATE_SECONDS
                     self._update_counts(result.zone_now)
@@ -178,12 +184,54 @@ class LiveStream:
                 took = time.monotonic() - started
         finally:
             capture.release()
+            self._live = None
         return "Stopped."
 
+    def _show(self) -> None:
+        """
+        Send pictures to the pages that ask, in a thread of its own, so they do not wait
+        for the model. They are a little late, so it has seen what the boxes have to show.
+        """
+        next_picture = 0.0
+        pending: deque[tuple[float, tuple, dict]] = deque()  # taken, shape, JPEG by width
+        while True:
+            now = time.monotonic()
+            widths = {v.width for v in self._viewers if v.waiting or v.asked > now - 1}
+            if not (live := self._live) or not widths or self._stop.is_set():
+                pending.clear()
+                self._picture_wanted.wait()
+                self._picture_wanted.clear()
+                with self._viewers_lock:
+                    if not self._viewers or self._stop.is_set():
+                        self._pictures = None
+                        return
+                continue
+
+            next_picture = max(next_picture, now)
+            if not (picture := live[0].picture(next_picture)):
+                self._stop.wait(0.1)  # the camera is gone
+                continue
+            next_picture += 1 / self.fps
+            frame, taken = picture
+            jpegs = {width: encode_jpeg(shrink(frame, width)) for width in widths}
+            pending.append((taken, frame.shape, jpegs))
+            while pending and (due := pending[0][0] + PICTURE_DELAY) < next_picture:
+                self._stop.wait(max(due - time.monotonic(), 0))
+                self._send_picture(*pending.popleft())
+
+    def _send_picture(self, taken: float, shape: tuple, jpegs: dict[int, bytes]) -> None:
+        if not (live := self._live):
+            return
+        nearest = min(live[1], key=lambda result: abs(result.clock - taken))
+        boxes = self._boxes(nearest.at(taken), shape)
+        for viewer in self._viewers:
+            if viewer.waiting and viewer.width in jpegs:
+                viewer.send_picture(jpegs[viewer.width], boxes)
+
     @staticmethod
-    def _boxes(result, frame) -> dict:
+    def _boxes(result: FrameResult, shape: tuple) -> dict:
         """What the page draws on this picture. Positions are 0 to 1."""
-        h, w = frame.shape[:2]
+        h, w = shape[:2]
         return {
             "type": "boxes",
             "boxes": [
