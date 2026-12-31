@@ -78,3 +78,22 @@ def test_unusable_boxes_are_ignored():
     tracker = ByteTrack()
     bad = [[np.nan, 0, 10, 10, 0.9, 0], [10, 10, 10, 50, 0.9, 0], [50, 50, 20, 20, 0.9, 0]]
     assert tracker.update(np.array(bad), 0.0) == []
+
+
+def test_lost_track_reassociates_with_lower_confidence_box():
+    tracker = ByteTrack()
+    ((_, track_id),) = tracker.update(np.array([box(100, conf=0.8)]), 0.0)
+    assert tracker.update(np.empty((0, 6)), 0.1) == []
+    assert tracker.update(np.array([box(105, conf=0.28)]), 0.2) == [(0, track_id)]
+
+
+def test_nested_duplicate_box_does_not_start_a_new_track():
+    tracker = ByteTrack()
+    big = [100, 100, 300, 500, 0.9, 0]
+    inner = [110, 160, 190, 400, 0.7, 0]
+    tiny = [240, 200, 270, 280, 0.7, 0]  # < 8% of big: distant person behind, allowed
+    assert tracker.update(np.array([big]), 0.0) == [(0, 1)]
+    for t in (0.1, 0.2):
+        found = tracker.update(np.array([big, inner, tiny]), t)
+    assert {tid for _, tid in found} == {1, 2}
+    assert all(row != 1 for row, _ in found)

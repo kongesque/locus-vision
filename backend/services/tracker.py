@@ -11,6 +11,7 @@ LOST_SECONDS = 1.2
 COAST_SECONDS = 0.4
 BUFFER = 0.65
 MATCH_LIMIT = 0.79
+LOST_MATCH_LIMIT = 0.5
 
 
 class _Track:
@@ -53,6 +54,17 @@ def share_inside(a: np.ndarray, b: np.ndarray) -> np.ndarray:
     """How much of each box in a is inside each box in b, 0 to 1."""
     size = np.minimum(a[:, None, 2:4], b[:, 2:4]) - np.maximum(a[:, None, :2], b[:, :2])
     return np.maximum(size, 0).prod(-1) / np.maximum(a[:, 2:4] - a[:, :2], 1e-6).prod(-1)[:, None]
+
+
+def _is_part(row: np.ndarray, objects: list[np.ndarray]) -> bool:
+    """The model sometimes finds a large person twice: once whole, and once only the body."""
+    if not objects:
+        return False
+    others = np.array(objects)
+    size = (row[2:4] - row[:2]).prod() / (others[:, 2:4] - others[:, :2]).prod(-1)
+    # A much smaller one is somebody else, far away.
+    larger = (size < 1) & (size >= 0.08) & (others[:, 5:] == row[5:]).all(axis=1)
+    return bool((share_inside(row[None], others)[0][larger] >= 0.75).any())
 
 
 def _similarity(tracks: list[_Track], boxes: np.ndarray, now: float) -> np.ndarray:
@@ -121,7 +133,7 @@ class ByteTrack:
         self.max_lost = max_lost
         self.next_id = 1
         self.tracks: list[_Track] = []
-        self.first_boxes: dict[int, np.ndarray] = {}
+        self.first_seen: dict[int, tuple[np.ndarray, float]] = {}
         self._time: float | None = None
 
     def update(self, detections: np.ndarray, now: float) -> list[tuple[int, int]]:
@@ -129,7 +141,7 @@ class ByteTrack:
         first = self._time is None
         now = now if first else max(now, self._time)
         self._time = now
-        self.first_boxes.clear()
+        self.first_seen.clear()
         boxes, scores = detections[:, :4], detections[:, 4]
         valid = np.isfinite(detections[:, :5]).all(axis=1) & (boxes[:, 2:] > boxes[:, :2]).all(
             axis=1
@@ -159,30 +171,44 @@ class ByteTrack:
 
         # Weak boxes can keep a visible track, with a stricter overlap test.
         rest = [known[t] for t in left if not known[t].lost]
+        lost = [known[t] for t in left if known[t].lost]
         if rest and len(low):
             predicted = np.array([t.predict(now) for t in rest])
-            pairs, left, _ = _match(1 - _overlap(predicted, boxes[low]), 0.5)
+            pairs, rest_left, _ = _match(1 - _overlap(predicted, boxes[low]), 0.5)
             for t, d in pairs:
                 follow(rest[t], low[d])
-            rest = [rest[t] for t in left]
+            rest = [rest[t] for t in rest_left]
         for t in rest:
             t.lost = True
 
-        # A new object needs a second confident box.
+        # Unmatched lost tracks can still match lower-scoring confident boxes by position.
         high = high[free]
+        if lost and len(high):
+            pairs, _, free = _match(1 - _similarity(lost, boxes[high], now), LOST_MATCH_LIMIT)
+            for t, d in pairs:
+                follow(lost[t], high[d])
+            high = high[free]
+
+        # A new object needs a second confident box, and must not be a part of a larger one.
+        objects = [t.row for t in known if not t.lost]
         pairs, _, free = _match(1 - _similarity(new, boxes[high], now) * scores[high], MATCH_LIMIT)
         for t, d in pairs:
-            track = new[t]
-            first_box = track.box
-            follow(track, high[d])
-            self.first_boxes[track.id] = first_box
+            track, row = new[t], high[d]
+            if _is_part(detections[row], objects):
+                continue
+            self.first_seen[self.next_id] = (track.box, track.seen)
+            follow(track, row)
             known.append(track)
-        for row in high[free]:
-            if scores[row] >= self.start_threshold:
-                track = _Track(boxes[row], now)
-                if first:
-                    follow(track, row)
-                known.append(track)
+            objects.append(track.row)
+        rows = [row for row in high[free] if scores[row] >= self.start_threshold]
+        objects += [detections[row] for row in rows]
+        for row in rows:
+            if _is_part(detections[row], objects):
+                continue
+            track = _Track(boxes[row], now)
+            if first:
+                follow(track, row)
+            known.append(track)
         self.tracks = known
         return seen
 
