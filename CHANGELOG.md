@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.2
+
+Smoother live view.
+
+- About 13 pictures per second with one or two cameras on a Raspberry Pi 5, before 7 to 9
+- The live picture no longer waits for the model. It is 0.2 seconds late, so the boxes still fit
+- With more cameras the model comes first, and the picture is a little smoother than before
+- A page in the background no longer costs extra work
+
 ## 1.1.1
 
 Safer and more stable.
