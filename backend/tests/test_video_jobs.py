@@ -1,3 +1,5 @@
+import os
+
 import cv2
 import pytest
 from conftest import make_video, query
@@ -145,3 +147,14 @@ def test_video_with_a_broken_speed(api, fake_model, tmp_path, monkeypatch):
     )
     task_id = upload(api, make_video(tmp_path / "v.mp4"))
     assert run_next(api, task_id)["status"] == "completed"
+
+
+def test_cameras_do_not_wait_for_an_upload(api, monkeypatch):
+    """Each piece is on the disk before the next. Saving counts would wait for all of them."""
+    monkeypatch.setattr(uploads, "BUFFER_SIZE", 1000)
+    on_disk = []
+    monkeypatch.setattr(os, "fsync", lambda fd: on_disk.append(os.fstat(fd).st_size))
+    task_id = api.post("/api/videos", json={"filename": "a.mp4"}).json()["id"]
+    pieces = (b"x" * 1500 for _ in range(3))
+    assert api.put(f"/api/videos/{task_id}/file", content=pieces).status_code == 200
+    assert on_disk[-1] == 4500

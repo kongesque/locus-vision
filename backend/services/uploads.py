@@ -1,14 +1,22 @@
 """Saves request bodies to disk while they arrive."""
 
 import asyncio
+import os
 import shutil
 from pathlib import Path
 
 from fastapi import HTTPException, Request
 from starlette.requests import ClientDisconnect
 
-BUFFER_SIZE = 1024 * 1024
+BUFFER_SIZE = 8 * 1024 * 1024
 KEEP_FREE_BYTES = 500 * 1024**2  # a full disk would stop the counting
+
+
+def _write(f, data: bytes) -> None:
+    """Not faster than the disk, or cameras that save their counts wait for all of it."""
+    f.write(data)
+    f.flush()
+    os.fsync(f.fileno())
 
 
 async def save_body(request: Request, path: Path, limit: int) -> None:
@@ -33,7 +41,7 @@ async def save_body(request: Request, path: Path, limit: int) -> None:
                     )
                 buffer += chunk
                 if len(buffer) >= BUFFER_SIZE:
-                    await asyncio.to_thread(f.write, bytes(buffer))
+                    await asyncio.to_thread(_write, f, bytes(buffer))
                     buffer.clear()
             f.write(buffer)
         if not size:
