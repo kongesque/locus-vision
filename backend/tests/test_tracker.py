@@ -1,6 +1,7 @@
 import itertools
 
 import numpy as np
+import pytest
 
 from services.tracker import ByteTrack, _assign
 
@@ -97,3 +98,33 @@ def test_nested_duplicate_box_does_not_start_a_new_track():
         found = tracker.update(np.array([big, inner, tiny]), t)
     assert {tid for _, tid in found} == {1, 2}
     assert all(row != 1 for row, _ in found)
+
+
+def test_fast_cars_keep_their_id_with_few_looks():
+    """4 looks per second. Between two of them each car moves by 1.5 times its size."""
+    tracker = ByteTrack()
+    tracker.update(np.zeros((0, 6)), -0.25)
+    ids = []
+    for look in range(8):
+        ahead, behind = 30.0 * look, 30.0 * look - 90
+        rows = [[100, y, 120, y + 20, 0.5, 2] for y in (ahead, behind) if y >= 0]
+        seen = tracker.update(np.array(rows, dtype=float), look / 4)
+        ids.append({rows[row][1] - 30.0 * look: track for row, track in seen})
+    assert ids[-1] == {0: 1, -90: 2}
+
+
+def test_a_new_box_far_away_is_somebody_else_with_many_looks():
+    tracker = ByteTrack()
+    tracker.update(np.zeros((0, 6)), 0.0)
+    tracker.update(np.array([[100.0, 0, 120, 20, 0.5, 2]]), 0.07)
+    assert not tracker.update(np.array([[100.0, 40, 120, 60, 0.5, 2]]), 0.14)
+
+
+@pytest.mark.parametrize(("looks", "too_fast"), [(15, False), (3, True)])
+def test_says_when_objects_move_too_far_between_looks(looks, too_fast):
+    tracker = ByteTrack()
+    for look in range(90 * looks):
+        y = 100.0 * look / looks % 300  # five times its size per second
+        standing = [300, 100, 320, 120, 0.9, 2]
+        tracker.update(np.array([[100, y, 120, y + 20, 0.9, 2], standing]), look / looks)
+    assert tracker.too_fast == too_fast

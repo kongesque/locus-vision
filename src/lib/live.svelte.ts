@@ -41,7 +41,7 @@ interface Options {
  */
 export class Live {
 	state = $state<'connecting' | 'live' | 'offline'>('connecting');
-	/** Why there is no picture */
+	/** Why there is no picture, or why the counts can be wrong */
 	message = $state('');
 	/** Time of the last picture while it is offline, in milliseconds */
 	since = $state<number>();

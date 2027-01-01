@@ -12,6 +12,10 @@ COAST_SECONDS = 0.4
 BUFFER = 0.65
 MATCH_LIMIT = 0.79
 LOST_MATCH_LIMIT = 0.5
+FAST = 0.5  # an object is fast when it moves by this part of its size between two looks
+REACH = 6.0  # a new object may move this many times its size per second
+REACH_LIMIT = 1.5
+TOO_FAR = 0.7  # times its size. Objects that move this far between two looks get lost
 
 
 class _Track:
@@ -22,6 +26,15 @@ class _Track:
         self.row: np.ndarray | None = None  # the last detection of a confirmed object
         self.seen = now
         self.vx = self.vy = 0.0
+
+    @property
+    def size(self) -> float:
+        x1, y1, x2, y2 = self.box
+        return ((x2 - x1) * (y2 - y1)) ** 0.5
+
+    def is_fast(self, now: float) -> bool:
+        moved = np.hypot(self.vx, self.vy) * min(now - self.seen, COAST_SECONDS)
+        return moved >= FAST * self.size
 
     def predict(self, now: float) -> tuple[float, float, float, float]:
         dt = min(now - self.seen, COAST_SECONDS)
@@ -67,12 +80,14 @@ def _is_part(row: np.ndarray, objects: list[np.ndarray]) -> bool:
     return bool((share_inside(row[None], others)[0][larger] >= 0.75).any())
 
 
-def _similarity(tracks: list[_Track], boxes: np.ndarray, now: float) -> np.ndarray:
+def _similarity(
+    tracks: list[_Track], boxes: np.ndarray, now: float, buffer: float = BUFFER
+) -> np.ndarray:
     if not tracks or not len(boxes):
         return np.zeros((len(tracks), len(boxes)))
     predicted = np.array([t.predict(now) for t in tracks])
     # Wider matching boxes can overlap even when the detections do not.
-    return _overlap(predicted, boxes, BUFFER)
+    return _overlap(predicted, boxes, buffer)
 
 
 def _assign(cost: np.ndarray) -> list[tuple[int, int]]:
@@ -135,6 +150,15 @@ class ByteTrack:
         self.tracks: list[_Track] = []
         self.first_seen: dict[int, tuple[np.ndarray, float]] = {}
         self._time: float | None = None
+        self._far = 0.0  # the share of moving objects that moved too far, of about the last 100
+        self.too_fast = False
+
+    def _watch_speed(self, track: _Track, box: np.ndarray) -> None:
+        moved = np.abs(box + box[[2, 3, 0, 1]] - track.box - track.box[[2, 3, 0, 1]])[:2] / 2
+        share = np.hypot(*moved) / track.size
+        if share > 0.1:  # it is not just standing there
+            self._far += 0.01 * ((share > TOO_FAR) - self._far)
+            self.too_fast = self._far > (0.4 if self.too_fast else 0.5)
 
     def update(self, detections: np.ndarray, now: float) -> list[tuple[int, int]]:
         """Take x1, y1, x2, y2, confidence rows and return (row, track ID) pairs."""
@@ -151,6 +175,8 @@ class ByteTrack:
         seen: list[tuple[int, int]] = []
 
         def follow(track: _Track, row: int) -> None:
+            if not track.lost:
+                self._watch_speed(track, boxes[row])
             track.update(boxes[row], now)
             track.row = detections[row]
             if track.id is None:
@@ -178,8 +204,15 @@ class ByteTrack:
             for t, d in pairs:
                 follow(rest[t], low[d])
             rest = [rest[t] for t in rest_left]
+
+        # A fast object overlaps little. It is enough that one is where it should be by now.
+        high = high[free]
+        fast = [t for t in rest if t.is_fast(now)]
+        pairs, _, free = _match(1 - _similarity(fast, boxes[high], now), MATCH_LIMIT)
+        for t, d in pairs:
+            follow(fast[t], high[d])
         for t in rest:
-            t.lost = True
+            t.lost = t.seen < now
 
         # Unmatched lost tracks can still match lower-scoring confident boxes by position.
         high = high[free]
@@ -191,16 +224,29 @@ class ByteTrack:
 
         # A new object needs a second confident box, and must not be a part of a larger one.
         objects = [t.row for t in known if not t.lost]
-        pairs, _, free = _match(1 - _similarity(new, boxes[high], now) * scores[high], MATCH_LIMIT)
-        for t, d in pairs:
-            track, row = new[t], high[d]
-            if _is_part(detections[row], objects):
-                continue
-            self.first_seen[self.next_id] = (track.box, track.seen)
-            follow(track, row)
-            known.append(track)
-            objects.append(track.row)
-        rows = [row for row in high[free] if scores[row] >= self.start_threshold]
+
+        def confirm(pairs: list[tuple[int, int]]) -> None:
+            for t, d in pairs:
+                track, row = new[t], high[d]
+                if _is_part(detections[row], objects):
+                    continue
+                self.first_seen[self.next_id] = (track.box, track.seen)
+                follow(track, row)
+                known.append(track)
+                objects.append(track.row)
+
+        similarity = _similarity(new, boxes[high], now) * scores[high]
+        pairs, left, free = _match(1 - similarity, MATCH_LIMIT)
+        confirm(pairs)
+        new, high = [new[t] for t in left], high[free]
+        # With few looks, a fast object is far from where it was first seen.
+        reach = min(REACH * (now - max((t.seen for t in new), default=now)), REACH_LIMIT)
+        if reach > BUFFER:
+            similarity = _similarity(new, boxes[high], now, reach)
+            pairs, _, free = _match(1 - similarity, MATCH_LIMIT)
+            confirm(pairs)
+            high = high[free]
+        rows = [row for row in high if scores[row] >= self.start_threshold]
         objects += [detections[row] for row in rows]
         for row in rows:
             if _is_part(detections[row], objects):

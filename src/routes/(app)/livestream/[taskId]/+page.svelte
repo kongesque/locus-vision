@@ -102,6 +102,9 @@
 		<div bind:this={screen} class="relative aspect-video min-h-0 bg-black text-neutral-400">
 			<LivePicture {live} alt="Live picture of {name}" {zones} />
 		</div>
+		{#if live.state === 'live' && live.message}
+			<p class="notice mx-4 mt-4 md:mx-5">{live.message}</p>
+		{/if}
 		<div class="@container flex min-h-32 flex-1 overflow-y-auto px-4 py-5 md:px-5">
 			<ZoneCounts {zones} counts={live.today} now={live.now} />
 		</div>

@@ -30,6 +30,10 @@ SAVE_SECONDS = 30  # rarely, to spare the SD card
 UPDATE_SECONDS = 0.5
 PICTURE_DELAY = 0.2  # seconds, and more for each other camera, as the model needs longer
 MORE_DELAY = 0.05
+TOO_FAST = (
+    "Objects move too fast for this camera, so some are not counted. "
+    "Give it more frames per second, or use fewer cameras."
+)
 
 
 class LiveStream:
@@ -170,7 +174,7 @@ class LiveStream:
                     break
                 if not ok:
                     return "Connection lost." if self._live else why_no_picture(self.source)
-                self._set_status("live")
+                self._set_status("live", TOO_FAST if engine.tracker.too_fast else "")
                 self._last_seen = started
                 if self._told_offline:
                     self._told_offline = False
