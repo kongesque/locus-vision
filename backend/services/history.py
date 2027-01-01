@@ -12,7 +12,7 @@ from services.counts import add_counts, count_name, no_counts
 
 logger = logging.getLogger(__name__)
 
-TABLES = ("visits", "heatmap", "watched", "livestream_events")
+TABLES = ("visits", "heatmap", "watched", "livestream_events", "checks")
 RETENTION_DAYS = 90
 COLUMNS, ROWS = 64, 36  # of the heatmap
 HEATMAP_SECONDS = 1  # one point for each object, so a busy camera does not count more

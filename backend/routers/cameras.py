@@ -7,9 +7,17 @@ import uuid
 from fastapi import APIRouter, Depends, HTTPException, WebSocket
 
 from database import connect, get_app_setting, insert, update
-from models import CameraCreate, CameraResponse, CameraUpdate, MessageResponse
+from models import (
+    CameraCreate,
+    CameraResponse,
+    CameraUpdate,
+    CheckResponse,
+    CheckUpdate,
+    MessageResponse,
+)
 from routers.auth import get_current_user, require_admin
 from services import history
+from services.counts import no_counts
 from services.livestream_manager import livestream_manager
 from services.video_capture import encode_jpeg, list_usb_cameras, open_capture, why_no_picture
 from services.viewer import Viewer, status_message
@@ -19,7 +27,15 @@ admin_only = [Depends(require_admin)]
 
 PREVIEW_INTERVAL = 0.1
 # Other values change how much is counted.
-COUNTING = ("url", "device_id", "model_name", "confidence_threshold", "small_objects", "classes")
+COUNTING = (
+    "url",
+    "device_id",
+    "model_name",
+    "fps",
+    "confidence_threshold",
+    "small_objects",
+    "classes",
+)
 
 
 def _get_row(camera_id: str) -> dict:
@@ -129,6 +145,34 @@ def _apply(camera_id: str, restart: bool = False) -> dict:
     if camera["status"] == "active":
         livestream_manager.get_or_start(camera)
     return camera
+
+
+@router.get(
+    "/{camera_id}/checks",
+    response_model=list[CheckResponse],
+    dependencies=[Depends(get_current_user)],
+)
+def get_checks(camera: dict = Depends(_get_row)):
+    """Counts by hand since the camera counts in this way."""
+    with connect() as conn:
+        return conn.execute(
+            "SELECT * FROM checks WHERE camera_id = ? AND time >= ?",
+            (camera["id"], camera["counting_since"]),
+        ).fetchall()
+
+
+@router.put("/{camera_id}/checks", response_model=list[CheckResponse], dependencies=admin_only)
+def save_checks(checks: list[CheckUpdate], camera: dict = Depends(_get_row)):
+    """Replaces the older check of the same counts."""
+    if not {check.count for check in checks} <= no_counts(camera["zones"]).keys():
+        raise HTTPException(status_code=409, detail="The zones have changed. Count again.")
+    now = time.time()
+    with connect() as conn:
+        conn.executemany(
+            "INSERT OR REPLACE INTO checks VALUES (?, ?, ?, ?, ?)",
+            [(camera["id"], c.count, now, c.by_hand, c.by_locus) for c in checks],
+        )
+    return get_checks(camera)
 
 
 @router.delete("/{camera_id}", response_model=MessageResponse, dependencies=admin_only)

@@ -205,9 +205,33 @@ def test_comparison_starts_again_when_counting_changes(api):
         return query("SELECT counting_since FROM cameras")[0][0]
 
     first = since()
-    assert since(name="New", fps=5, zones=[{**zone, "name": "Gate", "max_objects": 3}]) == first
+    assert since(name="New", zones=[{**zone, "name": "Gate", "max_objects": 3}]) == first
     moved = since(zones=[{**zone, "points": [{"x": 0, "y": 0}, {"x": 1, "y": 0.5}]}])
     assert since(small_objects=True) > moved > first
+    assert since(fps=5) > moved
+
+
+def test_checks_by_hand(api):
+    line = {"id": "l", "type": "line", "points": [{"x": 0, "y": 0}, {"x": 1, "y": 1}]}
+    body = {"name": "Cam", "url": "rtsp://x", "zones": [line]}
+    camera = f"/api/cameras/{api.post('/api/cameras', json=body).json()['id']}"
+
+    def save(count: str, by_hand: int, by_locus: int):
+        check = {"count": count, "by_hand": by_hand, "by_locus": by_locus}
+        return api.put(f"{camera}/checks", json=[check])
+
+    assert save("l:in", 24, 22).status_code == 200
+    (check,) = save("l:in", 50, 47).json()  # replaces the first one
+    assert time.time() - check.pop("time") < 5
+    assert check == {"count": "l:in", "by_hand": 50, "by_locus": 47}
+    assert save("other", 1, 1).status_code == 409
+    assert save("l:in", -1, 1).status_code == 422
+    api.put(camera, json={"name": "New"})
+    assert len(api.get(f"{camera}/checks").json()) == 1
+    api.put(camera, json={"fps": 5})  # it counts in another way now
+    assert api.get(f"{camera}/checks").json() == []
+    api.delete(camera)
+    assert query("SELECT * FROM checks") == []
 
 
 def test_heatmap(api):

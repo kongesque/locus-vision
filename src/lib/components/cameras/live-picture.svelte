@@ -11,6 +11,8 @@
 		zones?: Zone[];
 		/** Without the names of the objects */
 		small?: boolean;
+		/** For counting by hand: without the objects, with the directions of lines */
+		byHand?: boolean;
 		/** Size of the picture, 0 until it is known */
 		width?: number;
 		height?: number;
@@ -21,6 +23,7 @@
 		alt,
 		zones = [],
 		small,
+		byHand,
 		width = $bindable(0),
 		height = $bindable(0)
 	}: Props = $props();
@@ -52,7 +55,14 @@
 		/>
 	{/if}
 	{#if live.picture && width}
-		<LiveBoxes boxes={playing ? live.boxes : []} {zones} {width} {height} {small} />
+		<LiveBoxes
+			boxes={playing && !byHand ? live.boxes : []}
+			{zones}
+			{width}
+			{height}
+			{small}
+			directions={byHand}
+		/>
 	{/if}
 	{#if !playing}
 		<!-- Later if there is a picture, so that nothing blinks when the network is gone for a moment. -->

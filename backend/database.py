@@ -106,6 +106,16 @@ CREATE TABLE IF NOT EXISTS watched (
     seconds   REAL    NOT NULL,
     PRIMARY KEY (camera_id, quarter)
 ) WITHOUT ROWID;
+
+-- The last time somebody counted by hand to check a camera
+CREATE TABLE IF NOT EXISTS checks (
+    camera_id TEXT    NOT NULL,
+    count     TEXT    NOT NULL, -- "ID" for areas, "ID:in" and "ID:out" for lines
+    time      REAL    NOT NULL,
+    by_hand   INTEGER NOT NULL,
+    by_locus  INTEGER NOT NULL,
+    PRIMARY KEY (camera_id, count)
+) WITHOUT ROWID;
 """
 
 

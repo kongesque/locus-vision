@@ -178,3 +178,15 @@ class CameraResponse(BaseModel):
     zones: list[dict]
     classes: list[str]
     created_at: str
+
+
+class CheckUpdate(BaseModel):
+    """Totals of the same time, by hand and by the app."""
+
+    count: str  # "ID" for areas, "ID:in" and "ID:out" for lines
+    by_hand: Annotated[int, Field(ge=0)]
+    by_locus: Annotated[int, Field(ge=0)]
+
+
+class CheckResponse(CheckUpdate):
+    time: float

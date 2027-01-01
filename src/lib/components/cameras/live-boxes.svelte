@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { Box, Zone } from '#lib/types.ts';
+	import { sides } from '#lib/zones.ts';
 
 	interface Props {
 		boxes: Box[];
@@ -9,9 +10,11 @@
 		height: number;
 		/** Without names, for small tiles */
 		small?: boolean;
+		/** Write "In" and "Out" next to lines. */
+		directions?: boolean;
 	}
 
-	let { boxes, zones, width, height, small = false }: Props = $props();
+	let { boxes, zones, width, height, small = false, directions = false }: Props = $props();
 
 	const COLORS = { seen: '#fff', counted: '#5fd39a', inside: '#ffb938' };
 
@@ -55,6 +58,19 @@
 				/>
 			{/each}
 		</svg>
+		{#if directions}
+			{#each zones.filter((zone) => zone.type === 'line') as zone (zone.id)}
+				{#each sides(zone.points, width, height) as side (side.name)}
+					<span
+						class="absolute -translate-1/2 rounded-sm bg-black/75 px-1.5 font-medium text-white"
+						style:left="calc({percent(side.x)} + {side.dx * 24}px)"
+						style:top="calc({percent(side.y)} + {side.dy * 24}px)"
+					>
+						{side.name}
+					</span>
+				{/each}
+			{/each}
+		{/if}
 		{#if !small}
 			{#each boxes as box (box.id)}
 				<span

@@ -5,7 +5,7 @@ A sensor for places: it turns your own cameras into data about how a place is us
 - If it is not a reading about a place, do not build it. No live recording, no faces or identity, no cloud, no accelerators.
 - Light by default. Everything has to run well on a Raspberry Pi 5 with several cameras. Prefer less: fewer features, fewer dependencies, less code.
 - Exact comes before new. A wrong number is worse than no number.
-- Now, on a Pi 5: 125 MB of memory when idle, 200 MB with one camera, 240 KB of JavaScript. Do not go up without a good reason.
+- Now, on a Pi 5: 125 MB of memory when idle, 200 MB with one camera, 246 KB of JavaScript. Do not go up without a good reason.
 
 ## Map
 

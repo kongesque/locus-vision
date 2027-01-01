@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { Point, Zone } from '#lib/types.ts';
+	import { sides } from '#lib/zones.ts';
 
 	interface Props {
 		zones: Zone[];
@@ -58,19 +59,6 @@
 
 	function distance(a: Point, b: Point): number {
 		return Math.hypot((a.x - b.x) * width, (a.y - b.y) * height);
-	}
-
-	/** Where to write the directions: on the side of a line where they lead to. */
-	function sides([a, b]: Point[]) {
-		const dx = (b.x - a.x) * width;
-		const dy = (b.y - a.y) * height;
-		const offset = 20 / (Math.hypot(dx, dy) || 1);
-		const x = ((a.x + b.x) / 2) * width;
-		const y = ((a.y + b.y) / 2) * height;
-		return [
-			{ name: 'Out', x: x + dy * offset, y: y - dx * offset },
-			{ name: 'In', x: x - dy * offset, y: y + dx * offset }
-		];
 	}
 
 	function setPoints(points: Point[]) {
@@ -145,10 +133,10 @@
 		<!-- The wide invisible line is easier to hit. -->
 		<polyline points={toPixels(points)} stroke="transparent" stroke-width="20" />
 		<polyline points={toPixels(points)} stroke={color} stroke-width={strong ? 4 : 3} />
-		{#each sides(points) as side (side.name)}
+		{#each sides(points, width, height) as side (side.name)}
 			<text
-				x={side.x}
-				y={side.y}
+				x={side.x * width + side.dx * 20}
+				y={side.y * height + side.dy * 20}
 				class="fill-white stroke-black [stroke-width:3px] text-sm font-medium [paint-order:stroke]"
 				text-anchor="middle"
 				dominant-baseline="central"

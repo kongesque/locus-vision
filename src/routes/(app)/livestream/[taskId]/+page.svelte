@@ -3,6 +3,7 @@
 	import { page } from '$app/state';
 	import { api } from '#lib/api.ts';
 	import { refreshCameras } from '#lib/cameras.svelte.ts';
+	import { checkResult } from '#lib/check.ts';
 	import ActivityFeed from '#lib/components/cameras/activity-feed.svelte';
 	import LiveStatus from '#lib/components/cameras/live-status.svelte';
 	import LivePicture from '#lib/components/cameras/live-picture.svelte';
@@ -13,10 +14,11 @@
 	import RenameDialog from '#lib/components/rename-dialog.svelte';
 	import ZoneCounts from '#lib/components/zone-counts.svelte';
 	import { canNotify, isAlert, notify, type CameraEvent } from '#lib/events.ts';
+	import { formatSince } from '#lib/format.ts';
 	import { Live } from '#lib/live.svelte.ts';
 	import { canEdit } from '#lib/permissions.ts';
 	import { Polled } from '#lib/polled.svelte.ts';
-	import type { Camera } from '#lib/types.ts';
+	import type { Camera, SavedCheck } from '#lib/types.ts';
 
 	let { data } = $props();
 
@@ -34,9 +36,21 @@
 		10_000,
 		() => true
 	);
+	const checks = new Polled(
+		() => api<SavedCheck[]>(`${path}/checks`),
+		10_000,
+		() => true
+	);
 	const live = new Live(() => `/api/livestream/${id}`, { onevents });
 
 	const zones = $derived(camera.data?.zones ?? []);
+	/** Zones that somebody has counted by hand */
+	const checked = $derived(
+		(zones.length > 0 ? zones : [{ id: 'view', name: 'Whole picture' }]).flatMap(({ id, name }) => {
+			const own = (checks.data ?? []).filter(({ count }) => count.split(':')[0] === id);
+			return own.length > 0 ? [{ id, name, time: own[0].time, ...checkResult(own) }] : [];
+		})
+	);
 	const name = $derived(camera.data?.name ?? 'Camera');
 	const hasAlerts = $derived(
 		zones.some((z) => (z.type === 'line' ? z.direction !== 'both' : z.max_objects != null))
@@ -91,6 +105,7 @@
 				<a href="/analytics?camera={id}">Analytics</a>
 				{#if canEdit(data.user)}
 					<a class="sm:hidden" href="/create/{id}">Edit zones</a>
+					<a href="/livestream/{id}/check">Check counts</a>
 					<button onclick={() => (renaming = true)}>Rename</button>
 					<button class="text-danger" onclick={() => (deleting = true)}>Delete</button>
 				{/if}
@@ -108,6 +123,11 @@
 		<div class="@container flex min-h-32 flex-1 overflow-y-auto px-4 py-5 md:px-5">
 			<ZoneCounts {zones} counts={live.today} now={live.now} />
 		</div>
+		{#each checked as { id, name, time, text, byHand, byLocus } (id)}
+			<p class="note border-t px-4 py-3 md:px-5">
+				{name}, counted by hand {formatSince(time * 1000)}: {text} ({byLocus} of {byHand})
+			</p>
+		{/each}
 	{/if}
 </Page>
 
