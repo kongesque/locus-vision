@@ -1,4 +1,4 @@
-import type { Zone } from './types.ts';
+import type { Point, Zone } from './types.ts';
 
 const COLORS = [
 	'#fbbd05',
@@ -19,6 +19,20 @@ export function nextColor(zones: Zone[]): string {
 
 /** Objects of a new zone. Not bicycles and motorcycles, their riders already count as people. */
 export const USUAL_CLASSES = ['person', 'car', 'bus', 'truck'];
+
+/**
+ * Where to write the directions of a line, on the side where they lead to:
+ * from the middle of the line, into the direction `dx`, `dy` with the length 1.
+ */
+export function sides([a, b]: Point[], width: number, height: number) {
+	const along = { x: (b.x - a.x) * width, y: (b.y - a.y) * height };
+	const length = Math.hypot(along.x, along.y) || 1;
+	const middle = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+	return [
+		{ name: 'Out', ...middle, dx: along.y / length, dy: -along.x / length },
+		{ name: 'In', ...middle, dx: -along.y / length, dy: along.x / length }
+	];
+}
 
 /** What is counted: visits of an area, or crossings of a line in one direction. */
 export interface Count {

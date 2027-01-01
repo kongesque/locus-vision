@@ -15,6 +15,7 @@ Locus Vision turns your own cameras into sensors. It tells you how many people o
 - **Know now:** see how many are in each zone at the moment.
 - **Get told:** an alert when a zone has more objects than you allow or a camera is offline, in the app and to a [webhook](docs/WEBHOOK.md).
 - **Watch live:** RTSP and USB cameras, with detections, counts and an event feed.
+- **Check it:** count along by hand for a few minutes, and see how far off a camera is.
 - **Normal or not:** today compared with the same weekday in past weeks.
 - **Look back:** peak hours, time spent in a zone, heatmaps and CSV or JSON export.
 - **Process recordings:** upload videos and they run in a queue.

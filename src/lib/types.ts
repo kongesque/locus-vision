@@ -47,6 +47,19 @@ export interface Camera {
 	classes: string[];
 }
 
+/** Totals of the same time, counted by hand and by the app */
+export interface Check {
+	/** The ID of a `Count` */
+	count: string;
+	by_hand: number;
+	by_locus: number;
+}
+
+export interface SavedCheck extends Check {
+	/** In seconds */
+	time: number;
+}
+
 /** An object in a live picture. Positions are 0 to 1. */
 export interface Box {
 	id: number;
