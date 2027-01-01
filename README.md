@@ -135,6 +135,7 @@ All cameras and videos share the processor. For more speed, use the smaller seco
 ## Limits
 
 - Back up before you update.
+- Not for dense crowds: with about 50 people close together, the app sees one in five.
 - Models run on the CPU only.
 - Only give accounts to people you trust. `/api/metrics` needs no account: everyone in your network can read the names and counts of your zones there.
 - Use it in your own network. To reach it from the internet, use a VPN or an HTTPS proxy that passes on the `Host` header and WebSockets.
