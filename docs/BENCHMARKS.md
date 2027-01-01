@@ -46,6 +46,16 @@ Four more street videos from MOT15 are harder: the line F1 is 79.6% and the zone
 
 Dense crowds do not work. In four videos from MOT20, with 46 to 195 small people in each picture, the line F1 is 19.8% and the zone entry F1 35.7%. The app finds 22% to 1% of the people, so its counts are far too low. We ran these videos only once, after all settings were chosen.
 
+Fast cars are hard when many cameras share the processor, because they move far between two looks. We counted cars on nine public traffic cameras in Iowa, 90 seconds each, that were not used to choose the settings. The reference is three models together on every picture. On one more highway we also counted by eye, and it agreed on 103 of 105 cars.
+
+| Looks per second | Line F1 before | Line F1 after |
+| ---------------: | -------------: | ------------: |
+|                4 |            64% |           87% |
+|              7.5 |            88% |           90% |
+|               15 |            92% |           92% |
+
+The hardest one has small, dark cars: the app still finds only 56% of them at 4 looks, 66% at 7.5 and 77% at 15. When objects move further than 0.7 times their size between two looks, the live page says that some are not counted.
+
 A camera with a smaller stream needs less: 960×540 in place of 1080p takes 93% of processor time and not 105% in the normal scene. 4K cameras get fewer looks than before, about 4 per second and not 6. Use their smaller second stream.
 
 ## Tracking

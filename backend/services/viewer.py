@@ -15,7 +15,7 @@ QUEUE_SIZE = 100
 def status_message(state: str, message: str = "", since: float | None = None) -> dict:
     """
     The state is "connecting", "live" or "offline". The message says why it is offline,
-    and `since` is the time of the last picture.
+    or why the counts can be wrong, and `since` is the time of the last picture.
     """
     return {"type": "status", "state": state, "message": message, "since": since}
 
