@@ -44,6 +44,8 @@ F1 counts both missed and false events, and 100% is perfect. "People found" is t
 
 Four more street videos from MOT15 are harder: the line F1 is 79.6% and the zone entry F1 75.5%.
 
+Dense crowds do not work. In four videos from MOT20, with 46 to 195 small people in each picture, the line F1 is 19.8% and the zone entry F1 35.7%. The app finds 22% to 1% of the people, so its counts are far too low. We ran these videos only once, after all settings were chosen.
+
 A camera with a smaller stream needs less: 960×540 in place of 1080p takes 93% of processor time and not 105% in the normal scene. 4K cameras get fewer looks than before, about 4 per second and not 6. Use their smaller second stream.
 
 ## Tracking
